@@ -1,6 +1,6 @@
 # Handoff: Ridgewatch development
 
-Last updated: 2026-11-29. Version 0.3.0: Phase 0, parts 0.1 (foundations), 0.2 (spike A, greybox valley) and 0.4 (spike C, headless ecology) done; part 0.3 (readability) is next, as 0.4.0. Design: PRD v0.2, development plan v1, expert review.
+Last updated: 2026-11-29. Version 0.4.0: all four Phase 0 parts are built: 0.1 foundations, 0.2 spike A (greybox valley), 0.3 spike B (readability test, in 0.4.0) and 0.4 spike C (headless ecology, in 0.3.0). **Gate 0 now waits on the owner's real-device checks and testers** (section 3). Design: PRD v0.2, development plan v1, expert review.
 Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement IDs RW-xx) and `docs/DEVELOPMENT-PLAN.md` (architecture, phases, gates).
 
 ## 1. Where the project stands
@@ -10,7 +10,7 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 - Decided: own repository; **a browser game like Sixth Sky, installable through Chrome** (PC is the lead platform; no desktop packages).
 - Open owner decisions are listed at the end of the PRD: humans as targets, name, PC default assist tier, Phase 2 species, VR timing, monetization, co-op voice, animal depiction.
 
-## 2. Code map (0.3.0)
+## 2. Code map (0.4.0)
 
 | Path | What it does |
 | --- | --- |
@@ -36,6 +36,11 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/sim/ecobots.ts` | Scripted managers (planned, adult males only, none, overkill, lead sows) and `runBot` |
 | `tools/ecology-report.ts` | `npm run ecology` (1,000 seeds, about 1.3 s); `-- --chart` writes `docs/spikes/ecology-50-seasons.svg` |
 | `docs/spikes/` | Spike C write-up and chart |
+| `src/sim/readability.ts` | Spike B, pure: `makeTrials(seed)` (12 balanced, shuffled trials: 6 deer, 6 boar, every class), `score` (species, sex with "can't tell" right for young, both, age, median time), `findSpot` (a spot at a distance with line of sight, plus an obstacle callback), `lineOfSight` |
+| `src/render/animals.ts` | Greybox deer and boar built from shapes into one mesh each, with exaggerated ID cues and a rim-light material; faces +X |
+| `src/ui/readability.ts` | The test: dawn valley, fixed 12× (or 20×) scope, one animal at a time off the crosshair posts, answer buttons, results screen, downloadable JSON; debug hooks `window.__ridgewatchQuiz` (`trials`, `answer`, `lineup` to see every class up close) |
+| `src/render/valley.ts` additions | `lighting: 'dawn'`, `locked` (no walking, fixed zoom), and a small API for the test (`aimAt`, `setScope`, `add`/`remove`, `treeField`, `terrainModel`, `eye`); dispose swaps in a fresh canvas so the valley can be entered again |
+| `src/render/foliage.ts` additions | `Trees.blocksLine` (a crown across a line of sight), `Trees.clearNear` (hide trees around a spot, restorable) |
 
 Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwright && CHROME_PATH=/opt/pw-browsers/chromium node e2e/smoke.mjs` (in the cloud container).
 
@@ -45,7 +50,7 @@ Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwrigh
    - Turn on GitHub Pages if it is not on (Settings → Pages → Deploy from a branch → `gh-pages`, `/ (root)`). The 0.1.0 deploy succeeded.
    - On a PC: install from Chrome, confirm its own window, offline start, and "Update ready" after the next push.
    - **Spike A gate:** enter the greybox valley on an iPhone 13 class phone and a mid-range Android at High (and Low), and on a PC at Ultra. Note the fps line at 1× and at 20× (both scope types on PC). Gate: 60 fps on phone High at 1× and 20×.
-2. **Part 0.3, spike B (now 0.4.0): readability.** Greybox deer and boar (sex and age silhouettes, rim light) placed at 400 m in the valley at dawn light, viewed at 12× on a phone, with a quiz screen that records answers; 8 testers, target ≥ 85% species and sex.
+2. **Spike B is built (0.4.0): run the readability test with 8 testers.** Menu → "Test: can you tell them apart?", on phones at High (the gate is about phones) and on PCs. Each tester does the 12× test, then optionally 20×, and sends the downloaded file. Gate: species and sex both right ≥ 85% at 12× on phones. What to expect: at 400 m and 12× an animal is only about 10–15 pixels long on a phone, so the 12× result may fall short; that is the finding the spike exists for. If it does, compare with the 20× files and decide between stronger cues, a closer standard range, or 20× as the reference for the Phase 2 gate.
 3. Spike C is done (0.3.0): every acceptance test passes on 1,000 seeds; see `docs/spikes/spike-c-ecology.md`. **Gate 0's ecology part needs the owner:** look at the chart in that file and say whether it is understandable. Before Phase 3, `ecology.ts` grows census estimates, pressure, disease and more species (the model's v0 limits are listed there).
 
 ### Spike A findings (0.2.0, headless, exact draw calls and triangles)

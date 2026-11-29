@@ -16,7 +16,7 @@ export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD__: JSON.stringify(build) },
   plugins: [versionFile()],
-  build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 1500, rollupOptions: { output: { manualChunks: { three: ['three'] } } } },
   test: {
     include: ['tests/**/*.test.ts'],
     globals: true,

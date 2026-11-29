@@ -175,6 +175,8 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 | 0.3 | 0.4.0 | **Spike B, readability:** greybox deer and boar (sex/age silhouettes, rim light) at 400 m, 12×, dawn light, on a phone | RW-09 | 8 testers name species and sex correctly ≥ 85% (Phase 2 gate is 90%) |
 | 0.4 | 0.3.0 | **Spike C, ecology headless:** `ecology.ts` v0 (classes, K, impact, condition, boar sounders), bots (planned, wrong plan, none, overkill) in Node; no graphics | RW-06 | The planned, no-management and overkill tests pass on 1,000 seeds; a one-page chart of a valley over 50 seasons is understandable to a non-developer |
 
+**Status (2026-11-29):** all four parts built (0.1.0–0.4.0); the gate waits on real-device measurements and the readability testers.
+
 **Gate 0:** the game installs on PC through Chrome, all three spikes meet their numbers, and ADR-01 and ADR-02 are written. If spike A fails, the art direction and budgets are revised before Phase 1. If spike C fails, the model is simplified before any UI is built on it.
 
 **Risks retired:** phone performance at zoom, readability, ecology viability, the GitHub install path.

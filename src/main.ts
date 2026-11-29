@@ -25,9 +25,11 @@ store.write(save);
 /** True while the player is out in the field; the update reload waits for the menu. */
 let inContract = false;
 
-// Spike A: the greybox valley (three.js is loaded only when entering it, so the menu stays light).
+// Spikes A and B: the greybox valley, and the readability test in it (three.js is loaded only when entering,
+// so the menu stays light).
 type ValleyHandle = { dispose(): void };
 let valley: ValleyHandle | null = null;
+let endQuiz: (() => void) | null = null;
 const quality = $<HTMLSelectElement>('quality');
 quality.value = save.settings.quality;
 quality.addEventListener('change', () => {
@@ -36,6 +38,8 @@ quality.addEventListener('change', () => {
 });
 
 function leaveValley(): void {
+  endQuiz?.();
+  endQuiz = null;
   valley?.dispose();
   valley = null;
   inContract = false;
@@ -44,18 +48,27 @@ function leaveValley(): void {
   renderMenu();
 }
 
-$('valley-btn').addEventListener('click', async () => {
+async function enterValley(test: boolean): Promise<void> {
   $('valley-loading').hidden = false;
   const { Valley } = await import('./render/valley');
+  const quiz = test ? await import('./ui/readability') : null;
   $('menu').hidden = true;
   $('valley').hidden = false;
   await new Promise((r) => requestAnimationFrame(r)); // let the overlay lay out before sizing the canvas
-  const v = new Valley($<HTMLCanvasElement>('view'), { tier: save.settings.quality, seed: 1, onExit: leaveValley });
+  const v = new Valley($<HTMLCanvasElement>('view'), { tier: save.settings.quality, seed: 1, onExit: leaveValley, lighting: test ? 'dawn' : 'day', locked: test });
   valley = v;
   inContract = true;
   $('valley-loading').hidden = true;
   v.start();
-});
+  if (quiz) {
+    // A fresh test each time; the seed goes into the results file so the test can be replayed exactly.
+    const seed = Date.now() % 1_000_000_007;
+    endQuiz = quiz.runReadability(v, { seed, tester: $<HTMLInputElement>('tester').value.trim(), tier: save.settings.quality, appVersion: APP_VERSION, mag: Number($<HTMLSelectElement>('read-mag').value) || 12, onExit: leaveValley });
+  }
+}
+
+$('valley-btn').addEventListener('click', () => void enterValley(false));
+$('read-btn').addEventListener('click', () => void enterValley(true));
 
 function renderMenu(): void {
   $('version').textContent = `v${APP_VERSION}`;

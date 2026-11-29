@@ -93,6 +93,32 @@ for (const [name, ctxOpts] of [
   await page.click('#back');
   check(await page.locator('h1').isVisible(), `${name}: Menu returns from the valley`);
 
+  // Readability test (spike B): one animal answered with the real buttons, the rest by script, then results.
+  await page.click('#read-btn');
+  await page.waitForFunction(() => window.__ridgewatchQuiz != null, null, { timeout: 30000 }).catch(() => {});
+  check(await page.locator('#quiz').isVisible(), `${name}: readability test shows its questions`);
+  check((await page.evaluate(() => window.__ridgewatchStats?.().scoped)) === true, `${name}: readability test looks through the scope`);
+  await page.screenshot({ path: `${outDir}/${name}-readability.png` });
+  await page.click('#quiz [data-q="species"] [data-v="deer"]');
+  await page.click('#quiz [data-q="sex"] [data-v="f"]');
+  check(await page.locator('#quiz-next').isDisabled(), `${name}: Next waits for all three answers`);
+  await page.click('#quiz [data-q="age"] [data-v="adult"]');
+  await page.click('#quiz-next');
+  for (let i = 1; i < 12; i++) {
+    await page.evaluate((i) => {
+      const t = window.__ridgewatchQuiz.trials[i];
+      window.__ridgewatchQuiz.answer({ species: t.species, sex: t.age === 'young' ? 'unknown' : t.sex, age: t.age });
+    }, i);
+  }
+  check(await page.locator('#quiz-results').isVisible(), `${name}: results screen after 12 animals`);
+  const rr = await page.evaluate(() => window.__ridgewatchReadability);
+  check(rr?.tag === 'ridgewatch-readability' && rr.trials.length === 12 && rr.scores.trials === 12, `${name}: results record 12 trials (both ${rr?.scores?.speciesAndSex}%)`);
+  const [rdl] = await Promise.all([page.waitForEvent('download'), page.click('#quiz-download')]);
+  await rdl.saveAs(`${outDir}/${name}-readability.json`);
+  check(JSON.parse(readFileSync(`${outDir}/${name}-readability.json`, 'utf8')).tag === 'ridgewatch-readability', `${name}: results file downloads`);
+  await page.click('#quiz-menu');
+  check(await page.locator('h1').isVisible(), `${name}: Menu returns from the readability test`);
+
   // Update banner: a newer build on the server shows "Update ready".
   if (local && name === 'desktop') {
     const vf = 'dist/version.json';

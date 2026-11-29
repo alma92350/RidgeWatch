@@ -15,6 +15,10 @@ export interface ValleyOptions {
   tier: Tier;
   seed: number;
   onExit: () => void;
+  /** Dawn: low warm sun behind the animals' side, warm haze (the readability test's light). */
+  lighting?: 'day' | 'dawn';
+  /** Zoom fixed (readability test: 12×); walking off. */
+  locked?: boolean;
 }
 
 export interface ValleyStats {
@@ -71,13 +75,14 @@ export class Valley {
     this.governor = new FrameGovernor({ ...DEFAULT_GOVERNOR, minScale: this.spec.minScale });
     this.scope = new Scope(this.spec.scopeBackend, this.spec.lensSize);
 
-    const sky = new THREE.Color(0xa9c2cf);
+    const dawn = opts.lighting === 'dawn';
+    const sky = new THREE.Color(dawn ? 0xd8b996 : 0xa9c2cf);
     this.scene.background = sky;
-    this.scene.fog = new THREE.Fog(sky, 500, this.spec.viewDistance);
+    this.scene.fog = new THREE.Fog(sky, dawn ? 450 : 500, this.spec.viewDistance);
     this.camera.far = this.spec.viewDistance + 200;
-    this.scene.add(new THREE.HemisphereLight(0xc4d8e6, 0x4a4636, 1.1));
-    const sun = new THREE.DirectionalLight(0xfff0d0, 1.8);
-    sun.position.set(-0.6, 0.45, -0.4);
+    this.scene.add(new THREE.HemisphereLight(dawn ? 0xf0d6b8 : 0xc4d8e6, dawn ? 0x3e3830 : 0x4a4636, dawn ? 0.9 : 1.1));
+    const sun = new THREE.DirectionalLight(dawn ? 0xffc48a : 0xfff0d0, dawn ? 1.7 : 1.8);
+    sun.position.set(dawn ? -0.85 : -0.6, dawn ? 0.2 : 0.45, dawn ? -0.3 : -0.4);
     this.scene.add(sun);
 
     this.terrain = makeTerrain(opts.seed);
@@ -123,8 +128,56 @@ export class Valley {
     });
     this.renderer.dispose();
     this.renderer.forceContextLoss();
+    // A canvas whose context was lost cannot give a new one: swap in a fresh canvas for the next visit.
+    const fresh = this.canvas.cloneNode(false) as HTMLCanvasElement;
+    this.canvas.replaceWith(fresh);
     window.__ridgewatchStats = undefined;
     window.__ridgewatchDebug = undefined;
+  }
+
+  // ---- API for the readability test (part 0.3) ----
+  get terrainModel() {
+    return this.terrain;
+  }
+
+  get eye(): { x: number; y: number; z: number } {
+    const p = this.camera.position;
+    return { x: p.x, y: p.y, z: p.z };
+  }
+
+  get yawAngle(): number {
+    return this.yaw;
+  }
+
+  get treeField(): Trees {
+    return this.trees;
+  }
+
+  add(o: THREE.Object3D): void {
+    this.scene.add(o);
+  }
+
+  remove(o: THREE.Object3D): void {
+    this.scene.remove(o);
+  }
+
+  /** Points the view at a world point, offset by small angles (radians). */
+  aimAt(x: number, y: number, z: number, offYaw = 0, offPitch = 0): void {
+    const p = this.camera.position;
+    const dx = x - p.x;
+    const dz = z - p.z;
+    this.yaw = Math.atan2(-dx, -dz) + offYaw;
+    this.pitch = Math.atan2(y - p.y, Math.hypot(dx, dz)) + offPitch;
+  }
+
+  setScope(on: boolean, mag?: number): void {
+    if (mag) this.scope.mag = THREE.MathUtils.clamp(mag, MAG_MIN, MAG_MAX);
+    this.setScoped(on);
+  }
+
+  /** The scope's field of view at its current magnification (degrees, vertical). */
+  get scopeFovDeg(): number {
+    return this.scope.fov(BASE_FOV);
   }
 
   /** Starts on a high point inside the district, looking toward its centre. */
@@ -173,7 +226,7 @@ export class Valley {
     on(window, 'resize', () => this.resize());
     on(window, 'keydown', (e: KeyboardEvent) => {
       this.keys.add(e.code);
-      if (e.code === 'KeyZ') this.setScoped(true);
+      if (e.code === 'KeyZ' && !this.opts.locked) this.setScoped(true);
       if (e.code === 'F3') {
         e.preventDefault();
         this.statsShown = !this.statsShown;
@@ -182,7 +235,7 @@ export class Valley {
     });
     on(window, 'keyup', (e: KeyboardEvent) => {
       this.keys.delete(e.code);
-      if (e.code === 'KeyZ') this.setScoped(false);
+      if (e.code === 'KeyZ' && !this.opts.locked) this.setScoped(false);
     });
     on(this.canvas, 'contextmenu', (e: Event) => e.preventDefault());
     on(this.canvas, 'mousedown', (e: MouseEvent) => {
@@ -190,16 +243,17 @@ export class Valley {
         this.canvas.requestPointerLock?.();
         return;
       }
-      if (e.button === 2) this.setScoped(true);
+      if (e.button === 2 && !this.opts.locked) this.setScoped(true);
     });
     on(window, 'mouseup', (e: MouseEvent) => {
-      if (e.button === 2) this.setScoped(false);
+      if (e.button === 2 && !this.opts.locked) this.setScoped(false);
     });
     on(window, 'mousemove', (e: MouseEvent) => {
       if (document.pointerLockElement === this.canvas) lookBy(e.movementX, e.movementY, 0.0022);
     });
     on(this.canvas, 'wheel', (e: WheelEvent) => {
       e.preventDefault();
+      if (this.opts.locked) return;
       this.scope.zoom(e.deltaY < 0 ? 1 : -1);
       this.layoutScope();
     }, { passive: false });
@@ -262,7 +316,7 @@ export class Valley {
     // Walk (spike: no collision, follows the ground at eye height).
     const fwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.walkTouch ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
     const side = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
-    const speed = (this.keys.has('ShiftLeft') ? 9 : 3) * dt;
+    const speed = this.opts.locked ? 0 : (this.keys.has('ShiftLeft') ? 9 : 3) * dt;
     const p = this.camera.position;
     const lim = this.terrain.size / 2 - 30;
     p.x = THREE.MathUtils.clamp(p.x + (-Math.sin(this.yaw) * fwd + Math.cos(this.yaw) * side) * speed, -lim, lim);

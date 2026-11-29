@@ -38,6 +38,16 @@
         <p id="valley-loading" class="note" hidden>Building the valley…</p>
       </section>
 
+      <section class="panel" id="read-spike">
+        <h2>Test: can you tell them apart?</h2>
+        <p>Twelve placeholder deer and boar, one at a time, 400 m away through a 12× scope at dawn (please do the 12× test first; 20× is a second test). For each, say deer or boar, female or male, and how old. About three minutes. At the end, download your results and send the file to the developer. Nothing is sent anywhere by the game.</p>
+        <div class="row">
+          <button id="read-btn" class="primary">Start the test</button>
+          <label class="select">Scope <select id="read-mag"><option value="12">12× (the standard test)</option><option value="20">20×</option></select></label>
+          <label class="select">Your name (optional) <input id="tester" maxlength="30" autocomplete="off" /></label>
+        </div>
+      </section>
+
       <section class="panel" id="app">
         <h2>Install and save</h2>
         <button id="install" class="primary" hidden>Install app</button>
@@ -74,6 +84,25 @@
         <button id="t-zin" aria-label="Zoom in">+</button>
         <button id="t-scope">Scope</button>
         <button id="t-walk">Walk</button>
+      </div>
+      <div id="quiz" hidden>
+        <div id="quiz-head"></div>
+        <div class="quiz-row" data-q="species"><span>Species</span><button data-v="deer">Deer</button><button data-v="boar">Boar</button></div>
+        <div class="quiz-row" data-q="sex"><span>Sex</span><button data-v="f">Female</button><button data-v="m">Male</button><button data-v="unknown">Can't tell</button></div>
+        <div class="quiz-row" data-q="age"><span>Age</span><button data-v="young">Young</button><button data-v="yearling">Yearling</button><button data-v="adult">Adult</button><button data-v="old">Old</button></div>
+        <button id="quiz-next" class="primary" disabled>Next</button>
+        <p class="quiz-tip">Drag (or move the mouse after a click) to look around. Young of the year: choose "Can't tell" for sex.</p>
+      </div>
+      <div id="quiz-results" hidden>
+        <h2>Your results</h2>
+        <p id="quiz-score"></p>
+        <div class="row">
+          <button id="quiz-download" class="primary">Download results</button>
+          <button id="quiz-copy">Copy summary</button>
+          <button id="quiz-menu">Menu</button>
+        </div>
+        <p class="note">Please send the downloaded file to the developer. It holds your answers, the screen size and the quality setting, and the name you typed, nothing else.</p>
+        <table id="quiz-table"></table>
       </div>
       <p id="hint">Click to look · W A S D walk · hold right mouse or Z: scope · wheel: zoom · F3: stats · Esc: free the mouse</p>
     </div>

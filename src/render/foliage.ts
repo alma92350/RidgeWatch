@@ -27,7 +27,7 @@ function coloured(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry 
  */
 export class Trees {
   readonly group = new THREE.Group();
-  private readonly cells: Array<{ mesh: THREE.InstancedMesh; box: THREE.Box3 }> = [];
+  private readonly cells: Array<{ mesh: THREE.InstancedMesh; box: THREE.Box3; items: Array<{ x: number; y: number; z: number; s: number }> }> = [];
   private readonly frustum = new THREE.Frustum();
   private readonly viewProj = new THREE.Matrix4();
   drawn = 0;
@@ -62,17 +62,66 @@ export class Trees {
       if (!list.length) continue;
       const mesh = new THREE.InstancedMesh(geo, material, list.length);
       const box = new THREE.Box3();
+      const items: Array<{ x: number; y: number; z: number; s: number }> = [];
+      const p = new THREE.Vector3();
+      const sc = new THREE.Vector3();
       list.forEach((m, i) => {
         mesh.setMatrixAt(i, m);
-        box.expandByPoint(new THREE.Vector3().setFromMatrixPosition(m));
+        p.setFromMatrixPosition(m);
+        sc.setFromMatrixScale(m);
+        items.push({ x: p.x, y: p.y, z: p.z, s: sc.x });
+        box.expandByPoint(p);
       });
       box.expandByVector(new THREE.Vector3(4, 12, 4));
       box.min.y -= 2;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
-      this.cells.push({ mesh, box });
+      this.cells.push({ mesh, box, items });
       this.group.add(mesh);
     }
+  }
+
+  /**
+   * True when a tree crown stands across the line from `a` to `b` (crowns: radius 2.4 m and 8 m tall at
+   * scale 1, starting 2 m up). Used to place animals where they can be seen.
+   */
+  blocksLine(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): boolean {
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len2 = dx * dx + dz * dz || 1;
+    for (const c of this.cells) {
+      for (const t of c.items) {
+        const f = ((t.x - a.x) * dx + (t.z - a.z) * dz) / len2;
+        if (f <= 0.02 || f >= 1) continue;
+        const r = 2.4 * t.s;
+        if (Math.hypot(a.x + dx * f - t.x, a.z + dz * f - t.z) > r) continue;
+        const lineY = a.y + (b.y - a.y) * f;
+        if (lineY > t.y + 1.5 * t.s && lineY < t.y + 10.5 * t.s) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Hides the trees within `r` metres of (x, z); returns a function that puts them back. */
+  clearNear(x: number, z: number, r: number): () => void {
+    const saved: Array<[THREE.InstancedMesh, number, THREE.Matrix4]> = [];
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const c of this.cells) {
+      c.items.forEach((t, i) => {
+        if (Math.hypot(t.x - x, t.z - z) > r) return;
+        const m = new THREE.Matrix4();
+        c.mesh.getMatrixAt(i, m);
+        saved.push([c.mesh, i, m]);
+        c.mesh.setMatrixAt(i, zero);
+        c.mesh.instanceMatrix.needsUpdate = true;
+      });
+    }
+    return () => {
+      for (const [mesh, i, m] of saved) {
+        mesh.setMatrixAt(i, m);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    };
   }
 
   /** Shows only the cells inside the drawing camera's view and within `maxDist`. Call once per pass. */
@@ -97,7 +146,7 @@ export class Grass {
   constructor(private readonly terrain: Terrain, count: number, private readonly radius: number, seed: number) {
     // A clump is three thin tapered blades (one triangle each), leaning slightly outward.
     const blade = new THREE.BufferGeometry();
-    blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.05, 0, 0, 0.05, 0, 0, 0.02, 0.62, 0.08], 3));
+    blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.04, 0, 0, 0.04, 0, 0, 0.015, 0.38, 0.05], 3));
     blade.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0.3, 1, 0, 0.3, 1, 0, 0.6, 0.8], 3));
     const geo = mergeGeometries([0, 1, 2, 3, 4].map((i) => blade.clone().translate(0.12 * Math.cos(i * 2.4), 0, 0.12 * Math.sin(i * 2.4)).rotateY((i * Math.PI * 2) / 5)));
     const material = new THREE.MeshLambertMaterial({ color: 0x6d8a45, side: THREE.DoubleSide });
@@ -107,7 +156,7 @@ export class Grass {
       shader.vertexShader = `uniform float uTime;\nuniform vec2 uWind;\n${shader.vertexShader}`.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        float bend = position.y * 1.8;
+        float bend = position.y * 2.6;
         vec4 ip = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
         float phase = uTime * 2.2 - dot(ip.xz, normalize(uWind + 1e-4)) * 0.08;
         transformed.xz += uWind * bend * (0.65 + 0.35 * sin(phase));`,
@@ -120,7 +169,7 @@ export class Grass {
     for (let i = 0; i < count; i++) {
       const r = radius * Math.sqrt(rng.next());
       const a = rng.range(0, Math.PI * 2);
-      this.offsets.set([Math.cos(a) * r, Math.sin(a) * r, rng.range(0.6, 1.4)], i * 3);
+      this.offsets.set([Math.cos(a) * r, Math.sin(a) * r, rng.range(0.65, 1.2)], i * 3);
     }
   }
 
