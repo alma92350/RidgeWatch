@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#101a14" />
+    <meta name="description" content="Ridgewatch: first-person wildlife marksman game in your browser. Free, installable, works offline." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Ridgewatch" />
+    <title>Ridgewatch</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  </head>
+  <body>
+    <main id="menu">
+      <h1>Ridgewatch</h1>
+      <p class="tagline">Keep the valley in balance. Bring the poachers to justice. The best shot is often the one you don't take.</p>
+
+      <section class="panel" id="status">
+        <h2>Foundations</h2>
+        <p>This is the first build (Phase 0): it installs, works offline, updates itself and keeps a versioned save. The first thing to play, a shooting range, arrives in version 0.5.</p>
+      </section>
+
+      <section class="panel" id="app">
+        <h2>Install and save</h2>
+        <button id="install" class="primary" hidden>Install app</button>
+        <p id="install-note" class="note" hidden></p>
+        <div class="row">
+          <button id="export">Export save</button>
+          <button id="import">Import save</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden />
+        </div>
+        <p id="reminder" class="note warn" hidden>It has been a while since you exported your save. Browsers can clear site data, so export a copy now and then.</p>
+        <p id="problem" class="note warn" hidden></p>
+        <p id="storage-note" class="note" hidden></p>
+      </section>
+
+      <footer><span id="version"></span> · <span id="standalone"></span></footer>
+    </main>
+  </body>
+  <script type="module" src="/src/main.ts"></script>
+</html>

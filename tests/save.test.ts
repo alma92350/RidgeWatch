@@ -1,0 +1,126 @@
+import { BACKUP_KEY, deserialize, exportText, importText, newSave, SAVE_KEY, SAVE_VERSION, SaveStore, serialize, shouldRemindExport } from '../src/core/save';
+import type { KeyValueStore } from '../src/core/storage';
+
+class MemoryStore implements KeyValueStore {
+  data = new Map<string, string>();
+  getItem(k: string) {
+    return this.data.get(k) ?? null;
+  }
+  setItem(k: string, v: string) {
+    this.data.set(k, v);
+  }
+  removeItem(k: string) {
+    this.data.delete(k);
+  }
+}
+
+describe('saves', () => {
+  it('starts at version 1 with the standard assist tier', () => {
+    const s = newSave();
+    expect(SAVE_VERSION).toBe(1);
+    expect(s.version).toBe(1);
+    expect(s.settings.assist).toBe('standard');
+  });
+
+  it('round-trips through serialize / deserialize', () => {
+    const s = newSave(new Date('2027-01-01T00:00:00Z'));
+    s.profile.name = 'Alder';
+    s.stats.sessions = 7;
+    const r = deserialize(serialize(s));
+    expect(r.ok && r.save).toEqual(s);
+  });
+
+  it('rejects empty, corrupt and future saves', () => {
+    expect(deserialize(null)).toEqual({ ok: false, reason: 'empty' });
+    expect(deserialize('{nope')).toEqual({ ok: false, reason: 'corrupt' });
+    expect(deserialize('[1,2]')).toEqual({ ok: false, reason: 'corrupt' });
+    expect(deserialize(JSON.stringify({ version: SAVE_VERSION + 1 }))).toEqual({ ok: false, reason: 'future' });
+  });
+
+  it('upgrades an unversioned save and fills missing fields', () => {
+    const r = deserialize(JSON.stringify({ profile: { name: 'Heron' } }));
+    if (!r.ok) throw new Error('should load');
+    expect(r.save.version).toBe(SAVE_VERSION);
+    expect(r.save.profile.name).toBe('Heron');
+    expect(r.save.settings.assist).toBe('standard');
+  });
+
+  it('replaces junk values from a hand-edited import with defaults', () => {
+    const junk = { version: 1, profile: { name: 42 }, settings: { assist: 'easy', quality: 'ultra-max', reducedMotion: 'yes', sound: 0 }, stats: { sessions: 'many', lastExportAt: 5 } };
+    const r = deserialize(JSON.stringify(junk));
+    if (!r.ok) throw new Error('should load');
+    expect(r.save.profile.name).toBe('Marksman');
+    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true });
+    expect(r.save.stats).toEqual({ sessions: 0, lastExportAt: null });
+  });
+
+  it('accepts every assist tier and quality, and clamps counters', () => {
+    const r = deserialize(JSON.stringify({ version: 1, settings: { assist: 'purist', quality: 'low' }, stats: { sessions: -5 } }));
+    if (!r.ok) throw new Error('should load');
+    expect(r.save.settings.assist).toBe('purist');
+    expect(r.save.settings.quality).toBe('low');
+    expect(r.save.stats.sessions).toBe(0);
+  });
+
+  it('exports and imports a tagged file, and refuses other JSON', () => {
+    const s = newSave();
+    s.settings.assist = 'guided';
+    const r = importText(exportText(s));
+    expect(r.ok && r.save.settings.assist).toBe('guided');
+    expect(importText(JSON.stringify({ hello: 1 }))).toEqual({ ok: false, reason: 'not-a-save' });
+    expect(importText('not json')).toEqual({ ok: false, reason: 'corrupt' });
+  });
+
+  it('refuses a Sixth Sky export (different tag)', () => {
+    expect(importText(JSON.stringify({ tag: 'sixthsky-save', save: {} }))).toEqual({ ok: false, reason: 'not-a-save' });
+  });
+
+  it('reminds to export after 3 sessions and 14 days without one', () => {
+    const s = newSave(new Date('2027-01-01T00:00:00Z'));
+    const later = new Date('2027-01-20T00:00:00Z');
+    expect(shouldRemindExport(s, later)).toBe(false); // too few sessions
+    s.stats.sessions = 3;
+    expect(shouldRemindExport(s, later)).toBe(true);
+    s.stats.lastExportAt = '2027-01-19T00:00:00Z';
+    expect(shouldRemindExport(s, later)).toBe(false);
+  });
+});
+
+describe('SaveStore', () => {
+  it('loads a fresh save when nothing is stored, and persists writes', () => {
+    const mem = new MemoryStore();
+    const store = new SaveStore(mem);
+    const s = store.load();
+    s.stats.sessions = 2;
+    expect(store.write(s)).toBe(true);
+    expect(new SaveStore(mem).load().stats.sessions).toBe(2);
+  });
+
+  it('never overwrites a save from a newer build, until it is deliberately replaced', () => {
+    const mem = new MemoryStore();
+    const future = JSON.stringify({ version: SAVE_VERSION + 5, secret: 'keep me' });
+    mem.setItem(SAVE_KEY, future);
+    const store = new SaveStore(mem);
+    const s = store.load();
+    expect(store.problem).toBe('future');
+    expect(store.write(s)).toBe(false);
+    expect(mem.getItem(SAVE_KEY)).toBe(future);
+    expect(store.replace(s)).toBe(true);
+    expect(store.problem).toBeNull();
+  });
+
+  it('backs up a corrupt save before starting a fresh one', () => {
+    const mem = new MemoryStore();
+    mem.setItem(SAVE_KEY, '{broken');
+    const store = new SaveStore(mem);
+    store.load();
+    expect(store.problem).toBe('corrupt');
+    expect(mem.getItem(BACKUP_KEY)).toBe('{broken');
+  });
+
+  it('survives missing storage (private mode)', () => {
+    const store = new SaveStore(null);
+    expect(store.load().version).toBe(SAVE_VERSION);
+    expect(store.write(newSave())).toBe(false);
+  });
+});

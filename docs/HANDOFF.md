@@ -1,6 +1,6 @@
 # Handoff: Ridgewatch development
 
-Last updated: 2026-11-29. Design only: PRD v0.2, development plan v1, expert review. No code yet.
+Last updated: 2026-11-29. Version 0.1.0: Phase 0, part 0.1 (foundations) done. Design: PRD v0.2, development plan v1, expert review.
 Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement IDs RW-xx) and `docs/DEVELOPMENT-PLAN.md` (architecture, phases, gates).
 
 ## 1. Where the project stands
@@ -10,15 +10,28 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 - Decided: own repository; **a browser game like Sixth Sky, installable through Chrome** (PC is the lead platform; no desktop packages).
 - Open owner decisions are listed at the end of the PRD: humans as targets, name, PC default assist tier, Phase 2 species, VR timing, monetization, co-op voice, animal depiction.
 
-## 2. Next task: Phase 0, part 0.1 (version 0.1.0)
+## 2. Code map (0.1.0)
 
-Copy from Sixth Sky (https://github.com/alma92350/SixthSky): `package.json` scripts, `vite.config.ts` (with `version.json`), `tsconfig.json`, `public/sw.js` and manifest, `.github/workflows/ci.yml` and `deploy.yml`, `src/core/` (save, storage, codec, savecode, version), `src/sim/rng.ts`, `src/render/governor.ts`, `src/ui/updater.ts`, `src/ui/install.ts`, `e2e/smoke.mjs`, `e2e/perf-probe.mjs`. Rename keys and cache names to `ridgewatch`. Start `SAVE_VERSION` at 1. Add `CHANGELOG.md`.
+| Path | What it does |
+| --- | --- |
+| `src/main.ts`, `index.html`, `src/style.css` | Menu: version, install button or hint (Chrome/Edge on PC, Add to Home Screen on iOS), export/import, export reminder, save-problem and storage notes; registers the service worker and the update watcher (production only) |
+| `src/core/save.ts` | `SaveData` v1 (`profile`, `settings.assist` guided/standard/purist, `quality`, `reducedMotion`, `sound`, `stats.sessions`, `lastExportAt`), empty migrations table, `normalize`, `SaveStore` (never overwrites a newer save, backs up a corrupt one), export reminder. **Any shape change: bump `SAVE_VERSION`, add a migration and a test** |
+| `src/core/storage.ts`, `version.ts`, `codec.ts`, `savecode.ts` | Copied from Sixth Sky (guarded storage, `version.json` check, deflate + base64url codes, save codes with prefix `RW`) |
+| `src/sim/rng.ts` | Seeded RNG plus `Rng.stream(seed, label)`: one stream per subsystem (plan section 2.3) |
+| `src/ui/install.ts`, `updater.ts` | Install prompt capture; "Update ready" banner that never reloads during a contract (`inContract`) |
+| `public/sw.js`, `manifest.webmanifest`, icons | Offline cache `ridgewatch-v1`; fullscreen/standalone, landscape; icons rendered from `icon.svg` by `tools/render-icons.mjs` |
+| `.github/workflows/ci.yml`, `deploy.yml` | PR checks (version bump, tests, build); push to `main` deploys `dist/` to `gh-pages` |
+| `e2e/smoke.mjs` | Desktop + phone: manifest and icons, service worker control, offline start, save export/import, "Update ready" |
 
-Done when: live on GitHub Pages (Settings → Pages → `gh-pages`, `/ (root)`), installs on PC from Chrome/Edge ("Install app"), opens offline in its own window, and shows "Update ready" after a new push.
+Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwright && CHROME_PATH=/opt/pw-browsers/chromium node e2e/smoke.mjs` (in the cloud container).
 
-Then parts 0.2–0.4 (spikes A–C), as in the plan.
+## 3. Next tasks
 
-## 3. Reference code
+1. **Owner check for part 0.1:** after the first deploy, turn on GitHub Pages (Settings → Pages → Deploy from a branch → `gh-pages`, `/ (root)`), then install from Chrome on a PC and confirm: own window, opens offline, "Update ready" after the next push.
+2. **Part 0.2, spike A (0.2.0):** greybox 2×2 km terrain with chunks and zoom-aware LOD, instanced placeholder trees and grass, both scope backends, `src/render/governor.ts` and `e2e/perf-probe.mjs` from Sixth Sky with per-tier budgets.
+3. Parts 0.3 (readability spike) and 0.4 (headless ecology), as in the plan.
+
+## 4. Reference code
 
 | Need | Where to look |
 | --- | --- |

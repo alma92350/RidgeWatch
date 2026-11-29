@@ -6,6 +6,18 @@ A browser game like Sixth Sky. **PC first:** play it in the browser, or install 
 
 Sister project of [Sixth Sky](https://github.com/alma92350/SixthSky) and [IronVanguard](https://github.com/alma92350/IronVanguard), whose code patterns it reuses.
 
-**Status:** design only (PRD v0.2 after expert review). No code yet; Phase 0 sets up the build from the Sixth Sky template.
+**Play:** https://alma92350.github.io/RidgeWatch/ (every push to `main` runs the tests, builds and publishes to the `gh-pages` branch). On a PC, open it in Chrome or Edge and choose **Install app**.
+
+**Status:** Phase 0 (foundations): installs, works offline, updates itself, keeps a versioned save. Nothing to play yet. See [`CHANGELOG.md`](CHANGELOG.md).
+
+## Develop
+
+```bash
+npm install
+npm run dev        # local dev server
+npm test           # unit tests (Vitest)
+npm run build      # type check + build to dist/ (with version.json)
+npm i --no-save playwright && node e2e/smoke.mjs   # end-to-end check after a build
+```
 
 Design: [`docs/PRD.md`](docs/PRD.md) · Plan: [`docs/DEVELOPMENT-PLAN.md`](docs/DEVELOPMENT-PLAN.md) · Review: [`docs/reviews/`](docs/reviews/) · Picking up development: [`docs/HANDOFF.md`](docs/HANDOFF.md)

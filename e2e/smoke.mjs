@@ -1,0 +1,98 @@
+// End-to-end smoke test: drives the built game in Chromium on a desktop and a phone profile.
+// Checks the install path (manifest, icons, service worker), offline start, save export/import and the update banner.
+// Usage: npm run build && node e2e/smoke.mjs [baseUrl] [screenshotDir]   (needs Playwright: npm i --no-save playwright)
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+
+const outDir = process.argv[3] ?? 'e2e/screenshots';
+mkdirSync(outDir, { recursive: true });
+
+let server;
+let base = process.argv[2];
+const local = !base;
+if (local) {
+  server = spawn('npx', ['vite', 'preview', '--port', '4330', '--strictPort'], { stdio: 'ignore' });
+  base = 'http://localhost:4330/';
+  await new Promise((r) => setTimeout(r, 2500));
+}
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+let failures = 0;
+const check = (ok, msg) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`);
+  if (!ok) failures++;
+};
+
+for (const [name, ctxOpts] of [
+  ['desktop', { viewport: { width: 1280, height: 720 } }],
+  ['phone', { ...devices['Pixel 7'], viewport: { width: 915, height: 412 } }],
+]) {
+  const ctx = await browser.newContext({ ...ctxOpts, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('dialog', (d) => d.accept());
+  await page.goto(base);
+  check((await page.title()) === 'Ridgewatch', `${name}: title`);
+  check(await page.locator('h1').isVisible(), `${name}: menu shows the title`);
+  check(/^v\d+\.\d+\.\d+$/.test((await page.locator('#version').textContent()) ?? ''), `${name}: version shown`);
+  check(((await page.locator('#install-note').textContent()) ?? '').includes('Chrome'), `${name}: install hint for PC`);
+  await page.screenshot({ path: `${outDir}/${name}-menu.png` });
+
+  // Manifest and icons: what Chrome needs to offer "Install app".
+  const manifest = await page.evaluate(async () => (await fetch('./manifest.webmanifest')).json());
+  check(manifest.display_override?.includes('standalone') && manifest.start_url === './', `${name}: manifest is installable (display, start_url)`);
+  let iconsOk = true;
+  for (const ic of manifest.icons) {
+    const res = await page.request.get(new URL(ic.src, base).toString());
+    if (!res.ok()) iconsOk = false;
+  }
+  check(iconsOk, `${name}: every manifest icon loads`);
+
+  // Service worker: registered and controlling, so the game runs offline.
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  check(await page.evaluate(() => !!navigator.serviceWorker.controller), `${name}: service worker controls the page`);
+  await ctx.setOffline(true);
+  await page.reload();
+  check(await page.locator('h1').isVisible(), `${name}: opens offline`);
+  await ctx.setOffline(false);
+
+  // Save: counted a session, export gives a tagged file, import replaces after confirmation.
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
+  check(saved.version === 1 && saved.stats.sessions >= 1, `${name}: save written (v1, sessions counted)`);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
+  const path = `${outDir}/${name}-export.json`;
+  await dl.saveAs(path);
+  const exported = JSON.parse(readFileSync(path, 'utf8'));
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 1, `${name}: export is a tagged v1 save`);
+  exported.save.profile.name = 'Importer';
+  writeFileSync(path, JSON.stringify(exported));
+  await page.setInputFiles('#import-file', path);
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
+  check(after.profile.name === 'Importer', `${name}: import replaces the save`);
+
+  // Update banner: a newer build on the server shows "Update ready".
+  if (local && name === 'desktop') {
+    const vf = 'dist/version.json';
+    const original = readFileSync(vf, 'utf8');
+    writeFileSync(vf, JSON.stringify({ version: '9.9.9', build: 'NEWER' }));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForSelector('#update', { timeout: 5000 }).catch(() => {});
+    check(await page.locator('#update').isVisible().catch(() => false), `${name}: "Update ready" appears when a newer build is published`);
+    writeFileSync(vf, original);
+  }
+
+  check(errors.length === 0, `${name}: no page errors${errors.length ? ' - ' + errors.join('; ') : ''}`);
+  await ctx.close();
+}
+
+await browser.close();
+server?.kill();
+console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');
+process.exit(failures ? 1 : 0);

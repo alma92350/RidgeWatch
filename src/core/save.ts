@@ -1,0 +1,169 @@
+import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
+
+/**
+ * Everything the player earns lives in one versioned save.
+ * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
+ * an old save must always load in a new build (tested in tests/save.test.ts).
+ */
+export const SAVE_VERSION = 1;
+export const SAVE_KEY = 'ridgewatch.save';
+export const BACKUP_KEY = 'ridgewatch.save.backup';
+const EXPORT_TAG = 'ridgewatch-save';
+
+/** Assist tiers change information, never outcomes (PRD, RW-44). */
+export type AssistTier = 'guided' | 'standard' | 'purist';
+export type Quality = 'low' | 'high' | 'ultra';
+
+export interface SaveData {
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  profile: { name: string };
+  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean };
+  stats: { sessions: number; lastExportAt: string | null };
+}
+
+export function newSave(now: Date = new Date()): SaveData {
+  const iso = now.toISOString();
+  return {
+    version: SAVE_VERSION,
+    createdAt: iso,
+    updatedAt: iso,
+    profile: { name: 'Marksman' },
+    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true },
+    stats: { sessions: 0, lastExportAt: null },
+  };
+}
+
+type AnyRecord = Record<string, unknown>;
+
+/** migrations[n] upgrades a save from version n to n + 1. None yet: version 1 is the first shape. */
+const migrations: Record<number, (d: AnyRecord) => void> = {};
+
+export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
+
+/** Keeps a value only if it has the right type (or is one of the allowed values); otherwise the default. */
+const pickBool = (v: unknown, dflt: boolean): boolean => (typeof v === 'boolean' ? v : dflt);
+const pickNum = (v: unknown, dflt: number, lo = -Infinity, hi = Infinity): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt);
+const pickStr = (v: unknown, dflt: string): string => (typeof v === 'string' && v.length > 0 && v.length <= 40 ? v : dflt);
+const pickOne = <T extends string>(v: unknown, allowed: readonly T[], dflt: T): T => (allowed.includes(v as T) ? (v as T) : dflt);
+const rec = (v: unknown): AnyRecord => (v && typeof v === 'object' && !Array.isArray(v) ? (v as AnyRecord) : {});
+
+/**
+ * Builds a clean save from whatever was loaded: missing fields get defaults, and fields of the wrong type
+ * or with unknown values (a hand-edited or corrupted import) are replaced, so the game never runs on junk.
+ */
+function normalize(d: AnyRecord): SaveData {
+  const base = newSave();
+  const p = rec(d.profile);
+  const s = rec(d.settings);
+  const st = rec(d.stats);
+  return {
+    version: SAVE_VERSION,
+    createdAt: typeof d.createdAt === 'string' ? d.createdAt : base.createdAt,
+    updatedAt: typeof d.updatedAt === 'string' ? d.updatedAt : base.updatedAt,
+    profile: { name: pickStr(p.name, base.profile.name) },
+    settings: {
+      assist: pickOne(s.assist, ['guided', 'standard', 'purist'] as const, base.settings.assist),
+      quality: pickOne(s.quality, ['low', 'high', 'ultra'] as const, base.settings.quality),
+      reducedMotion: pickBool(s.reducedMotion, base.settings.reducedMotion),
+      sound: pickBool(s.sound, base.settings.sound),
+    },
+    stats: {
+      sessions: Math.floor(pickNum(st.sessions, 0, 0)),
+      lastExportAt: typeof st.lastExportAt === 'string' ? st.lastExportAt : null,
+    },
+  };
+}
+
+export function serialize(s: SaveData): string {
+  return JSON.stringify(s);
+}
+
+export function deserialize(text: string | null): LoadResult {
+  if (!text) return { ok: false, reason: 'empty' };
+  let d: unknown;
+  try {
+    d = JSON.parse(text);
+  } catch {
+    return { ok: false, reason: 'corrupt' };
+  }
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return { ok: false, reason: 'corrupt' };
+  const r = d as AnyRecord;
+  let v = typeof r.version === 'number' ? r.version : 0;
+  if (v > SAVE_VERSION) return { ok: false, reason: 'future' };
+  while (v < SAVE_VERSION) {
+    const m = migrations[v];
+    if (m) m(r);
+    v += 1;
+    r.version = v;
+  }
+  return { ok: true, save: normalize(r) };
+}
+
+/** The exported file wraps the save with a tag so a random JSON file is not mistaken for one. */
+export function exportText(s: SaveData, now: Date = new Date()): string {
+  return JSON.stringify({ tag: EXPORT_TAG, exportedAt: now.toISOString(), save: s }, null, 2);
+}
+
+export function importText(text: string): LoadResult {
+  let d: unknown;
+  try {
+    d = JSON.parse(text);
+  } catch {
+    return { ok: false, reason: 'corrupt' };
+  }
+  const r = d as AnyRecord | null;
+  if (!r || r.tag !== EXPORT_TAG || typeof r.save !== 'object') return { ok: false, reason: 'not-a-save' };
+  return deserialize(JSON.stringify(r.save));
+}
+
+/**
+ * Never destroys a save it could not read:
+ * - a save from a newer build ("future") is left untouched and writes are refused until the player
+ *   updates, or explicitly replaces it (import);
+ * - a corrupt save is copied to BACKUP_KEY before a fresh one takes its place.
+ */
+export class SaveStore {
+  /** Why the stored save could not be used, or null when it loaded fine (or there was none). */
+  problem: 'future' | 'corrupt' | null = null;
+
+  constructor(private readonly store: KeyValueStore | null = defaultStore()) {}
+
+  load(): SaveData {
+    const raw = readKey(this.store, SAVE_KEY);
+    const r = deserialize(raw);
+    if (r.ok) {
+      this.problem = null;
+      return r.save;
+    }
+    if (r.reason === 'future') this.problem = 'future';
+    else if (r.reason === 'corrupt') {
+      this.problem = 'corrupt';
+      if (raw) writeKey(this.store, BACKUP_KEY, raw);
+    } else this.problem = null;
+    return newSave();
+  }
+
+  /** Returns false when nothing was written (storage failed, or a newer save is protected). */
+  write(s: SaveData, now: Date = new Date()): boolean {
+    if (this.problem === 'future') return false;
+    s.updatedAt = now.toISOString();
+    return writeKey(this.store, SAVE_KEY, serialize(s));
+  }
+
+  /** Deliberate replacement (the player imported a save): lifts the protection and writes. */
+  replace(s: SaveData, now: Date = new Date()): boolean {
+    this.problem = null;
+    return this.write(s, now);
+  }
+}
+
+const DAY_MS = 86_400_000;
+
+/** Remind players to export every two weeks of play, since browsers may clear site data. */
+export function shouldRemindExport(s: SaveData, now: Date = new Date()): boolean {
+  if (s.stats.sessions < 3) return false;
+  const last = s.stats.lastExportAt ? Date.parse(s.stats.lastExportAt) : Date.parse(s.createdAt);
+  return now.getTime() - last > 14 * DAY_MS;
+}
