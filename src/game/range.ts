@@ -6,6 +6,7 @@ import { boreFrom, boreOrigin, fireShot, rangeCard, zeroAngle, type CardRow, typ
 import { collideTargets, describeHit, faceOffset, LANE_HALF, makeRangeTerrain, makeTargets, type Target } from '../sim/range';
 import type { Terrain, Vec3 } from '../sim/terrain';
 import { makeWind, randomWind, type WindField } from '../sim/wind';
+import { EYE, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body } from '../body/shooter';
 import { Flags } from '../render/flags';
 
 /**
@@ -13,7 +14,7 @@ import { Flags } from '../render/flags';
  * simulated at once (src/sim/ballistics.ts) and shown when the bullet arrives. The shot log says where it
  * went against the target you aimed at, in mrad, so every miss can be understood and corrected.
  */
-export const RANGE_HINT = 'Click to aim · hold right mouse or Z: scope · wheel: zoom · click: fire · arrows: dial (0.1 mrad) · Backspace: dial to zero · C: range card';
+export const RANGE_HINT = 'Click to aim · right mouse or Z: scope · wheel: zoom · click: fire · Shift: hold breath · C: stance · X: support · Space: shift body · arrows: dial · K: range card';
 
 export interface RangeOptions {
   rifle: RifleSpec['id'];
@@ -143,6 +144,38 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     renderLog();
   }
 
+  // The shooter's body (part 1.3): prone on a bipod to start; its sway moves the scope.
+  let body: Body = setPosition(newBody(Math.round(valley.windTime * 1000) + 7, 'prone', 'bipod'), 'prone', 'bipod');
+  valley.setEyeHeight(EYE[body.stance]);
+  const held = { breath: false, shift: false };
+  /** Debug and tests: no sway at all (repeatable hits). */
+  let steady = false;
+  function position(stance = body.stance, support = body.support): void {
+    body = setPosition(body, stance, support);
+    valley.setEyeHeight(EYE[body.stance]);
+    renderBody(0, false);
+  }
+  function cycleStance(): void {
+    const next = STANCES[(STANCES.indexOf(body.stance) + 1) % STANCES.length] ?? 'prone';
+    position(next, SUPPORTS[next][SUPPORTS[next].length - 1] ?? 'none');
+  }
+  function cycleSupport(): void {
+    const list = SUPPORTS[body.stance];
+    position(body.stance, list[(list.indexOf(body.support) + 1) % list.length] ?? 'none');
+  }
+  const SUPPORT_WORDS: Record<string, string> = { none: 'no support', sticks: 'on sticks', tree: 'against a tree', pack: 'on a pack', bipod: 'on a bipod', 'bipod-loaded': 'on a loaded bipod' };
+  let bodyAt = -1;
+  function renderBody(tunnel: number, pause: boolean): void {
+    $('tunnel').style.opacity = String(tunnel);
+    if (valley.windTime - bodyAt < 0.1) return;
+    bodyAt = valley.windTime;
+    $('range-body').textContent = `${body.stance[0]?.toUpperCase()}${body.stance.slice(1)}, ${SUPPORT_WORDS[body.support]} · pulse ${Math.round(body.pulse)}${body.holding ? ' · holding breath ' + body.holdTime.toFixed(1) + ' s' : ''}`;
+    const bar = $('range-breath');
+    bar.hidden = o.assist === 'purist';
+    bar.style.setProperty('--phase', String(body.breath));
+    bar.classList.toggle('pause', pause);
+  }
+
   let meterAt = -1;
   /** A wind meter at your own position (Standard and Guided; gear in the PRD): crosswind and headwind. */
   function windMeter(): void {
@@ -187,17 +220,37 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     else if (k === 'ArrowRight') dial.wind = Math.round((dial.wind + step) * 10) / 10;
     else if (k === 'ArrowLeft') dial.wind = Math.round((dial.wind - step) * 10) / 10;
     else if (k === 'Backspace') dial.elev = dial.wind = 0;
-    else if (k === 'KeyC') {
+    else if (k === 'KeyC') return cycleStance();
+    else if (k === 'KeyX') return cycleSupport();
+    else if (k === 'Space') {
+      held.shift = true;
+      e.preventDefault();
+      return;
+    } else if (k === 'ShiftLeft' || k === 'ShiftRight') {
+      held.breath = true;
+      return;
+    } else if (k === 'KeyK') {
       $('range-card-wrap').classList.toggle('open');
       renderCard();
       return;
-    } else if (k === 'KeyX') {
+    } else if (k === 'Delete') {
       field.clearHoles();
       return;
     } else return;
     e.preventDefault();
     renderDial();
   });
+  on(window, 'keyup', (e) => {
+    const k = (e as KeyboardEvent).code;
+    if (k === 'ShiftLeft' || k === 'ShiftRight') held.breath = false;
+  });
+  on($('t-breath'), 'pointerdown', (e) => {
+    e.preventDefault();
+    held.breath = true;
+  });
+  for (const t of ['pointerup', 'pointerleave', 'pointercancel']) on($('t-breath'), t, () => (held.breath = false));
+  on($('t-pos'), 'click', () => cycleStance());
+  on($('t-sup'), 'click', () => cycleSupport());
   for (const [id, de, dw] of [['d-up', 0.1, 0], ['d-down', -0.1, 0], ['d-left', 0, -0.1], ['d-right', 0, 0.1]] as const) {
     on($(id), 'click', () => {
       dial.elev = Math.round((dial.elev + de) * 10) / 10;
@@ -217,6 +270,11 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
           arrive(p.rec);
         }
       }
+      const out = stepBody(body, dt, { holdBreath: held.breath, aimMove: valley.takeLookDelta(), shiftBody: held.shift });
+      held.shift = false;
+      valley.viewOffset.yaw = steady ? 0 : -out.sway.x / 1000;
+      valley.viewOffset.pitch = steady ? 0 : out.sway.y / 1000;
+      renderBody(out.tunnel, out.pause);
       field.update(dt);
       flags.update(valley.windTime);
       windMeter();
@@ -239,12 +297,21 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     targets,
     card,
     wind,
+    get body() {
+      return body;
+    },
+    position,
+    setSteady(v: boolean): void {
+      steady = v;
+    },
     dispose(): void {
       listeners.forEach((f) => f());
       valley.remove(field.group);
       valley.remove(flags.group);
       $('valley').classList.remove('range');
       $('range-hud').hidden = true;
+      $('tunnel').style.opacity = '0';
+      valley.viewOffset.yaw = valley.viewOffset.pitch = 0;
     },
   };
   (window as Window & { __ridgewatchRange?: unknown }).__ridgewatchRange = api;
