@@ -6,7 +6,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -24,6 +24,8 @@ export interface SaveData {
   stats: { sessions: number; lastExportAt: string | null };
   /** The player's own observed corrections, per rifle (v2). */
   dataBook: DataBook;
+  /** Academy lessons completed (lesson ids, v4). */
+  academy: string[];
 }
 
 export function newSave(now: Date = new Date()): SaveData {
@@ -36,6 +38,7 @@ export function newSave(now: Date = new Date()): SaveData {
     settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false },
     stats: { sessions: 0, lastExportAt: null },
     dataBook: {},
+    academy: [],
   };
 }
 
@@ -57,6 +60,10 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
     if (!s.keys || typeof s.keys !== 'object') s.keys = {};
     if (typeof s.gyro !== 'boolean') s.gyro = false;
     d.settings = s;
+  },
+  // v3 -> v4 (0.11.0): Academy lessons completed.
+  3: (d) => {
+    if (!Array.isArray(d.academy)) d.academy = [];
   },
 };
 
@@ -104,6 +111,7 @@ function normalize(d: AnyRecord): SaveData {
       lastExportAt: typeof st.lastExportAt === 'string' ? st.lastExportAt : null,
     },
     dataBook: normalizeBook(d.dataBook),
+    academy: Array.isArray(d.academy) ? [...new Set(d.academy.filter((a): a is string => typeof a === 'string' && /^[a-z]{1,20}$/.test(a)))] : [],
   };
 }
 

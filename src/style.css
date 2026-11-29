@@ -116,3 +116,14 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #controls-table td { padding: 3px 4px; border-bottom: 1px solid var(--line); }
 #controls-table button { min-height: 32px; padding: 3px 10px; min-width: 110px; }
 #controls-table button.listening { border-color: var(--accent); color: var(--accent); }
+
+/* Academy (part 1.7) */
+#lesson { position: absolute; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); width: min(560px, calc(100vw - 180px)); background: #000c; color: #fff; border: 1px solid var(--accent); border-radius: 10px; padding: 8px 12px; pointer-events: none; }
+#lesson-title { font-weight: 800; color: var(--accent); font-size: 0.85rem; }
+#lesson-step { font-weight: 700; margin-top: 2px; }
+#lesson-how { font-size: 0.85rem; color: #fffc; margin-top: 2px; }
+.lesson-list { display: grid; gap: 8px; }
+.lesson-list button { text-align: left; display: flex; justify-content: space-between; gap: 12px; }
+.lesson-list button small { color: var(--muted); display: block; font-weight: 400; }
+.lesson-list .done { color: var(--accent); font-weight: 800; }
+@media (max-width: 700px) { #lesson { top: auto; bottom: 96px; width: calc(100vw - 24px); } }

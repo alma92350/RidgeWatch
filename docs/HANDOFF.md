@@ -58,6 +58,9 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/sim/guided.ts` | `cardAt` (interpolated card), `aimPoint` (where the bullet lands on the reticle for range, crosswind call and dial) |
 | Controls in the range | all keys through `act(action)`; gamepad polled in the frame; gyro via `devicemotion` while scoped (opt-in); Guided dot `Valley.setAimPoint` and three-zone wind; `Valley.turn`/`zoom`/`scopeKey` |
 | Save v3 | `settings.keys` (cleaned), `settings.gyro`; migration 2 → 3 tested; first launch on a touch screen sets Guided |
+| `src/sim/lessons.ts` | Part 1.7: `LESSONS` 1–4 (zero with a knocked-off scope, positions, trigger, wind) on `LessonRun` (steps complete from `ShotFact`s and the range state) |
+| Academy in the range | `RangeOptions.lesson`: setup (calm or steady crosswind via `rangeScene`, `zeroError`, starting position), a fact per landed shot, `#lesson` panel, `onLessonDone`; menu panel `#academy-list`; installed window goes fullscreen on entry |
+| Save v4 | `academy` (completed lesson ids); migration 3 → 4 tested |
 | `src/render/flags.ts` | Range wind flags, each reading the field at its own place every frame |
 | Wind in the scene | `Valley.wind` (a gentle default, or the range's day) and `windTime`; the grass samples a 32×32 wind texture refreshed at 10 Hz around its focus (`Grass.setWind`); range shots fly through `wind.at(p, windTime + t)`; `?calm` in the address gives still air for tests |
 | `src/render/targets.ts`, `src/render/reticle.ts` | Paper, steel and silhouette targets with holes, ring-and-swing and dust; true-mil reticle SVG |

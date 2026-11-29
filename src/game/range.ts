@@ -2,6 +2,7 @@ import { OPTICS, RIFLES, type OpticSpec, type RifleSpec } from '../content/gear'
 import { coldBoreAverage, recordColdBore, recordHit, rows as bookRows, type DataBook } from '../sim/databook';
 import { mirage, mirageVisible, parallaxError } from '../sim/optics';
 import { aimPoint } from '../sim/guided';
+import { LESSONS, LessonRun, type ShotFact } from '../sim/lessons';
 import { zones } from '../sim/wind';
 import { actionFor, bindings, PAD, rateToLook, stick, type Action } from '../ui/controls';
 import type { AssistTier } from '../core/save';
@@ -13,7 +14,7 @@ import type { Terrain, Vec3 } from '../sim/terrain';
 import { makeWind, randomWind, type WindField } from '../sim/wind';
 import { newTrigger, recoilFactor, recoilOffset, squeeze, type Break } from '../body/trigger';
 import { FieldSound, haptic } from '../ui/sound';
-import { baseSway, EYE, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body } from '../body/shooter';
+import { baseSway, EYE, inPause, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body } from '../body/shooter';
 import { Flags } from '../render/flags';
 
 /**
@@ -35,6 +36,9 @@ export interface RangeOptions {
   keys?: Record<string, string>;
   /** Gyro fine aim while scoped (phones). */
   gyro?: boolean;
+  /** An Academy lesson to run (part 1.7). */
+  lesson?: string;
+  onLessonDone?: (id: string) => void;
 }
 
 export interface ShotRecord {
@@ -50,12 +54,12 @@ export interface ShotRecord {
 }
 
 /** Range scene options for `new Valley(...)`: the levelled lane, prone at the firing point, looking downrange. */
-export function rangeScene(windSeed: number, calm = false): { terrain: Terrain; wind: WindField; start: { x: number; z: number; eye: number; yaw: number; pitch: number }; keepOut: (x: number, z: number) => boolean } {
+export function rangeScene(windSeed: number, calm = false, crosswind = false): { terrain: Terrain; wind: WindField; start: { x: number; z: number; eye: number; yaw: number; pitch: number }; keepOut: (x: number, z: number) => boolean } {
   const terrain = makeRangeTerrain();
   return {
     terrain,
     // A new day's wind for each visit: speed, direction and gustiness from the seed, a morning hour.
-    wind: makeWind(windSeed, terrain, calm ? { speed: 0, toward: 0, gustiness: 0, hour: 14 } : randomWind(windSeed, 9.5)),
+    wind: makeWind(windSeed, terrain, calm ? { speed: 0, toward: 0, gustiness: 0, hour: 14 } : crosswind ? { speed: 4, toward: Math.PI / 2, gustiness: 0.15, hour: 14 } : randomWind(windSeed, 9.5)),
     start: { x: 0, z: 0, eye: 0.42, yaw: 0, pitch: -0.002 },
     keepOut: (x, z) => (Math.abs(x) < LANE_HALF && z < 30 && z > -720) || (Math.abs(x) < 6 && Math.abs(z) < 8),
   };
@@ -119,6 +123,12 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
   valley.setOptic(optic);
   let book: DataBook = o.book ?? {};
   const keys = bindings(o.keys);
+  // Academy (part 1.7): the lesson's setup and its step engine.
+  const lesson = o.lesson ? LESSONS.find((l) => l.id === o.lesson) : undefined;
+  const run = lesson ? new LessonRun(lesson) : null;
+  const facts: ShotFact[] = [];
+  let cardOpened = false;
+  const zeroError = lesson?.setup.zeroError ?? { x: 0, y: 0 };
   let focus = 300;
   const terrain = valley.terrainModel;
   const targets = makeTargets(terrain);
@@ -132,7 +142,7 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
   const card: CardRow[] = rangeCard(rifle);
   const dial = { elev: 0, wind: 0 };
   const shots: ShotRecord[] = [];
-  const pending: Array<{ at: number; rec: ShotRecord }> = [];
+  const pending: Array<{ at: number; rec: ShotRecord; fact: ShotFact }> = [];
   let cold = o.assist === 'purist'; // PRD: the cold-bore offset is part of the purist tier
   let clock = 0;
   const listeners: Array<() => void> = [];
@@ -152,8 +162,8 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     const eye = valley.eye;
     const aim = valley.aimDir();
     const target = aimedTarget(targets, eye, aim);
-    let up = zero + dial.elev + br.error.y;
-    let right = dial.wind + br.error.x;
+    let up = zero + dial.elev + br.error.y + zeroError.y;
+    let right = dial.wind + br.error.x + zeroError.x;
     const wasCold = cold;
     if (cold) {
       up += rifle.coldBore.y;
@@ -189,7 +199,7 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     const kind = result.hit === 'ground' ? 'ground' : hitTarget?.kind === 'paper' ? 'paper' : hitTarget ? 'steel' : null;
     if (kind && result.impact) sound.impact(kind, result.time + dist / 343, dist);
     haptic(35);
-    pending.push({ at: clock + result.time, rec });
+    pending.push({ at: clock + result.time, rec, fact: { target: (hitTarget ?? target).id, range: (hitTarget ?? target).range, hit: !!hitTarget, miss: rec.miss, jerk: br.jerk, inPause: inPause(body.breath) && !body.holding, stance: body.stance, support: body.support, dial: { ...dial }, hold } });
     $('range-flash').classList.remove('on');
     void $('range-flash').offsetWidth;
     $('range-flash').classList.add('on');
@@ -347,6 +357,29 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     valley.setAimPoint(aimPoint(card, t.range, lastCross, dial));
   }
 
+  function renderLesson(): void {
+    const box = $('lesson');
+    box.hidden = !run;
+    if (!run || !lesson) return;
+    const step = run.current;
+    $('lesson-title').textContent = lesson.title;
+    $('lesson-step').textContent = step ? `${run.step + 1}/${lesson.steps.length} · ${step.text}` : 'Lesson complete ✓';
+    $('lesson-how').textContent = step ? step.how : 'Well done. Back to the menu for the next lesson, or keep shooting.';
+  }
+  let lessonDone = false;
+  function lessonStep(): void {
+    if (!run || run.finished) return;
+    if (run.update({ shots: facts, stance: body.stance, support: body.support, dial, cardOpened })) {
+      renderLesson();
+      if (run.finished && !lessonDone) {
+        lessonDone = true;
+        o.onLessonDone?.(lesson?.id ?? '');
+      }
+    }
+  }
+  if (lesson?.setup.stance) position(lesson.setup.stance, lesson.setup.support ?? 'none');
+  renderLesson();
+
   let meterAt = -1;
   /** A wind meter at your own position (Standard and Guided; gear in the PRD): crosswind and headwind. */
   function windMeter(): void {
@@ -415,6 +448,7 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
       renderBook();
     } else if (a === 'card') {
       $('range-card-wrap').classList.toggle('open');
+      cardOpened = true;
       renderCard();
     } else if (a === 'clear') field.clearHoles();
     renderDial();
@@ -468,10 +502,11 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     frame(dt: number): void {
       clock += dt;
       for (let i = pending.length - 1; i >= 0; i--) {
-        const p = pending[i] as { at: number; rec: ShotRecord };
+        const p = pending[i] as { at: number; rec: ShotRecord; fact: ShotFact };
         if (clock >= p.at) {
           pending.splice(i, 1);
           arrive(p.rec);
+          facts.push(p.fact);
         }
       }
       const look = valley.takeLookDelta();
@@ -491,6 +526,7 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
       gamepad(pad ?? null, dt);
       gyroAim();
       guided();
+      lessonStep();
       field.update(dt);
       flags.update(valley.windTime);
       windMeter();
@@ -519,6 +555,12 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     get book() {
       return book;
     },
+    get lessonStep() {
+      return run ? run.step : -1;
+    },
+    get lessonFinished() {
+      return run?.finished ?? false;
+    },
     setFocus(m: number): void {
       focus = m;
     },
@@ -537,6 +579,8 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
       window.removeEventListener('keydown', wakeSound);
       $('valley').classList.remove('range');
       $('range-hud').hidden = true;
+      $('lesson').hidden = true;
+      (window as Window & { __ridgewatchRange?: unknown }).__ridgewatchRange = undefined;
       $('tunnel').style.opacity = '0';
       valley.viewOffset.yaw = valley.viewOffset.pitch = 0;
     },
