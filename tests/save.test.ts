@@ -15,10 +15,10 @@ class MemoryStore implements KeyValueStore {
 }
 
 describe('saves', () => {
-  it('starts at version 1 with the standard assist tier', () => {
+  it('starts at the current version with the standard assist tier', () => {
     const s = newSave();
-    expect(SAVE_VERSION).toBe(1);
-    expect(s.version).toBe(1);
+    expect(SAVE_VERSION).toBe(2);
+    expect(s.version).toBe(2);
     expect(s.settings.assist).toBe('standard');
   });
 
@@ -50,7 +50,7 @@ describe('saves', () => {
     const r = deserialize(JSON.stringify(junk));
     if (!r.ok) throw new Error('should load');
     expect(r.save.profile.name).toBe('Marksman');
-    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true });
+    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark' });
     expect(r.save.stats).toEqual({ sessions: 0, lastExportAt: null });
   });
 
@@ -69,6 +69,27 @@ describe('saves', () => {
     expect(r.ok && r.save.settings.assist).toBe('guided');
     expect(importText(JSON.stringify({ hello: 1 }))).toEqual({ ok: false, reason: 'not-a-save' });
     expect(importText('not json')).toEqual({ ok: false, reason: 'corrupt' });
+  });
+
+  it('migrates a v1 save to v2: keeps everything, adds rifle, optic and an empty data book', () => {
+    const v1 = { version: 1, createdAt: '2026-11-29T00:00:00.000Z', profile: { name: 'Alder' }, settings: { assist: 'purist', quality: 'low', reducedMotion: true, sound: false }, stats: { sessions: 4, lastExportAt: null } };
+    const r = deserialize(JSON.stringify(v1));
+    if (!r.ok) throw new Error('should load');
+    expect(r.save.version).toBe(2);
+    expect(r.save.profile.name).toBe('Alder');
+    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark' });
+    expect(r.save.stats.sessions).toBe(4);
+    expect(r.save.dataBook).toEqual({});
+  });
+
+  it('keeps a valid data book and drops malformed rows', () => {
+    const s = newSave();
+    s.dataBook = { heron: { zero: 100, rows: { '400': { elev: 2.6, wind: 0.3, windSpeed: 1.2, hits: 3, at: 'x' } }, coldBore: [{ x: 0.1, y: -0.2 }] } };
+    const r = deserialize(serialize(s));
+    expect(r.ok && r.save.dataBook).toEqual(s.dataBook);
+    const junk = deserialize(JSON.stringify({ ...s, dataBook: { heron: { rows: { abc: { elev: 1 }, '300': { elev: 'x' }, '200': { elev: 0.7, wind: 0 } } }, 'BAD KEY': {} } }));
+    expect(junk.ok && Object.keys(junk.save.dataBook.heron?.rows ?? {})).toEqual(['200']);
+    expect(junk.ok && junk.save.dataBook['BAD KEY']).toBeUndefined();
   });
 
   it('refuses a Sixth Sky export (different tag)', () => {

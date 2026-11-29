@@ -31,6 +31,17 @@ type ValleyHandle = { dispose(): void };
 let valley: ValleyHandle | null = null;
 let endQuiz: (() => void) | null = null;
 const rifleSelect = $<HTMLSelectElement>('rifle');
+const opticSelect = $<HTMLSelectElement>('optic');
+rifleSelect.value = save.settings.rifle;
+opticSelect.value = save.settings.optic;
+rifleSelect.addEventListener('change', () => {
+  save.settings.rifle = rifleSelect.value === 'cairn' ? 'cairn' : 'heron';
+  store.write(save);
+});
+opticSelect.addEventListener('change', () => {
+  save.settings.optic = opticSelect.value === 'thrush' ? 'thrush' : 'lark';
+  store.write(save);
+});
 const quality = $<HTMLSelectElement>('quality');
 quality.value = save.settings.quality;
 quality.addEventListener('change', () => {
@@ -94,7 +105,17 @@ async function enterRange(): Promise<void> {
   valley = v;
   inContract = true;
   $('valley-loading').hidden = true;
-  api = range.runRange(v, { rifle: rifleSelect.value === 'cairn' ? 'cairn' : 'heron', assist: save.settings.assist, sound: save.settings.sound });
+  api = range.runRange(v, {
+    rifle: save.settings.rifle,
+    optic: save.settings.optic,
+    assist: save.settings.assist,
+    sound: save.settings.sound,
+    book: save.dataBook,
+    onBook: (book) => {
+      save.dataBook = book;
+      store.write(save);
+    },
+  });
   endQuiz = () => api?.dispose();
   v.start();
 }

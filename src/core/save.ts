@@ -1,3 +1,4 @@
+import { normalizeBook, type DataBook } from '../sim/databook';
 import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
 
 /**
@@ -5,7 +6,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -19,8 +20,10 @@ export interface SaveData {
   createdAt: string;
   updatedAt: string;
   profile: { name: string };
-  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean };
+  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush' };
   stats: { sessions: number; lastExportAt: string | null };
+  /** The player's own observed corrections, per rifle (v2). */
+  dataBook: DataBook;
 }
 
 export function newSave(now: Date = new Date()): SaveData {
@@ -30,15 +33,25 @@ export function newSave(now: Date = new Date()): SaveData {
     createdAt: iso,
     updatedAt: iso,
     profile: { name: 'Marksman' },
-    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true },
+    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark' },
     stats: { sessions: 0, lastExportAt: null },
+    dataBook: {},
   };
 }
 
 type AnyRecord = Record<string, unknown>;
 
-/** migrations[n] upgrades a save from version n to n + 1. None yet: version 1 is the first shape. */
-const migrations: Record<number, (d: AnyRecord) => void> = {};
+/** migrations[n] upgrades a save from version n to n + 1. */
+const migrations: Record<number, (d: AnyRecord) => void> = {
+  // v1 -> v2 (0.9.0): chosen rifle and optic, and the data book.
+  1: (d) => {
+    const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
+    if (s.rifle !== 'heron' && s.rifle !== 'cairn') s.rifle = 'heron';
+    if (s.optic !== 'lark' && s.optic !== 'thrush') s.optic = 'lark';
+    d.settings = s;
+    if (!d.dataBook || typeof d.dataBook !== 'object') d.dataBook = {};
+  },
+};
 
 export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
 
@@ -68,11 +81,14 @@ function normalize(d: AnyRecord): SaveData {
       quality: pickOne(s.quality, ['low', 'high', 'ultra'] as const, base.settings.quality),
       reducedMotion: pickBool(s.reducedMotion, base.settings.reducedMotion),
       sound: pickBool(s.sound, base.settings.sound),
+      rifle: pickOne(s.rifle, ['heron', 'cairn'] as const, base.settings.rifle),
+      optic: pickOne(s.optic, ['lark', 'thrush'] as const, base.settings.optic),
     },
     stats: {
       sessions: Math.floor(pickNum(st.sessions, 0, 0)),
       lastExportAt: typeof st.lastExportAt === 'string' ? st.lastExportAt : null,
     },
+    dataBook: normalizeBook(d.dataBook),
   };
 }
 

@@ -64,12 +64,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 1 && saved.stats.sessions >= 1, `${name}: save written (v1, sessions counted)`);
+  check(saved.version === 2 && saved.stats.sessions >= 1, `${name}: save written (v2, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 1, `${name}: export is a tagged v1 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 2, `${name}: export is a tagged v2 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -114,6 +114,12 @@ for (const [name, ctxOpts] of [
   const steel = await page.evaluate(() => window.__ridgewatchRange.shots[0]?.words ?? '');
   check(steel.includes('400 m: ding'), `${name}: dialling the card rings the 400 m plate (${steel})`);
   check((await page.locator('#range-log li').count()) >= 2, `${name}: shot log lists the shots`);
+  // The data book (part 1.5): the 400 m hit wrote a line; N (or BOOK) shows it; it is saved.
+  check(await page.evaluate(() => !!window.__ridgewatchRange.book.heron?.rows['400']), `${name}: the hit wrote a data-book line`);
+  if (name === 'desktop') await page.keyboard.press('KeyN');
+  else await page.tap('#t-book');
+  check(await page.locator('#range-book-wrap').isVisible(), `${name}: the data book opens`);
+  check(await page.evaluate(() => !!JSON.parse(localStorage.getItem('ridgewatch.save')).dataBook.heron?.rows['400']), `${name}: the data book is saved`);
   // The trigger (part 1.4): a held squeeze then release fires; a stab is logged as a jerk.
   const n0 = await page.evaluate(() => window.__ridgewatchRange.shots.length);
   await page.evaluate(() => { window.__ridgewatchRange.aim('paper-100'); window.__ridgewatchRange.trigger(true); });

@@ -2,6 +2,16 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.9.0 — 2026-11-29
+
+Phase 1, part 1.5: optics and your data book.
+
+- **Two scopes** (menu): **Lark**, a first-focal-plane scope whose marks are true at every magnification but thin at low power, and **Thrush**, a second-focal-plane scope with a bold reticle whose marks are true only at 10×. Your choice is remembered.
+- **Focus** (Page Up / Page Down, FOC− and FOC+ on phones; the HUD shows it): set it to the distance you are shooting at. Set wrong, the reticle swims against the target as your head moves (parallax), and a shot breaks where you didn't mean it. Guided focuses for you.
+- **Mirage:** with the focus close to the target's distance, heat shimmer shows in the lens and leans and runs with the wind out there; when the air is still it boils straight up.
+- **Data book** (N, BOOK on phones): every time you ring steel, your book records the elevation and wind hold that hit at that range (including any hold on the reticle), in what wind, and how often, next to what the card says. On the purist tier it also learns your rifle's cold-bore shift. The book is saved with your progress and travels with your save file.
+- Saves move to version 2 (rifle, scope and data book); older saves upgrade automatically.
+
 ## 0.8.0 — 2026-11-29
 
 Phase 1, part 1.4: the trigger, the recoil and the sound of the shot.

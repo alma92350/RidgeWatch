@@ -1,4 +1,6 @@
-import { RIFLES, type RifleSpec } from '../content/gear';
+import { OPTICS, RIFLES, type OpticSpec, type RifleSpec } from '../content/gear';
+import { coldBoreAverage, recordColdBore, recordHit, rows as bookRows, type DataBook } from '../sim/databook';
+import { mirage, mirageVisible, parallaxError } from '../sim/optics';
 import type { AssistTier } from '../core/save';
 import { TargetField } from '../render/targets';
 import type { Valley } from '../render/valley';
@@ -8,7 +10,7 @@ import type { Terrain, Vec3 } from '../sim/terrain';
 import { makeWind, randomWind, type WindField } from '../sim/wind';
 import { newTrigger, recoilFactor, recoilOffset, squeeze, type Break } from '../body/trigger';
 import { FieldSound, haptic } from '../ui/sound';
-import { EYE, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body } from '../body/shooter';
+import { baseSway, EYE, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body } from '../body/shooter';
 import { Flags } from '../render/flags';
 
 /**
@@ -16,12 +18,16 @@ import { Flags } from '../render/flags';
  * simulated at once (src/sim/ballistics.ts) and shown when the bullet arrives. The shot log says where it
  * went against the target you aimed at, in mrad, so every miss can be understood and corrected.
  */
-export const RANGE_HINT = 'Click to aim · right mouse or Z: scope · wheel: zoom · hold left mouse, release to fire · Shift: hold breath · C: stance · X: support · Space: shift body · arrows: dial · K: range card';
+export const RANGE_HINT = 'Click to aim · right mouse or Z: scope · wheel: zoom · hold left mouse, release to fire · Shift: hold breath · C: stance · X: support · Space: shift body · arrows: dial · K: range card · N: data book · PgUp/PgDn: focus';
 
 export interface RangeOptions {
   rifle: RifleSpec['id'];
   assist: AssistTier;
   sound?: boolean;
+  optic?: OpticSpec['id'];
+  book?: DataBook;
+  /** Called when the data book changes (to save it). */
+  onBook?: (book: DataBook) => void;
 }
 
 export interface ShotRecord {
@@ -66,6 +72,18 @@ export function aimedTarget(targets: readonly Target[], eye: Vec3, aim: Vec3): T
   return best;
 }
 
+/** How far the aim was held off the target's centre (mrad, + up, + right). */
+export function holdOn(t: Target, eye: Vec3, aim: Vec3): { up: number; right: number } {
+  const d = { x: t.centre.x - eye.x, y: t.centre.y - eye.y, z: t.centre.z - eye.z };
+  const flat = Math.hypot(d.x, d.z);
+  const aimFlat = Math.hypot(aim.x, aim.z);
+  const up = (Math.atan2(aim.y, aimFlat) - Math.atan2(d.y, flat)) * 1000;
+  const yawT = Math.atan2(-d.x, -d.z);
+  const yawA = Math.atan2(-aim.x, -aim.z);
+  const right = -(((yawA - yawT + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * 1000;
+  return { up, right };
+}
+
 /** Where a path crossed a target's plane, relative to its centre, as mrad seen from the eye. */
 export function missAt(path: readonly Vec3[], t: Target, eye: Vec3): { x: number; y: number } | null {
   for (let i = 1; i < path.length; i++) {
@@ -90,6 +108,10 @@ export interface RangeApi {
 
 export function runRange(valley: Valley, o: RangeOptions): RangeApi {
   const rifle = RIFLES[o.rifle];
+  const optic = OPTICS[o.optic ?? 'lark'];
+  valley.setOptic(optic);
+  let book: DataBook = o.book ?? {};
+  let focus = 300;
   const terrain = valley.terrainModel;
   const targets = makeTargets(terrain);
   const collide = collideTargets(targets);
@@ -113,7 +135,7 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
 
   $('valley').classList.add('range');
   $('range-hud').hidden = false;
-  $('range-rifle').textContent = `${rifle.name} · zeroed at 100 m`;
+  $('range-rifle').textContent = `${rifle.name} · ${optic.name} scope · zeroed at 100 m`;
   renderCard();
   renderDial();
   renderLog();
@@ -130,6 +152,7 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
       right += rifle.coldBore.x;
       cold = false;
     }
+    const hold = holdOn(target, eye, aim);
     const t0 = valley.windTime;
     const result = fireShot({ origin: boreOrigin(eye, aim, rifle), dir: boreFrom(aim, up, right), rifle, wind: (p, t) => wind.at(p, t0 + t), collide, ground: terrain.heightAt, maxTime: 2.5 });
     const hitTarget = result.hit && result.hit !== 'ground' ? targets.find((t) => t.id === result.hit) : undefined;
@@ -137,6 +160,19 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     if (hitTarget && result.impact) words = `${hitTarget.label}: ${describeHit(hitTarget, faceOffset(hitTarget, result.impact))}`;
     else words = `miss at ${target.range} m`;
     const rec: ShotRecord = { n: shots.length + pending.length + 1, target: hitTarget ?? target, result, miss: missAt(result.path, hitTarget ?? target, eye), words, cold: wasCold, jerk: br.jerk };
+    // The data book: what hit (dial + hold on the reticle), in what wind; cold-bore misses.
+    if (hitTarget && hitTarget.kind !== 'paper') {
+      const v = wind.at({ x: eye.x, y: eye.y + 0.6, z: eye.z }, t0);
+      const len = Math.hypot(aim.x, aim.z) || 1;
+      book = recordHit(book, rifle.id, hitTarget.range, dial.elev + hold.up, dial.wind + hold.right, (v.x * -aim.z + v.z * aim.x) / len, new Date());
+      o.onBook?.(book);
+      renderBook();
+    }
+    if (wasCold && rec.miss) {
+      book = recordColdBore(book, rifle.id, rec.miss);
+      o.onBook?.(book);
+      renderBook();
+    }
     // Recoil, sound and a buzz at the break.
     const f = recoilFactor(body.stance, body.support);
     recoil = { start: clock, kick: rifle.recoil.kick * f.kick, settle: rifle.recoil.settle * f.settle };
@@ -200,6 +236,36 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     bar.classList.toggle('pause', pause);
   }
 
+  // Optics (part 1.5): focus, parallax and mirage.
+  let mirageX = 0;
+  function optics(sway: { x: number; y: number }, dt: number): void {
+    const eye = valley.eye;
+    const aim = valley.aimDir();
+    const t = aimedTarget(targets, eye, aim);
+    if (o.assist === 'guided') focus = t.range; // auto-focus on Guided
+    // The eye moves in the eye box with the body's wobble: a share of the sway, relative to the position's base.
+    const base = Math.max(0.2, baseSway(body.stance, body.support));
+    const eyeBox = steady ? { x: 0, y: 0 } : { x: Math.max(-1.5, Math.min(1.5, sway.x / base)), y: Math.max(-1.5, Math.min(1.5, sway.y / base)) };
+    const p = valley.scoped ? parallaxError(focus, t.range, eyeBox) : { x: 0, y: 0 };
+    valley.setReticleShift(p.x, p.y);
+    const m = $('mirage');
+    const show = valley.scoped && mirageVisible(focus, t.range);
+    m.style.opacity = show ? '0.55' : '0';
+    if (show) {
+      const v = wind.at({ x: t.centre.x, y: t.centre.y, z: t.centre.z }, valley.windTime);
+      const len = Math.hypot(aim.x, aim.z) || 1;
+      const cross = (v.x * -aim.z + v.z * aim.x) / len;
+      const mg = mirage(cross);
+      mirageX += mg.speed * dt * 30;
+      const d = valley.lensPx();
+      m.style.width = m.style.height = `${d}px`;
+      m.style.backgroundPosition = `${mirageX}px 0`;
+      m.style.setProperty('--lean', `${mg.lean}deg`);
+      m.classList.toggle('boil', mg.boil);
+    }
+    $('range-focus').textContent = `Focus ${o.assist === 'guided' ? 'auto' : focus + ' m'}`;
+  }
+
   let meterAt = -1;
   /** A wind meter at your own position (Standard and Guided; gear in the PRD): crosswind and headwind. */
   function windMeter(): void {
@@ -230,6 +296,18 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
       .join('');
   }
 
+  function renderBook(): void {
+    const list = bookRows(book, rifle.id);
+    const cb = coldBoreAverage(book, rifle.id);
+    const cardAt = (r: number) => card.find((c) => c.range === r)?.elevation;
+    $('range-book').innerHTML =
+      `<caption>Data book · ${rifle.name}${cb ? ` · cold bore ${fmt(cb.y)} up, ${fmt(cb.x)} right` : ''}</caption>` +
+      (list.length
+        ? `<tr><th>Range</th>${o.assist === 'purist' ? '' : '<th>Card</th>'}<th>You</th><th>Wind hold</th><th>Hits</th></tr>` +
+          list.map((r) => `<tr><td>${r.range} m</td>${o.assist === 'purist' ? '' : `<td>${cardAt(r.range)?.toFixed(1) ?? '–'}</td>`}<td>${r.elev.toFixed(1)}</td><td>${fmt(r.wind)} @ ${Math.abs(r.windSpeed).toFixed(1)} m/s</td><td>${r.hits}</td></tr>`).join('')
+        : '<tr><td>Hit steel to write your first line.</td></tr>');
+  }
+
   function renderCard(): void {
     $('range-card').innerHTML =
       `<tr><th>Range</th><th>Up</th><th>Wind 1 m/s</th><th>Flight</th></tr>` +
@@ -254,6 +332,14 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     } else if (k === 'ShiftLeft' || k === 'ShiftRight') {
       held.breath = true;
       return;
+    } else if (k === 'PageUp' || k === 'PageDown') {
+      focus = Math.max(25, Math.min(1000, focus + (k === 'PageUp' ? 25 : -25)));
+      e.preventDefault();
+      return;
+    } else if (k === 'KeyN') {
+      $('range-book-wrap').hidden = !$('range-book-wrap').hidden;
+      renderBook();
+      return;
     } else if (k === 'KeyK') {
       $('range-card-wrap').classList.toggle('open');
       renderCard();
@@ -275,6 +361,12 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
   });
   for (const t of ['pointerup', 'pointerleave', 'pointercancel']) on($('t-breath'), t, () => (held.breath = false));
   on($('t-pos'), 'click', () => cycleStance());
+  on($('t-foc-in'), 'click', () => (focus = Math.max(25, focus - 25)));
+  on($('t-foc-out'), 'click', () => (focus = Math.min(1000, focus + 25)));
+  on($('t-book'), 'click', () => {
+    $('range-book-wrap').hidden = !$('range-book-wrap').hidden;
+    renderBook();
+  });
   on($('t-sup'), 'click', () => cycleSupport());
   for (const [id, de, dw] of [['d-up', 0.1, 0], ['d-down', -0.1, 0], ['d-left', 0, -0.1], ['d-right', 0, 0.1]] as const) {
     on($(id), 'click', () => {
@@ -321,6 +413,7 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
       valley.viewOffset.yaw = steady ? 0 : -out.sway.x / 1000 - rc.right / 1000;
       valley.viewOffset.pitch = steady ? 0 : out.sway.y / 1000 + rc.up / 1000;
       renderBody(out.tunnel, out.pause);
+      optics(out.sway, dt);
       field.update(dt);
       flags.update(valley.windTime);
       windMeter();
@@ -345,6 +438,12 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     wind,
     get body() {
       return body;
+    },
+    get book() {
+      return book;
+    },
+    setFocus(m: number): void {
+      focus = m;
     },
     position,
     setSteady(v: boolean): void {

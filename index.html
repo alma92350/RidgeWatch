@@ -28,6 +28,12 @@
               <option value="cairn">Cairn (heavy)</option>
             </select>
           </label>
+          <label class="select">Scope
+            <select id="optic">
+              <option value="lark">Lark (first focal plane)</option>
+              <option value="thrush">Thrush (second focal plane)</option>
+            </select>
+          </label>
         </div>
       </section>
 
@@ -96,6 +102,9 @@
         <button id="t-pos" class="range-only">POS</button>
         <button id="t-sup" class="range-only">SUP</button>
         <button id="t-breath" class="range-only">BREATH</button>
+        <button id="t-foc-in" class="range-only">FOC−</button>
+        <button id="t-foc-out" class="range-only">FOC+</button>
+        <button id="t-book" class="range-only">BOOK</button>
         <button id="t-fire" class="fire" hidden>FIRE</button>
       </div>
       <div id="quiz" hidden>
@@ -117,6 +126,7 @@
         <p class="note">Please send the downloaded file to the developer. It holds your answers, the screen size and the quality setting, and the name you typed, nothing else.</p>
         <table id="quiz-table"></table>
       </div>
+      <div id="mirage"></div>
       <div id="tunnel"></div>
       <div id="range-flash"></div>
       <div id="range-hud" hidden>
@@ -124,10 +134,12 @@
         <div id="range-dial"></div>
         <div id="range-wind"></div>
         <div id="range-body"></div>
+        <div id="range-focus"></div>
         <div id="range-breath" title="Breathing: break the shot in the bright natural pause at the end of the exhale"><i></i></div>
         <div class="dial-pad"><button id="d-left" aria-label="Dial left">◀</button><button id="d-up" aria-label="Dial up">▲</button><button id="d-down" aria-label="Dial down">▼</button><button id="d-right" aria-label="Dial right">▶</button></div>
         <ol id="range-log"></ol>
         <div id="range-card-wrap" hidden><table id="range-card"></table></div>
+        <div id="range-book-wrap" hidden><table id="range-book"></table></div>
       </div>
       <p id="hint">Click to look · W A S D walk · hold right mouse or Z: scope · wheel: zoom · F3: stats · Esc: free the mouse</p>
     </div>
