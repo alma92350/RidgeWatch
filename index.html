@@ -63,6 +63,27 @@
         </div>
       </section>
 
+      <section class="panel" id="settings-panel">
+        <h2>Settings</h2>
+        <div class="row">
+          <label class="select">Assist
+            <select id="assist">
+              <option value="guided">Guided (aim point, wind in three zones)</option>
+              <option value="standard">Standard (range card, wind meter)</option>
+              <option value="purist">Purist (no numbers, cold bore)</option>
+            </select>
+          </label>
+          <label class="select" id="gyro-row"><input type="checkbox" id="gyro" /> Gyro aim while scoped (phones)</label>
+        </div>
+        <p class="note">Assists change what you are shown, never where the bullet goes.</p>
+        <details id="controls">
+          <summary>Controls (PC keys)</summary>
+          <table id="controls-table"></table>
+          <p class="note">Click a key, then press the new one. Gamepad: right stick looks, left trigger scopes, right trigger fires (squeeze), LB holds breath, RB shifts your body, A stance, B support, X card, Y book, d-pad dials, stick clicks zoom.</p>
+          <button id="keys-reset">Reset keys</button>
+        </details>
+      </section>
+
       <section class="panel" id="app">
         <h2>Install and save</h2>
         <button id="install" class="primary" hidden>Install app</button>
@@ -89,6 +110,7 @@
         <path d="M-22 0 H-2 M2 0 H22 M0 -22 V-2 M0 2 V22" stroke="#000" stroke-width="0.6" />
         <g fill="#000"><circle cx="-16" r="0.9" /><circle cx="-8" r="0.9" /><circle cx="8" r="0.9" /><circle cx="16" r="0.9" /><circle cy="8" r="0.9" /><circle cy="16" r="0.9" /><circle cy="-8" r="0.9" /><circle cy="-16" r="0.9" /></g>
       </svg>
+      <div id="aimdot" hidden></div>
       <div id="valley-top">
         <button id="back" class="ghost">Menu</button>
         <span id="mag" hidden></span>
@@ -133,6 +155,7 @@
         <div id="range-rifle"></div>
         <div id="range-dial"></div>
         <div id="range-wind"></div>
+        <div id="range-zones"></div>
         <div id="range-body"></div>
         <div id="range-focus"></div>
         <div id="range-breath" title="Breathing: break the shot in the bright natural pause at the end of the exhale"><i></i></div>

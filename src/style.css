@@ -108,3 +108,11 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #range-book { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.8rem; }
 #range-book caption { text-align: left; font-weight: 700; padding-bottom: 4px; }
 #range-book td, #range-book th { padding: 1px 6px; text-align: right; }
+
+/* Controls and assists (part 1.6) */
+#aimdot { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; border-radius: 50%; background: #e0302a; box-shadow: 0 0 0 1.5px #fff8; pointer-events: none; }
+#range-zones:empty { display: none; }
+#controls-table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+#controls-table td { padding: 3px 4px; border-bottom: 1px solid var(--line); }
+#controls-table button { min-height: 32px; padding: 3px 10px; min-width: 110px; }
+#controls-table button.listening { border-color: var(--accent); color: var(--accent); }

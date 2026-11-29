@@ -1,6 +1,9 @@
 import { OPTICS, RIFLES, type OpticSpec, type RifleSpec } from '../content/gear';
 import { coldBoreAverage, recordColdBore, recordHit, rows as bookRows, type DataBook } from '../sim/databook';
 import { mirage, mirageVisible, parallaxError } from '../sim/optics';
+import { aimPoint } from '../sim/guided';
+import { zones } from '../sim/wind';
+import { actionFor, bindings, PAD, rateToLook, stick, type Action } from '../ui/controls';
 import type { AssistTier } from '../core/save';
 import { TargetField } from '../render/targets';
 import type { Valley } from '../render/valley';
@@ -28,6 +31,10 @@ export interface RangeOptions {
   book?: DataBook;
   /** Called when the data book changes (to save it). */
   onBook?: (book: DataBook) => void;
+  /** Saved key remaps (settings.keys). */
+  keys?: Record<string, string>;
+  /** Gyro fine aim while scoped (phones). */
+  gyro?: boolean;
 }
 
 export interface ShotRecord {
@@ -111,6 +118,7 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
   const optic = OPTICS[o.optic ?? 'lark'];
   valley.setOptic(optic);
   let book: DataBook = o.book ?? {};
+  const keys = bindings(o.keys);
   let focus = 300;
   const terrain = valley.terrainModel;
   const targets = makeTargets(terrain);
@@ -266,6 +274,79 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     $('range-focus').textContent = `Focus ${o.assist === 'guided' ? 'auto' : focus + ' m'}`;
   }
 
+  // Gamepad (part 1.6): right stick looks, LT scopes, RT is the trigger (in the frame), bumpers breath and body.
+  const padWas: boolean[] = [];
+  let padBreath = false;
+  function gamepad(p: Gamepad | null, dt: number): void {
+    if (!p) return;
+    const pressed = (i: number) => !!p.buttons[i]?.pressed;
+    const edge = (i: number) => {
+      const now = pressed(i);
+      const was = padWas[i] ?? false;
+      padWas[i] = now;
+      return now && !was;
+    };
+    const rate = 1.8 * (valley.scoped ? valley.scopeFovDeg / 60 : 1);
+    const lx = stick(p.axes[2] ?? 0);
+    const ly = stick(p.axes[3] ?? 0);
+    if (lx || ly) valley.turn(lx * rate * dt, -ly * rate * dt);
+    const lt = (p.buttons[PAD.LT]?.value ?? 0) > 0.5;
+    if (lt !== (padWas[PAD.LT] ?? false)) valley.setScope(lt);
+    padWas[PAD.LT] = lt;
+    padBreath = pressed(PAD.LB);
+    if (edge(PAD.RB)) act('shift');
+    if (edge(PAD.A)) act('stance');
+    if (edge(PAD.B)) act('support');
+    if (edge(PAD.X)) act('card');
+    if (edge(PAD.Y)) act('book');
+    if (edge(PAD.UP)) act('dialUp');
+    if (edge(PAD.DOWN)) act('dialDown');
+    if (edge(PAD.LEFT)) act('dialLeft');
+    if (edge(PAD.RIGHT)) act('dialRight');
+    if (edge(PAD.R3)) valley.zoom(2);
+    if (edge(PAD.L3)) valley.zoom(-2);
+  }
+
+  // Gyro fine aim while scoped (phones, opt-in): turning the phone turns the view 1:1.
+  let gyroLook = { x: 0, y: 0 };
+  let gyroAt = 0;
+  const onMotion = (e: Event) => {
+    const m = e as DeviceMotionEvent;
+    const now = performance.now();
+    const dt = gyroAt ? Math.min(0.1, (now - gyroAt) / 1000) : 0;
+    gyroAt = now;
+    if (!m.rotationRate || !valley.scoped) return;
+    const angle = (screen.orientation?.angle ?? (window as Window & { orientation?: number }).orientation ?? 0) as number;
+    const d = rateToLook(m.rotationRate, angle, dt);
+    gyroLook = { x: gyroLook.x + d.x, y: gyroLook.y + d.y };
+  };
+  if (o.gyro) window.addEventListener('devicemotion', onMotion);
+  function gyroAim(): void {
+    if (gyroLook.x || gyroLook.y) valley.turn(gyroLook.x, gyroLook.y);
+    gyroLook = { x: 0, y: 0 };
+  }
+
+  // Guided (RW-44): a dot where the bullet will land, and the crosswind in three zones. Information only.
+  let zonesAt = -1;
+  let lastCross = 0;
+  function guided(): void {
+    if (o.assist !== 'guided' || !valley.scoped) {
+      valley.setAimPoint(null);
+      if (o.assist !== 'guided') $('range-zones').textContent = '';
+      return;
+    }
+    const eye = valley.eye;
+    const t = aimedTarget(targets, eye, valley.aimDir());
+    if (valley.windTime - zonesAt > 0.25) {
+      zonesAt = valley.windTime;
+      const z = zones(wind, eye, t.centre, valley.windTime);
+      lastCross = z.weighted;
+      const arrow = (v: number) => `${v >= 0 ? '→' : '←'} ${Math.abs(v).toFixed(1)}`;
+      $('range-zones').textContent = `Wind near ${arrow(z.near)} · mid ${arrow(z.mid)} · far ${arrow(z.far)} m/s`;
+    }
+    valley.setAimPoint(aimPoint(card, t.range, lastCross, dial));
+  }
+
   let meterAt = -1;
   /** A wind meter at your own position (Standard and Guided; gear in the PRD): crosswind and headwind. */
   function windMeter(): void {
@@ -315,45 +396,38 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     $('range-card-wrap').hidden = o.assist === 'purist' || !$('range-card-wrap').classList.contains('open');
   }
 
-  on(window, 'keydown', (e) => {
-    const k = (e as KeyboardEvent).code;
+  // Actions from remappable keys (part 1.6), the gamepad and touch all go through `act`.
+  function act(a: Action): void {
     const step = 0.1;
-    if (k === 'ArrowUp') dial.elev = Math.round((dial.elev + step) * 10) / 10;
-    else if (k === 'ArrowDown') dial.elev = Math.round((dial.elev - step) * 10) / 10;
-    else if (k === 'ArrowRight') dial.wind = Math.round((dial.wind + step) * 10) / 10;
-    else if (k === 'ArrowLeft') dial.wind = Math.round((dial.wind - step) * 10) / 10;
-    else if (k === 'Backspace') dial.elev = dial.wind = 0;
-    else if (k === 'KeyC') return cycleStance();
-    else if (k === 'KeyX') return cycleSupport();
-    else if (k === 'Space') {
-      held.shift = true;
-      e.preventDefault();
-      return;
-    } else if (k === 'ShiftLeft' || k === 'ShiftRight') {
-      held.breath = true;
-      return;
-    } else if (k === 'PageUp' || k === 'PageDown') {
-      focus = Math.max(25, Math.min(1000, focus + (k === 'PageUp' ? 25 : -25)));
-      e.preventDefault();
-      return;
-    } else if (k === 'KeyN') {
+    const round = (v: number) => Math.round(v * 10) / 10;
+    if (a === 'dialUp') dial.elev = round(dial.elev + step);
+    else if (a === 'dialDown') dial.elev = round(dial.elev - step);
+    else if (a === 'dialRight') dial.wind = round(dial.wind + step);
+    else if (a === 'dialLeft') dial.wind = round(dial.wind - step);
+    else if (a === 'dialZero') dial.elev = dial.wind = 0;
+    else if (a === 'stance') cycleStance();
+    else if (a === 'support') cycleSupport();
+    else if (a === 'shift') held.shift = true;
+    else if (a === 'focusOut') focus = Math.min(1000, focus + 25);
+    else if (a === 'focusIn') focus = Math.max(25, focus - 25);
+    else if (a === 'book') {
       $('range-book-wrap').hidden = !$('range-book-wrap').hidden;
       renderBook();
-      return;
-    } else if (k === 'KeyK') {
+    } else if (a === 'card') {
       $('range-card-wrap').classList.toggle('open');
       renderCard();
-      return;
-    } else if (k === 'Delete') {
-      field.clearHoles();
-      return;
-    } else return;
-    e.preventDefault();
+    } else if (a === 'clear') field.clearHoles();
     renderDial();
+  }
+  on(window, 'keydown', (e) => {
+    const a = actionFor((e as KeyboardEvent).code, keys);
+    if (!a || a === 'scope') return;
+    e.preventDefault();
+    if (a === 'breath') held.breath = true;
+    else if (!(e as KeyboardEvent).repeat || a.startsWith('dial') || a.startsWith('focus')) act(a);
   });
   on(window, 'keyup', (e) => {
-    const k = (e as KeyboardEvent).code;
-    if (k === 'ShiftLeft' || k === 'ShiftRight') held.breath = false;
+    if (actionFor((e as KeyboardEvent).code, keys) === 'breath') held.breath = false;
   });
   on($('t-breath'), 'pointerdown', (e) => {
     e.preventDefault();
@@ -401,7 +475,7 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
         }
       }
       const look = valley.takeLookDelta();
-      const out = stepBody(body, dt, { holdBreath: held.breath, aimMove: look, shiftBody: held.shift });
+      const out = stepBody(body, dt, { holdBreath: held.breath || padBreath, aimMove: look, shiftBody: held.shift });
       held.shift = false;
       // The trigger: a gamepad's right trigger is analogue; otherwise press-and-release.
       const pad = navigator.getGamepads?.()[0];
@@ -414,6 +488,9 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
       valley.viewOffset.pitch = steady ? 0 : out.sway.y / 1000 + rc.up / 1000;
       renderBody(out.tunnel, out.pause);
       optics(out.sway, dt);
+      gamepad(pad ?? null, dt);
+      gyroAim();
+      guided();
       field.update(dt);
       flags.update(valley.windTime);
       windMeter();
@@ -454,6 +531,8 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
       valley.remove(field.group);
       valley.remove(flags.group);
       sound.dispose();
+      window.removeEventListener('devicemotion', onMotion);
+      valley.setAimPoint(null);
       window.removeEventListener('pointerdown', wakeSound);
       window.removeEventListener('keydown', wakeSound);
       $('valley').classList.remove('range');

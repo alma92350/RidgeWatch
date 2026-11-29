@@ -17,8 +17,8 @@ class MemoryStore implements KeyValueStore {
 describe('saves', () => {
   it('starts at the current version with the standard assist tier', () => {
     const s = newSave();
-    expect(SAVE_VERSION).toBe(2);
-    expect(s.version).toBe(2);
+    expect(SAVE_VERSION).toBe(3);
+    expect(s.version).toBe(3);
     expect(s.settings.assist).toBe('standard');
   });
 
@@ -50,7 +50,7 @@ describe('saves', () => {
     const r = deserialize(JSON.stringify(junk));
     if (!r.ok) throw new Error('should load');
     expect(r.save.profile.name).toBe('Marksman');
-    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark' });
+    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false });
     expect(r.save.stats).toEqual({ sessions: 0, lastExportAt: null });
   });
 
@@ -75,11 +75,20 @@ describe('saves', () => {
     const v1 = { version: 1, createdAt: '2026-11-29T00:00:00.000Z', profile: { name: 'Alder' }, settings: { assist: 'purist', quality: 'low', reducedMotion: true, sound: false }, stats: { sessions: 4, lastExportAt: null } };
     const r = deserialize(JSON.stringify(v1));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(2);
+    expect(r.save.version).toBe(3);
     expect(r.save.profile.name).toBe('Alder');
-    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark' });
+    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false });
     expect(r.save.stats.sessions).toBe(4);
     expect(r.save.dataBook).toEqual({});
+  });
+
+  it('migrates a v2 save to v3: keeps rifle, optic and book, adds keys and gyro; cleans bad keys', () => {
+    const v2 = { version: 2, settings: { assist: 'guided', rifle: 'cairn', optic: 'thrush' }, dataBook: {} };
+    const r = deserialize(JSON.stringify(v2));
+    if (!r.ok) throw new Error('should load');
+    expect(r.save.settings).toMatchObject({ assist: 'guided', rifle: 'cairn', optic: 'thrush', keys: {}, gyro: false });
+    const junk = deserialize(JSON.stringify({ version: 3, settings: { keys: { stance: 'KeyV', 'x y': 'KeyA', breath: '<b>' } } }));
+    expect(junk.ok && junk.save.settings.keys).toEqual({ stance: 'KeyV' });
   });
 
   it('keeps a valid data book and drops malformed rows', () => {

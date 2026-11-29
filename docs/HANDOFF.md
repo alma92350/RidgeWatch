@@ -54,6 +54,10 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/sim/databook.ts` | Part 1.5: `recordHit` (dial + hold that hit, by 50 m bucket, wind, hits), `recordColdBore`, `coldBoreAverage`, `rows`, `normalizeBook` (saves are untrusted) |
 | Optics in the range | `Valley.setOptic`, `setReticleShift` (parallax moves the drawn reticle; the bullet follows the true axis), `#mirage` overlay; focus PgUp/PgDn, FOC−/FOC+, auto on Guided; data book N/BOOK, saved through `onBook`; `holdOn` measures the hold on the reticle |
 | Save v2 | `settings.rifle`, `settings.optic`, `dataBook`; migration 1 → 2 tested |
+| `src/ui/controls.ts` | Part 1.6: remappable `ACTIONS` with `bindings`/`rebind` (swaps on clash)/`actionFor`, `rateToLook` (gyro, per screen angle), gamepad `PAD` layout and `stick` curve |
+| `src/sim/guided.ts` | `cardAt` (interpolated card), `aimPoint` (where the bullet lands on the reticle for range, crosswind call and dial) |
+| Controls in the range | all keys through `act(action)`; gamepad polled in the frame; gyro via `devicemotion` while scoped (opt-in); Guided dot `Valley.setAimPoint` and three-zone wind; `Valley.turn`/`zoom`/`scopeKey` |
+| Save v3 | `settings.keys` (cleaned), `settings.gyro`; migration 2 → 3 tested; first launch on a touch screen sets Guided |
 | `src/render/flags.ts` | Range wind flags, each reading the field at its own place every frame |
 | Wind in the scene | `Valley.wind` (a gentle default, or the range's day) and `windTime`; the grass samples a 32×32 wind texture refreshed at 10 Hz around its focus (`Grass.setWind`); range shots fly through `wind.at(p, windTime + t)`; `?calm` in the address gives still air for tests |
 | `src/render/targets.ts`, `src/render/reticle.ts` | Paper, steel and silhouette targets with holes, ring-and-swing and dust; true-mil reticle SVG |

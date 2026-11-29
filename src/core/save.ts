@@ -6,7 +6,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -20,7 +20,7 @@ export interface SaveData {
   createdAt: string;
   updatedAt: string;
   profile: { name: string };
-  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush' };
+  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean };
   stats: { sessions: number; lastExportAt: string | null };
   /** The player's own observed corrections, per rifle (v2). */
   dataBook: DataBook;
@@ -33,7 +33,7 @@ export function newSave(now: Date = new Date()): SaveData {
     createdAt: iso,
     updatedAt: iso,
     profile: { name: 'Marksman' },
-    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark' },
+    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false },
     stats: { sessions: 0, lastExportAt: null },
     dataBook: {},
   };
@@ -51,6 +51,13 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
     d.settings = s;
     if (!d.dataBook || typeof d.dataBook !== 'object') d.dataBook = {};
   },
+  // v2 -> v3 (0.10.0): remapped PC keys and gyro aim.
+  2: (d) => {
+    const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
+    if (!s.keys || typeof s.keys !== 'object') s.keys = {};
+    if (typeof s.gyro !== 'boolean') s.gyro = false;
+    d.settings = s;
+  },
 };
 
 export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
@@ -60,6 +67,12 @@ const pickBool = (v: unknown, dflt: boolean): boolean => (typeof v === 'boolean'
 const pickNum = (v: unknown, dflt: number, lo = -Infinity, hi = Infinity): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt);
 const pickStr = (v: unknown, dflt: string): string => (typeof v === 'string' && v.length > 0 && v.length <= 40 ? v : dflt);
 const pickOne = <T extends string>(v: unknown, allowed: readonly T[], dflt: T): T => (allowed.includes(v as T) ? (v as T) : dflt);
+/** Only short key codes for known-looking action names survive (the controls module checks the rest). */
+const cleanKeys = (v: unknown): Record<string, string> => {
+  const out: Record<string, string> = {};
+  if (v && typeof v === 'object' && !Array.isArray(v)) for (const [k, c] of Object.entries(v as AnyRecord)) if (/^[a-zA-Z]{1,20}$/.test(k) && typeof c === 'string' && /^[A-Za-z0-9]{2,20}$/.test(c)) out[k] = c;
+  return out;
+};
 const rec = (v: unknown): AnyRecord => (v && typeof v === 'object' && !Array.isArray(v) ? (v as AnyRecord) : {});
 
 /**
@@ -83,6 +96,8 @@ function normalize(d: AnyRecord): SaveData {
       sound: pickBool(s.sound, base.settings.sound),
       rifle: pickOne(s.rifle, ['heron', 'cairn'] as const, base.settings.rifle),
       optic: pickOne(s.optic, ['lark', 'thrush'] as const, base.settings.optic),
+      keys: cleanKeys(s.keys),
+      gyro: pickBool(s.gyro, base.settings.gyro),
     },
     stats: {
       sessions: Math.floor(pickNum(st.sessions, 0, 0)),

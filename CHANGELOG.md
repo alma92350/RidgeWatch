@@ -2,6 +2,17 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.10.0 — 2026-11-29
+
+Phase 1, part 1.6: controls and assist tiers.
+
+- **Settings** in the menu:
+  - **Assist**: **Guided** shows a red dot where the bullet will land (at the target's range, in the wind along the way, with your dial) and the crosswind near, mid and far; **Standard** gives the range card and a wind meter where you lie; **Purist** gives no numbers, and your rifle's first shot from cold lands off. Assists change what you are shown, never where the bullet goes. Phones start on Guided, PCs on Standard.
+  - **Controls (PC keys)**: every key can be remapped: click it, press the new one. Reset puts them back.
+  - **Gyro aim** (phones): while scoped, turning the phone turns the view one-to-one, for fine aim. iPhones ask permission when you switch it on.
+- **Gamepad**: right stick looks, left trigger scopes, right trigger fires (squeeze), LB holds breath, RB shifts your body, A stance, B support, X range card, Y data book, the d-pad dials, stick clicks zoom.
+- Saves move to version 3 (key remaps and gyro); older saves upgrade automatically.
+
 ## 0.9.0 — 2026-11-29
 
 Phase 1, part 1.5: optics and your data book.
