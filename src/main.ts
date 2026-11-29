@@ -76,7 +76,7 @@ async function enterRange(): Promise<void> {
   await new Promise((r) => requestAnimationFrame(r));
   // `?calm` in the address gives still air (repeatable tests).
   const scene = range.rangeScene(Date.now() % 1_000_003, new URLSearchParams(location.search).has('calm'));
-  let api: { fire(): void; frame(dt: number): void; dispose(): void } | null = null;
+  let api: { trigger(down: boolean): void; frame(dt: number): void; dispose(): void } | null = null;
   const v = new Valley($<HTMLCanvasElement>('view'), {
     tier: save.settings.quality,
     seed: 2,
@@ -88,15 +88,13 @@ async function enterRange(): Promise<void> {
     noWalk: true,
     statsHidden: true,
     hint: range.RANGE_HINT,
-    onPrimary: (down) => {
-      if (down) api?.fire();
-    },
+    onPrimary: (down) => api?.trigger(down),
     onFrame: (dt) => api?.frame(dt),
   });
   valley = v;
   inContract = true;
   $('valley-loading').hidden = true;
-  api = range.runRange(v, { rifle: rifleSelect.value === 'cairn' ? 'cairn' : 'heron', assist: save.settings.assist });
+  api = range.runRange(v, { rifle: rifleSelect.value === 'cairn' ? 'cairn' : 'heron', assist: save.settings.assist, sound: save.settings.sound });
   endQuiz = () => api?.dispose();
   v.start();
 }

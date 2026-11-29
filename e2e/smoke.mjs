@@ -114,6 +114,17 @@ for (const [name, ctxOpts] of [
   const steel = await page.evaluate(() => window.__ridgewatchRange.shots[0]?.words ?? '');
   check(steel.includes('400 m: ding'), `${name}: dialling the card rings the 400 m plate (${steel})`);
   check((await page.locator('#range-log li').count()) >= 2, `${name}: shot log lists the shots`);
+  // The trigger (part 1.4): a held squeeze then release fires; a stab is logged as a jerk.
+  const n0 = await page.evaluate(() => window.__ridgewatchRange.shots.length);
+  await page.evaluate(() => { window.__ridgewatchRange.aim('paper-100'); window.__ridgewatchRange.trigger(true); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => window.__ridgewatchRange.trigger(false));
+  await page.waitForFunction((n) => window.__ridgewatchRange.shots.length > n, n0, { timeout: 15000 }).catch(() => {});
+  check((await page.evaluate(() => window.__ridgewatchRange.shots[0]?.jerk)) === 0, `${name}: a held squeeze breaks clean`);
+  await page.evaluate(() => { window.__ridgewatchRange.trigger(true); window.__ridgewatchRange.trigger(false); });
+  await page.waitForFunction((n) => window.__ridgewatchRange.shots.length > n + 1, n0, { timeout: 15000 }).catch(() => {});
+  check((await page.evaluate(() => window.__ridgewatchRange.shots[0]?.jerk ?? 0)) > 0, `${name}: a stab on the trigger is a jerk`);
+
   // The body (part 1.3): changing position changes the eye height, and the sway moves the view.
   await page.evaluate(() => window.__ridgewatchRange.setSteady(false));
   const stanceBefore = await page.evaluate(() => window.__ridgewatchRange.body.stance);
