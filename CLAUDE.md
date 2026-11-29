@@ -3,6 +3,8 @@
 - Start with `docs/HANDOFF.md`: current state, next tasks, known issues. Update it at the end of each session.
 - Design source of truth: `docs/PRD.md`. Requirement IDs (RW-xx) are referenced in commits and issues.
 - Browser only, no backend. Never add a server, account system or analytics endpoint.
+- **PC is the lead platform and installs from GitHub** (owner, 2026-11-29): GitHub Pages as an installable PWA, and GitHub Releases with desktop packages built in CI from the same `dist/`. Platform-specific code stays in `src/shell/`. Never make a change that breaks either install path.
+- Plan and phases: `docs/DEVELOPMENT-PLAN.md`. Work in the order of its parts; a phase ends only when its gate passes.
 - Stack mirrors Sixth Sky (https://github.com/alma92350/SixthSky): Vite + TypeScript (strict) + three.js, Vitest in `tests/`, deploy via `.github/workflows/deploy.yml` to `gh-pages`. Copy its patterns (saves, storage, codec, net, governor, xr) before inventing new ones; IronVanguard has the scope and VR rifle references.
 - Simulation code (`src/sim/`, `src/body/`) stays pure and deterministic: no DOM, no `Math.random` (use a seeded RNG), so it runs in a Worker, in tests, in headless ecology runs and on the co-op host.
 - Saves: any shape change bumps `SAVE_VERSION` in `src/core/save.ts`, adds a migration and a test. Old saves must always load.
