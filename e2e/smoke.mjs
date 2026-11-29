@@ -64,12 +64,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 3 && saved.stats.sessions >= 1, `${name}: save written (v3, sessions counted)`);
+  check(saved.version === 4 && saved.stats.sessions >= 1, `${name}: save written (v4, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 3, `${name}: export is a tagged v3 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 4, `${name}: export is a tagged v4 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -154,6 +154,24 @@ for (const [name, ctxOpts] of [
   await page.screenshot({ path: `${outDir}/${name}-range.png` });
   await page.click('#back');
   check(await page.locator('h1').isVisible(), `${name}: Menu returns from the range`);
+
+  // Academy (part 1.7): four lessons; a lesson opens on the range at its first step, and a scripted
+  // player completes lesson 3 (squeeze, don't stab).
+  check((await page.locator('#academy-list [data-lesson]').count()) === 4, `${name}: Academy lists four lessons`);
+  await page.click('#academy-list [data-lesson="trigger"]');
+  await page.waitForFunction(() => window.__ridgewatchRange != null, null, { timeout: 30000 }).catch(() => {});
+  check(((await page.locator('#lesson-step').textContent()) ?? '').startsWith('1/3'), `${name}: a lesson shows its first step`);
+  await page.evaluate(() => { window.__ridgewatchRange.setSteady(true); window.__ridgewatchDebug.setScope(true, 16); });
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate(() => { window.__ridgewatchRange.aim('paper-100'); window.__ridgewatchRange.trigger(true); });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window.__ridgewatchRange.trigger(false));
+    await page.waitForTimeout(400);
+  }
+  await page.waitForFunction(() => window.__ridgewatchRange.lessonStep >= 1, null, { timeout: 15000 }).catch(() => {});
+  check((await page.evaluate(() => window.__ridgewatchRange.lessonStep)) >= 1, `${name}: three clean breaks complete the first step`);
+  await page.click('#back');
+  check(await page.locator('h1').isVisible(), `${name}: Menu returns from the lesson`);
 
   // Readability test (spike B): one animal answered with the real buttons, the rest by script, then results.
   await page.click('#read-btn');

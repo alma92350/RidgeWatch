@@ -53,6 +53,8 @@ quality.addEventListener('change', () => {
 });
 
 function leaveValley(): void {
+  if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+  void renderAcademy();
   endQuiz?.();
   endQuiz = null;
   valley?.dispose();
@@ -82,14 +84,18 @@ async function enterValley(test: boolean): Promise<void> {
   }
 }
 
-async function enterRange(): Promise<void> {
+async function enterRange(lessonId?: string): Promise<void> {
   $('valley-loading').hidden = false;
   const [{ Valley }, range] = await Promise.all([import('./render/valley'), import('./game/range')]);
   $('menu').hidden = true;
   $('valley').hidden = false;
   await new Promise((r) => requestAnimationFrame(r));
   // `?calm` in the address gives still air (repeatable tests).
-  const scene = range.rangeScene(Date.now() % 1_000_003, new URLSearchParams(location.search).has('calm'));
+  const { LESSONS } = await import('./sim/lessons');
+  const lesson = lessonId ? LESSONS.find((l) => l.id === lessonId) : undefined;
+  const scene = range.rangeScene(Date.now() % 1_000_003, new URLSearchParams(location.search).has('calm') || lesson?.setup.wind === 'calm', lesson?.setup.wind === 'crosswind');
+  // In the installed app, the range takes the whole screen.
+  if (isStandalone() && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
   let api: { trigger(down: boolean): void; frame(dt: number): void; dispose(): void } | null = null;
   const v = new Valley($<HTMLCanvasElement>('view'), {
     tier: save.settings.quality,
@@ -117,6 +123,11 @@ async function enterRange(): Promise<void> {
     book: save.dataBook,
     keys: save.settings.keys,
     gyro: save.settings.gyro,
+    lesson: lessonId,
+    onLessonDone: (id) => {
+      if (!save.academy.includes(id)) save.academy = [...save.academy, id];
+      store.write(save);
+    },
     onBook: (book) => {
       save.dataBook = book;
       store.write(save);
@@ -127,6 +138,18 @@ async function enterRange(): Promise<void> {
 }
 
 $('range-btn').addEventListener('click', () => void enterRange());
+
+// Academy (part 1.7): lessons 1–4, each starts the range with its own setup.
+async function renderAcademy(): Promise<void> {
+  const { LESSONS } = await import('./sim/lessons');
+  $('academy-list').innerHTML = LESSONS.map((l) => `<button data-lesson="${l.id}"><span>${l.title}<small>${l.summary}</small></span>${save.academy.includes(l.id) ? '<span class="done">✓</span>' : ''}</button>`).join('');
+}
+$('academy-list').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-lesson]');
+  if (b?.dataset.lesson) void enterRange(b.dataset.lesson);
+});
+void renderAcademy();
+window.addEventListener('appinstalled', () => void requestPersistentStorage());
 
 // Settings (part 1.6): assist tier, gyro aim, remappable keys.
 const assistSelect = $<HTMLSelectElement>('assist');

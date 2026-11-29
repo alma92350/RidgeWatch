@@ -17,8 +17,8 @@ class MemoryStore implements KeyValueStore {
 describe('saves', () => {
   it('starts at the current version with the standard assist tier', () => {
     const s = newSave();
-    expect(SAVE_VERSION).toBe(3);
-    expect(s.version).toBe(3);
+    expect(SAVE_VERSION).toBe(4);
+    expect(s.version).toBe(4);
     expect(s.settings.assist).toBe('standard');
   });
 
@@ -75,8 +75,9 @@ describe('saves', () => {
     const v1 = { version: 1, createdAt: '2026-11-29T00:00:00.000Z', profile: { name: 'Alder' }, settings: { assist: 'purist', quality: 'low', reducedMotion: true, sound: false }, stats: { sessions: 4, lastExportAt: null } };
     const r = deserialize(JSON.stringify(v1));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(3);
+    expect(r.save.version).toBe(4);
     expect(r.save.profile.name).toBe('Alder');
+    expect(r.save.academy).toEqual([]);
     expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false });
     expect(r.save.stats.sessions).toBe(4);
     expect(r.save.dataBook).toEqual({});
@@ -87,7 +88,8 @@ describe('saves', () => {
     const r = deserialize(JSON.stringify(v2));
     if (!r.ok) throw new Error('should load');
     expect(r.save.settings).toMatchObject({ assist: 'guided', rifle: 'cairn', optic: 'thrush', keys: {}, gyro: false });
-    const junk = deserialize(JSON.stringify({ version: 3, settings: { keys: { stance: 'KeyV', 'x y': 'KeyA', breath: '<b>' } } }));
+    const junk = deserialize(JSON.stringify({ version: 3, settings: { keys: { stance: 'KeyV', 'x y': 'KeyA', breath: '<b>' } }, academy: ['zero', 'zero', 42, 'BAD ID'] }));
+    expect(junk.ok && junk.save.academy).toEqual(['zero']);
     expect(junk.ok && junk.save.settings.keys).toEqual({ stance: 'KeyV' });
   });
 

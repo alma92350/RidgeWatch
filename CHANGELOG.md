@@ -2,6 +2,19 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.11.0 — 2026-11-29
+
+Phase 1, part 1.7: the Academy, and polish for the installed app. With this, all of Phase 1 is built.
+
+- **Academy** (menu): four short lessons on the range, each with its own wind and starting position, moving on as you do each step:
+  1. **Zero your rifle**: your scope took a knock. Shoot a group on paper, read where it went, dial it back to the middle.
+  2. **Steadier is better**: shoot standing, then go prone on a bipod and ring the 300 m plate three times.
+  3. **Squeeze, don't stab**: three clean breaks, one in the natural pause of your breath, then the 400 m plate twice without a jerk.
+  4. **Read the wind**: a steady crosswind. Open the range card, hit 400 m with a wind correction, then 500 m twice.
+  Finished lessons get a ✓ and are saved.
+- **Installed app:** in the installed window, the range opens fullscreen; installing asks the browser to keep your saved progress.
+- Saves move to version 4 (Academy progress); older saves upgrade automatically.
+
 ## 0.10.0 — 2026-11-29
 
 Phase 1, part 1.6: controls and assist tiers.

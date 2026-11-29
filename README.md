@@ -8,7 +8,7 @@ Sister project of [Sixth Sky](https://github.com/alma92350/SixthSky) and [IronVa
 
 **Play:** https://alma92350.github.io/RidgeWatch/ (every push to `main` runs the tests, builds and publishes to the `gh-pages` branch). On a PC, open it in Chrome or Edge and choose **Install app**.
 
-**Status:** Phase 0 (foundations): installs, works offline, updates itself, keeps a versioned save. Nothing to play yet. See [`CHANGELOG.md`](CHANGELOG.md).
+**Status:** Phase 1 (the shot) is built: the range from 100 to 600 m with ballistics, wind, your body, trigger and recoil, optics and a data book, PC/gamepad/touch/gyro controls, assist tiers, and the first four Academy lessons. Animals and the valley come with Phase 2. See [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Develop
 

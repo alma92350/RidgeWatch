@@ -1,6 +1,6 @@
 # Handoff: Ridgewatch development
 
-Last updated: 2026-11-29. Version 0.4.0: all four Phase 0 parts are built: 0.1 foundations, 0.2 spike A (greybox valley), 0.3 spike B (readability test, in 0.4.0) and 0.4 spike C (headless ecology, in 0.3.0). **Gate 0 now waits on the owner's real-device checks and testers** (section 3). Design: PRD v0.2, development plan v1, expert review.
+Last updated: 2026-11-29. Version 0.11.0: **Phase 0 and Phase 1 are built** (Phase 0: 0.1.0–0.4.0; Phase 1, the shot: 0.5.0–0.11.0, one pull request per part, #2–#8). **Both gates wait on people and devices** (section 3). Design: PRD v0.2, development plan v1, expert review.
 Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement IDs RW-xx) and `docs/DEVELOPMENT-PLAN.md` (architecture, phases, gates).
 
 ## 1. Where the project stands
@@ -58,6 +58,9 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/sim/guided.ts` | `cardAt` (interpolated card), `aimPoint` (where the bullet lands on the reticle for range, crosswind call and dial) |
 | Controls in the range | all keys through `act(action)`; gamepad polled in the frame; gyro via `devicemotion` while scoped (opt-in); Guided dot `Valley.setAimPoint` and three-zone wind; `Valley.turn`/`zoom`/`scopeKey` |
 | Save v3 | `settings.keys` (cleaned), `settings.gyro`; migration 2 → 3 tested; first launch on a touch screen sets Guided |
+| `src/sim/lessons.ts` | Part 1.7: `LESSONS` 1–4 (zero with a knocked-off scope, positions, trigger, wind) on `LessonRun` (steps complete from `ShotFact`s and the range state) |
+| Academy in the range | `RangeOptions.lesson`: setup (calm or steady crosswind via `rangeScene`, `zeroError`, starting position), a fact per landed shot, `#lesson` panel, `onLessonDone`; menu panel `#academy-list`; installed window goes fullscreen on entry |
+| Save v4 | `academy` (completed lesson ids); migration 3 → 4 tested |
 | `src/render/flags.ts` | Range wind flags, each reading the field at its own place every frame |
 | Wind in the scene | `Valley.wind` (a gentle default, or the range's day) and `windTime`; the grass samples a 32×32 wind texture refreshed at 10 Hz around its focus (`Grass.setWind`); range shots fly through `wind.at(p, windTime + t)`; `?calm` in the address gives still air for tests |
 | `src/render/targets.ts`, `src/render/reticle.ts` | Paper, steel and silhouette targets with holes, ring-and-swing and dust; true-mil reticle SVG |
@@ -68,12 +71,18 @@ Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwrigh
 
 ## 3. Next tasks
 
-1. **Owner checks (the gate needs real devices):**
-   - Turn on GitHub Pages if it is not on (Settings → Pages → Deploy from a branch → `gh-pages`, `/ (root)`). The 0.1.0 deploy succeeded.
-   - On a PC: install from Chrome, confirm its own window, offline start, and "Update ready" after the next push.
-   - **Spike A gate:** enter the greybox valley on an iPhone 13 class phone and a mid-range Android at High (and Low), and on a PC at Ultra. Note the fps line at 1× and at 20× (both scope types on PC). Gate: 60 fps on phone High at 1× and 20×.
-2. **Spike B is built (0.4.0): run the readability test with 8 testers.** Menu → "Test: can you tell them apart?", on phones at High (the gate is about phones) and on PCs. Each tester does the 12× test, then optionally 20×, and sends the downloaded file. Gate: species and sex both right ≥ 85% at 12× on phones. What to expect: at 400 m and 12× an animal is only about 10–15 pixels long on a phone, so the 12× result may fall short; that is the finding the spike exists for. If it does, compare with the 20× files and decide between stronger cues, a closer standard range, or 20× as the reference for the Phase 2 gate.
-3. Spike C is done (0.3.0): every acceptance test passes on 1,000 seeds; see `docs/spikes/spike-c-ecology.md`. **Gate 0's ecology part needs the owner:** look at the chart in that file and say whether it is understandable. Before Phase 3, `ecology.ts` grows census estimates, pressure, disease and more species (the model's v0 limits are listed there).
+1. **Gate 0 (owner, devices and testers):**
+   - Phones: an iPhone 13-class phone at High in the greybox valley (the Samsung A54 already passes: 120 fps at 1×, 68 fps at 20×). PC at 20× with both scope types.
+   - Readability: 7 more testers, on phones, at 12× (first PC result: both 75%, age 42%); record rows in `docs/spikes/spike-b-readability.md`. Then decide the reference range or magnification for the Phase 2 gate.
+   - The ecology chart in `docs/spikes/spike-c-ecology.md`: understandable to a non-developer?
+2. **Gate 1 (owner, playtest):** 8 PC testers on the range and Academy: fun score ≥ 4 of 5, and 6 of 8 can say why they missed; the range at 60 fps on a phone; install through Chrome on Windows, macOS and Linux (own window, offline, "Update ready" after a push, save kept). Feedback: a GitHub Issue per tester (a playtest issue template is still to add).
+3. **Known gaps in Phase 1** (for the playtest to judge, or Phase 2):
+   - Sway is a smooth, regular pattern (little randomness): it may feel mechanical.
+   - Mirage is a stylised overlay, not a distortion of the image; the second-focal-plane reticle has no 10× marker on the zoom readout.
+   - Gamepad layout is fixed (only PC keys remap); gyro aim is untested on a real phone.
+   - Sound has no wind or ambience yet; the range has no shot replay (Phase 2, after recovery rules).
+   - Lessons 1–4 only; the Academy has no lessons on optics, mirage or the data book yet.
+4. **Then Phase 2** (the living valley), once the gates pass or the owner decides to go on.
 
 ### Spike A findings (0.2.0, headless, exact draw calls and triangles)
 

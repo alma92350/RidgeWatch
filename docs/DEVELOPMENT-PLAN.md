@@ -197,6 +197,8 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 | 1.6 | 0.10.0 | Controls: PC (lead; remappable), gamepad, touch + gyro; assist tiers Guided/Standard/Purist | RW-15, RW-16, RW-44 | Smoke test drives a range session on desktop and phone profiles |
 | 1.7 | 0.11.0 | **Installed-app polish:** Install button in the menu, fullscreen and pointer lock in the installed window, persistent-storage request, export reminder; Academy lessons 1–4 (zero, positions, trigger, wind) | RW-52, RW-20, RW-14 | A tester installs through Chrome on Windows and macOS, plays offline, gets "Update ready" after the next push and keeps the save |
 
+**Status (2026-11-29):** all seven parts built and merged (0.5.0–0.11.0). The gate waits on the PC playtest (fun score, understanding misses), a 60 fps range on a phone, and the Chrome install checked on Windows, macOS and Linux.
+
 **Gate 1 (fun):** PC playtest gives the range a **fun score of 4 of 5**, and 6 of 8 testers say they understood why they missed. The phone runs the range at 60 fps. The Chrome install works on Windows, macOS and Linux.
 
 **Risks retired:** "the shooting is not fun", the installed-app experience on PC.
