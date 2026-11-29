@@ -1,0 +1,54 @@
+/**
+ * Invented gear (PRD "Fictionalization and content rules"): names live here and nowhere else. All numbers
+ * are gameplay values tuned for feel, never real ballistics or real products.
+ */
+export interface RifleSpec {
+  id: 'heron' | 'cairn';
+  name: string;
+  blurb: string;
+  /** Muzzle speed, m/s. */
+  muzzleVelocity: number;
+  /** Quadratic drag factor: deceleration = k · |v| · v (1/m). */
+  dragK: number;
+  /** Scope above the bore, m. */
+  sightHeight: number;
+  /** Small rightward drift that grows with flight time (m/s³), folded into the range card. */
+  spinK: number;
+  /** Gameplay multiplier on how hard the wind pushes the bullet (so reading wind matters at game ranges). */
+  windK: number;
+  /** First shot from a cold barrel lands off by this much (mrad, right and up). */
+  coldBore: { x: number; y: number };
+  /** How far the view jumps at the shot (mrad) and how quickly it settles (s, from a steady position). */
+  recoil: { kick: number; settle: number };
+  /** Weight in kg: heavier is steadier and slower to carry. */
+  weight: number;
+}
+
+export const RIFLES: Record<RifleSpec['id'], RifleSpec> = {
+  heron: {
+    id: 'heron',
+    name: 'Heron',
+    blurb: 'Light bolt rifle: easy to carry up a ridge, more jump at the shot.',
+    muzzleVelocity: 800,
+    dragK: 7.0e-4,
+    sightHeight: 0.045,
+    spinK: 0.45,
+    windK: 2.4,
+    coldBore: { x: 0.15, y: -0.25 },
+    recoil: { kick: 9, settle: 0.6 },
+    weight: 3.4,
+  },
+  cairn: {
+    id: 'cairn',
+    name: 'Cairn',
+    blurb: 'Heavy long-range rifle: flatter and steadier, slow to move.',
+    muzzleVelocity: 860,
+    dragK: 5.2e-4,
+    sightHeight: 0.05,
+    spinK: 0.4,
+    windK: 2.0,
+    coldBore: { x: -0.1, y: 0.2 },
+    recoil: { kick: 6, settle: 0.45 },
+    weight: 6.2,
+  },
+};

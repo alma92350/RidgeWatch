@@ -17,9 +17,18 @@
       <h1>Ridgewatch</h1>
       <p class="tagline">Keep the valley in balance. Bring the poachers to justice. The best shot is often the one you don't take.</p>
 
-      <section class="panel" id="status">
-        <h2>Foundations</h2>
-        <p>This is an early build (Phase 0): it installs, works offline, updates itself and keeps a versioned save. The first thing to play, a shooting range, arrives in version 0.5.</p>
+      <section class="panel" id="range-panel">
+        <h2>The range</h2>
+        <p>Zero your rifle on paper at 100 m, then ring steel out to 600 m. Read the range card, dial or hold, and see where every shot went.</p>
+        <div class="row">
+          <button id="range-btn" class="primary">Go to the range</button>
+          <label class="select">Rifle
+            <select id="rifle">
+              <option value="heron">Heron (light)</option>
+              <option value="cairn">Cairn (heavy)</option>
+            </select>
+          </label>
+        </div>
       </section>
 
       <section class="panel" id="spike">
@@ -84,6 +93,7 @@
         <button id="t-zin" aria-label="Zoom in">+</button>
         <button id="t-scope">Scope</button>
         <button id="t-walk">Walk</button>
+        <button id="t-fire" class="fire" hidden>FIRE</button>
       </div>
       <div id="quiz" hidden>
         <div id="quiz-head"></div>
@@ -103,6 +113,14 @@
         </div>
         <p class="note">Please send the downloaded file to the developer. It holds your answers, the screen size and the quality setting, and the name you typed, nothing else.</p>
         <table id="quiz-table"></table>
+      </div>
+      <div id="range-flash"></div>
+      <div id="range-hud" hidden>
+        <div id="range-rifle"></div>
+        <div id="range-dial"></div>
+        <div class="dial-pad"><button id="d-left" aria-label="Dial left">◀</button><button id="d-up" aria-label="Dial up">▲</button><button id="d-down" aria-label="Dial down">▼</button><button id="d-right" aria-label="Dial right">▶</button></div>
+        <ol id="range-log"></ol>
+        <div id="range-card-wrap" hidden><table id="range-card"></table></div>
       </div>
       <p id="hint">Click to look · W A S D walk · hold right mouse or Z: scope · wheel: zoom · F3: stats · Esc: free the mouse</p>
     </div>

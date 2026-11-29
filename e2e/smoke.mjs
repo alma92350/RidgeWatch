@@ -93,6 +93,28 @@ for (const [name, ctxOpts] of [
   await page.click('#back');
   check(await page.locator('h1').isVisible(), `${name}: Menu returns from the valley`);
 
+  // The range (part 1.1): zero on paper, then dial the card and ring the 400 m plate.
+  await page.click('#range-btn');
+  await page.waitForFunction(() => window.__ridgewatchRange != null, null, { timeout: 30000 }).catch(() => {});
+  check(await page.locator('#range-hud').isVisible(), `${name}: range shows its HUD`);
+  await page.evaluate(() => { window.__ridgewatchDebug.setScope(true, 16); window.__ridgewatchRange.aim('paper-100'); window.__ridgewatchRange.fire(); });
+  await page.waitForFunction(() => window.__ridgewatchRange.shots.length >= 1, null, { timeout: 15000 }).catch(() => {});
+  const paper = await page.evaluate(() => window.__ridgewatchRange.shots[0]?.words ?? '');
+  check(paper.includes('paper'), `${name}: a shot at 100 m holes the paper (${paper})`);
+  await page.evaluate(() => {
+    const r = window.__ridgewatchRange;
+    r.setDial(r.card.find((c) => c.range === 400).elevation);
+    r.aim('steel-400');
+    r.fire();
+  });
+  await page.waitForFunction(() => window.__ridgewatchRange.shots.length >= 2, null, { timeout: 15000 }).catch(() => {});
+  const steel = await page.evaluate(() => window.__ridgewatchRange.shots[0]?.words ?? '');
+  check(steel.includes('400 m: ding'), `${name}: dialling the card rings the 400 m plate (${steel})`);
+  check((await page.locator('#range-log li').count()) >= 2, `${name}: shot log lists the shots`);
+  await page.screenshot({ path: `${outDir}/${name}-range.png` });
+  await page.click('#back');
+  check(await page.locator('h1').isVisible(), `${name}: Menu returns from the range`);
+
   // Readability test (spike B): one animal answered with the real buttons, the rest by script, then results.
   await page.click('#read-btn');
   await page.waitForFunction(() => window.__ridgewatchQuiz != null, null, { timeout: 30000 }).catch(() => {});

@@ -30,6 +30,7 @@ let inContract = false;
 type ValleyHandle = { dispose(): void };
 let valley: ValleyHandle | null = null;
 let endQuiz: (() => void) | null = null;
+const rifleSelect = $<HTMLSelectElement>('rifle');
 const quality = $<HTMLSelectElement>('quality');
 quality.value = save.settings.quality;
 quality.addEventListener('change', () => {
@@ -67,6 +68,38 @@ async function enterValley(test: boolean): Promise<void> {
   }
 }
 
+async function enterRange(): Promise<void> {
+  $('valley-loading').hidden = false;
+  const [{ Valley }, range] = await Promise.all([import('./render/valley'), import('./game/range')]);
+  $('menu').hidden = true;
+  $('valley').hidden = false;
+  await new Promise((r) => requestAnimationFrame(r));
+  const scene = range.rangeScene();
+  let api: { fire(): void; frame(dt: number): void; dispose(): void } | null = null;
+  const v = new Valley($<HTMLCanvasElement>('view'), {
+    tier: save.settings.quality,
+    seed: 2,
+    onExit: leaveValley,
+    terrain: scene.terrain,
+    start: scene.start,
+    keepOut: scene.keepOut,
+    noWalk: true,
+    statsHidden: true,
+    hint: range.RANGE_HINT,
+    onPrimary: (down) => {
+      if (down) api?.fire();
+    },
+    onFrame: (dt) => api?.frame(dt),
+  });
+  valley = v;
+  inContract = true;
+  $('valley-loading').hidden = true;
+  api = range.runRange(v, { rifle: rifleSelect.value === 'cairn' ? 'cairn' : 'heron', assist: save.settings.assist });
+  endQuiz = () => api?.dispose();
+  v.start();
+}
+
+$('range-btn').addEventListener('click', () => void enterRange());
 $('valley-btn').addEventListener('click', () => void enterValley(false));
 $('read-btn').addEventListener('click', () => void enterValley(true));
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { makeTerrain, raycastTerrain } from '../sim/terrain';
+import { makeTerrain, raycastTerrain, type Terrain, type Vec3 } from '../sim/terrain';
+import { reticleSvg, unitsPerMrad } from './reticle';
 import { Grass, Trees } from './foliage';
 import { DEFAULT_GOVERNOR, FrameGovernor } from './governor';
 import { MAG_MAX, MAG_MIN, Scope } from './scope';
@@ -19,6 +20,22 @@ export interface ValleyOptions {
   lighting?: 'day' | 'dawn';
   /** Zoom fixed (readability test: 12×); walking off. */
   locked?: boolean;
+  /** Walking off (the range: you shoot from the firing point). */
+  noWalk?: boolean;
+  /** Ground to use instead of the seeded greybox district (the range). */
+  terrain?: Terrain;
+  /** Where to stand and look at the start, instead of the highest lookout. */
+  start?: { x: number; z: number; eye: number; yaw: number; pitch?: number };
+  /** No trees here, and grass mown (firing point, lane). */
+  keepOut?: (x: number, z: number) => boolean;
+  /** Primary action (fire): pressed and released. Shown as a FIRE button on touch screens. */
+  onPrimary?: (down: boolean) => void;
+  /** Called every frame before rendering. */
+  onFrame?: (dt: number, now: number) => void;
+  /** Help line at the bottom on PC. */
+  hint?: string;
+  /** Start with the stats overlay hidden (F3 shows it). */
+  statsHidden?: boolean;
 }
 
 export interface ValleyStats {
@@ -64,6 +81,9 @@ export class Valley {
   private last = 0;
   private frameMs = 16.7;
   private statsShown = true;
+  /** Transient view offsets in radians (recoil, sway), added on top of where the player looks. */
+  readonly viewOffset = { yaw: 0, pitch: 0 };
+  private eyeHeight = EYE_M;
   private statsAt = 0;
   private stats: ValleyStats | null = null;
   private readonly cleanup: Array<() => void> = [];
@@ -85,15 +105,25 @@ export class Valley {
     sun.position.set(dawn ? -0.85 : -0.6, dawn ? 0.2 : 0.45, dawn ? -0.3 : -0.4);
     this.scene.add(sun);
 
-    this.terrain = makeTerrain(opts.seed);
+    this.terrain = opts.terrain ?? makeTerrain(opts.seed);
     this.terrainView = new TerrainView(this.terrain, this.spec.terrainFinest);
     this.scene.add(this.terrainView.group);
-    this.trees = new Trees(this.terrain, this.spec.trees, opts.seed, this.spec.treeCellM);
+    this.trees = new Trees(this.terrain, this.spec.trees, opts.seed, this.spec.treeCellM, opts.keepOut);
     this.scene.add(this.trees.group);
-    this.grass = new Grass(this.terrain, this.spec.grass, this.spec.grassRadius, opts.seed);
+    this.grass = new Grass(this.terrain, this.spec.grass, this.spec.grassRadius, opts.seed, opts.keepOut);
     this.scene.add(this.grass.mesh);
 
-    this.placeAtLookout();
+    if (opts.start) {
+      this.eyeHeight = opts.start.eye;
+      this.camera.position.set(opts.start.x, this.terrain.heightAt(opts.start.x, opts.start.z) + opts.start.eye, opts.start.z);
+      this.yaw = opts.start.yaw;
+      this.pitch = opts.start.pitch ?? 0;
+    } else this.placeAtLookout();
+    this.statsShown = !opts.statsHidden;
+    $('stats').hidden = !this.statsShown;
+    $('hint').textContent = opts.hint ?? 'Click to look · W A S D walk · hold right mouse or Z: scope · wheel: zoom · F3: stats · Esc: free the mouse';
+    $('t-fire').hidden = !opts.onPrimary;
+    $('t-walk').hidden = !!(opts.noWalk || opts.locked);
     this.bindInput();
     this.resize();
     window.__ridgewatchStats = () => this.stats;
@@ -175,6 +205,26 @@ export class Valley {
     this.setScoped(on);
   }
 
+  /** Where the scope points now (unit vector), sway and recoil included. */
+  aimDir(): Vec3 {
+    // From the look angles, not the camera: the camera only takes them on at the next frame.
+    const yaw = this.yaw + this.viewOffset.yaw;
+    const pitch = this.pitch + this.viewOffset.pitch;
+    return { x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) };
+  }
+
+  get scoped(): boolean {
+    return this.scope.active;
+  }
+
+  get magnification(): number {
+    return this.scope.mag;
+  }
+
+  setEyeHeight(h: number): void {
+    this.eyeHeight = h;
+  }
+
   /** The scope's field of view at its current magnification (degrees, vertical). */
   get scopeFovDeg(): number {
     return this.scope.fov(BASE_FOV);
@@ -211,6 +261,10 @@ export class Valley {
     const surround = this.scope.backend === 'fov' ? 'rgba(4,6,5,1)' : 'rgba(4,6,5,0.6)';
     $('scope-mask').style.background = `radial-gradient(circle at center, transparent ${d / 2 - 2}px, rgba(0,0,0,0.85) ${d / 2}px, ${surround} ${d / 2 + 6}px)`;
     $('mag').textContent = `${this.scope.mag.toFixed(1)}×`;
+    // True mil marks: the lens spans the scope's fov (render-to-texture), or a share of the narrowed view.
+    const fovMrad = (this.scope.fov(BASE_FOV) * Math.PI * 1000) / 180;
+    const lensMrad = this.scope.backend === 'rtt' ? fovMrad : (fovMrad * d) / Math.max(1, h);
+    ret.innerHTML = reticleSvg(unitsPerMrad(lensMrad));
   }
 
   private bindInput(): void {
@@ -243,9 +297,11 @@ export class Valley {
         this.canvas.requestPointerLock?.();
         return;
       }
+      if (e.button === 0) this.opts.onPrimary?.(true);
       if (e.button === 2 && !this.opts.locked) this.setScoped(true);
     });
     on(window, 'mouseup', (e: MouseEvent) => {
+      if (e.button === 0 && document.pointerLockElement === this.canvas) this.opts.onPrimary?.(false);
       if (e.button === 2 && !this.opts.locked) this.setScoped(false);
     });
     on(window, 'mousemove', (e: MouseEvent) => {
@@ -280,6 +336,7 @@ export class Valley {
       for (const t of ['pointerup', 'pointerleave', 'pointercancel']) on($(id), t, () => set(false));
     };
     hold('t-walk', (v) => (this.walkTouch = v));
+    hold('t-fire', (v) => this.opts.onPrimary?.(v));
     on($('t-scope'), 'click', () => this.setScoped(!this.scope.active));
     on($('t-zin'), 'click', () => {
       this.scope.zoom(2);
@@ -316,13 +373,14 @@ export class Valley {
     // Walk (spike: no collision, follows the ground at eye height).
     const fwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.walkTouch ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
     const side = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
-    const speed = this.opts.locked ? 0 : (this.keys.has('ShiftLeft') ? 9 : 3) * dt;
+    const speed = this.opts.locked || this.opts.noWalk ? 0 : (this.keys.has('ShiftLeft') ? 9 : 3) * dt;
     const p = this.camera.position;
     const lim = this.terrain.size / 2 - 30;
     p.x = THREE.MathUtils.clamp(p.x + (-Math.sin(this.yaw) * fwd + Math.cos(this.yaw) * side) * speed, -lim, lim);
     p.z = THREE.MathUtils.clamp(p.z + (-Math.cos(this.yaw) * fwd - Math.sin(this.yaw) * side) * speed, -lim, lim);
-    p.y = this.terrain.heightAt(p.x, p.z) + EYE_M;
-    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    p.y = this.terrain.heightAt(p.x, p.z) + this.eyeHeight;
+    this.opts.onFrame?.(dt, now);
+    this.camera.rotation.set(this.pitch + this.viewOffset.pitch, this.yaw + this.viewOffset.yaw, 0, 'YXZ');
     this.camera.updateMatrixWorld();
 
     const r = this.renderer;

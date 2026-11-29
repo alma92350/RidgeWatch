@@ -65,3 +65,23 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #quiz-table { width: 100%; max-width: 760px; border-collapse: collapse; margin-top: 16px; font-size: 0.85rem; }
 #quiz-table th, #quiz-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 @media (max-height: 480px) { #quiz { gap: 5px; padding: 8px; } .quiz-row button { min-height: 34px; } .quiz-tip { display: none; } }
+
+/* The range (part 1.1) */
+#range-hud { position: absolute; left: max(10px, env(safe-area-inset-left)); top: 60px; width: min(320px, calc((100vw - 86vh) / 2 - 16px)); min-width: 210px; display: flex; flex-direction: column; gap: 6px; color: #fff; font-size: 0.85rem; pointer-events: none; }
+#range-hud > * { background: #000a; border-radius: 8px; padding: 6px 8px; }
+#range-hud button, #range-card-wrap { pointer-events: auto; }
+#range-rifle { font-weight: 700; }
+#range-dial { font-variant-numeric: tabular-nums; }
+.dial-pad { display: flex; gap: 6px; background: transparent !important; padding: 0 !important; }
+.dial-pad button { min-height: 40px; min-width: 44px; padding: 4px; background: #000a; border-color: #fff4; }
+#range-log { margin: 0; padding: 6px 8px 6px 26px; list-style: decimal; font-variant-numeric: tabular-nums; }
+#range-log:empty { display: none; }
+#range-log li { margin: 2px 0; }
+#range-card { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.8rem; }
+#range-card td, #range-card th { padding: 1px 6px; text-align: right; }
+#range-flash { position: absolute; inset: 0; pointer-events: none; background: #fff; opacity: 0; }
+#range-flash.on { animation: muzzle 0.12s ease-out; }
+@keyframes muzzle { from { opacity: 0.18; } to { opacity: 0; } }
+#t-fire { min-width: 84px !important; min-height: 84px !important; font-weight: 800; background: #8a2a1ecc !important; }
+@media (pointer: fine) { .dial-pad { display: none; } }
+@media (max-height: 480px) { #range-hud { top: 50px; font-size: 0.75rem; } #range-log li:nth-child(n+4) { display: none; } }

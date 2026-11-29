@@ -125,7 +125,7 @@ export function runReadability(valley: Valley, o: ReadabilityOptions): () => voi
       scores: s,
       trials: trials.map((t, i) => ({ ...t, answer: answers[i] })),
     };
-    const summary = `Ridgewatch readability v${o.appVersion} (${o.tier}, ${window.innerWidth}×${window.innerHeight}): species ${s.species}%, sex ${s.sex}%, both ${s.speciesAndSex}%, age ${s.age}%, ${(s.medianMs / 1000).toFixed(1)} s each, seed ${o.seed}`;
+    const summary = `Ridgewatch readability v${o.appVersion} (${MAG}×, ${o.tier}, ${window.innerWidth}×${window.innerHeight}): species ${s.species}%, sex ${s.sex}%, both ${s.speciesAndSex}%, age ${s.age}%, ${(s.medianMs / 1000).toFixed(1)} s each, seed ${o.seed}`;
     on($('quiz-download'), 'click', () => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }));
       const a = document.createElement('a');
