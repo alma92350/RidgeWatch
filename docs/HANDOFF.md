@@ -72,8 +72,10 @@ Real devices (frame rate is only meaningful here):
 | Date | Device | Tier | View | fps | Draw calls | Triangles | Scale |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-11-29 | Owner's old PC | Ultra | Scope off | 60 (16.7 ms, display limit) | 67 / 250 | 485k / 1.5M | 1.00 |
+| 2026-11-29 | Samsung A54 (mid-range Android), portrait | High | Scope off | 120 (8.3 ms) | 39 / 90 | 228k / 350k | 1.00 (px 2.0) |
+| 2026-11-29 | Samsung A54, portrait | High | 20× fov | 68 (14.8 ms) | 19 / 90 | 179k / 350k | 1.00 (px 2.0) |
 
-Still needed: the same PC at 20× (both scope types), an iPhone 13-class phone and a mid-range Android at High.
+The mid-range Android passes the 60 fps gate at 1× and 20×. Still needed: an iPhone 13-class phone at High, and the PC at 20× (both scope types).
 
 What it took (see ADR-02): separate detail per pass for the lens and the world behind it; box-versus-view culling for terrain chunks and tree cells; trees grouped in cells; Low stops at 8 m terrain cells and a 1,300 m view.
 

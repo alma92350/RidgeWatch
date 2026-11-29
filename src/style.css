@@ -85,3 +85,6 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #t-fire { min-width: 84px !important; min-height: 84px !important; font-weight: 800; background: #8a2a1ecc !important; }
 @media (pointer: fine) { .dial-pad { display: none; } }
 @media (max-height: 480px) { #range-hud { top: 50px; font-size: 0.75rem; } #range-log li:nth-child(n+4) { display: none; } }
+
+/* Narrow (portrait) screens: the stats readout goes below the Menu button instead of over it. */
+@media (max-width: 600px) { #stats { top: calc(max(10px, env(safe-area-inset-top)) + 52px); left: max(10px, env(safe-area-inset-left)); right: auto; } }
