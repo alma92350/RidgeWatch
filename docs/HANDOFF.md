@@ -10,7 +10,7 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 - Decided: own repository; **a browser game like Sixth Sky, installable through Chrome** (PC is the lead platform; no desktop packages).
 - Open owner decisions are listed at the end of the PRD: humans as targets, name, PC default assist tier, Phase 2 species, VR timing, monetization, co-op voice, animal depiction.
 
-## 2. Code map (0.4.0)
+## 2. Code map (0.5.0)
 
 | Path | What it does |
 | --- | --- |
@@ -40,6 +40,12 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/render/animals.ts` | Greybox deer and boar built from shapes into one mesh each, with exaggerated ID cues and a rim-light material; faces +X |
 | `src/ui/readability.ts` | The test: dawn valley, fixed 12× (or 20×) scope, one animal at a time off the crosshair posts, answer buttons, results screen, downloadable JSON; debug hooks `window.__ridgewatchQuiz` (`trials`, `answer`, `lineup` to see every class up close) |
 | `src/render/valley.ts` additions | `lighting: 'dawn'`, `locked` (no walking, fixed zoom), and a small API for the test (`aimAt`, `setScope`, `add`/`remove`, `treeField`, `terrainModel`, `eye`); dispose swaps in a fresh canvas so the valley can be entered again |
+| `src/content/gear.ts` | Invented rifles (Heron, Cairn): muzzle speed, drag, sight height, spin drift, gameplay wind factor, cold-bore offset, recoil, weight |
+| `src/sim/ballistics.ts` | Part 1.1: `fireShot` (fixed 1/800 s steps: gravity, quadratic drag against the wind × `windK`, spin drift; target and ground hits; path every 10 ms), `boreFrom`/`boreOrigin` (bore from the line of sight with dial offsets), `zeroAngle`, `rangeCard`. Angle needs no rule: gravity does it |
+| `src/sim/range.ts` | The range: levelled lane terrain (`makeRangeTerrain`), targets 100–600 m (`makeTargets`), `collideTargets`, `describeHit`, silhouette `VITALS` |
+| `src/game/range.ts` | Range controller: firing from the scope with zero + dial (+ cold bore on purist), shots shown at their flight time, shot log with miss offsets in mrad, dial keys and pad, range card overlay; `rangeScene()` gives the valley options; debug `window.__ridgewatchRange` (`aim`, `fire`, `setDial`, `card`, `shots`) |
+| `src/render/targets.ts`, `src/render/reticle.ts` | Paper, steel and silhouette targets with holes, ring-and-swing and dust; true-mil reticle SVG |
+| `src/render/valley.ts` (0.5.0) | Now the general field scene: options `terrain`, `start`, `keepOut`, `noWalk`, `onPrimary` (FIRE button on touch), `onFrame`, `hint`, `statsHidden`; `aimDir()` from the look angles; `viewOffset` for recoil and sway |
 | `src/render/foliage.ts` additions | `Trees.blocksLine` (a crown across a line of sight), `Trees.clearNear` (hide trees around a spot, restorable) |
 
 Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwright && CHROME_PATH=/opt/pw-browsers/chromium node e2e/smoke.mjs` (in the cloud container).
@@ -60,6 +66,16 @@ Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwrigh
 | Ultra (desktop) | 66 / 441k | 26 / 303k | 77 / 368k | 250 / 1.5M |
 | High (phone) | 68 / 263k | 26 / 242k | 78 / 276k | 90 / 350k |
 | Low (phone) | 39 / 97k | 15 / 104k | not offered | 60 / 150k |
+
+Real devices (frame rate is only meaningful here):
+
+| Date | Device | Tier | View | fps | Draw calls | Triangles | Scale |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-11-29 | Owner's old PC | Ultra | Scope off | 60 (16.7 ms, display limit) | 67 / 250 | 485k / 1.5M | 1.00 |
+| 2026-11-29 | Samsung A54 (mid-range Android), portrait | High | Scope off | 120 (8.3 ms) | 39 / 90 | 228k / 350k | 1.00 (px 2.0) |
+| 2026-11-29 | Samsung A54, portrait | High | 20× fov | 68 (14.8 ms) | 19 / 90 | 179k / 350k | 1.00 (px 2.0) |
+
+The mid-range Android passes the 60 fps gate at 1× and 20×. Still needed: an iPhone 13-class phone at High, and the PC at 20× (both scope types).
 
 What it took (see ADR-02): separate detail per pass for the lens and the world behind it; box-versus-view culling for terrain chunks and tree cells; trees grouped in cells; Low stops at 8 m terrain cells and a 1,300 m view.
 

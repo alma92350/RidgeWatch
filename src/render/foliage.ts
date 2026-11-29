@@ -32,7 +32,7 @@ export class Trees {
   private readonly viewProj = new THREE.Matrix4();
   drawn = 0;
 
-  constructor(terrain: Terrain, count: number, seed: number, cellM = 512) {
+  constructor(terrain: Terrain, count: number, seed: number, cellM = 512, keepOut: (x: number, z: number) => boolean = () => false) {
     const crown = coloured(new THREE.ConeGeometry(2.4, 8, 6).translate(0, 6, 0), 0x2f4a2c);
     const trunk = coloured(new THREE.CylinderGeometry(0.22, 0.3, 2.2, 5).translate(0, 1.1, 0), 0x4a3a2a);
     const geo = mergeGeometries([crown, trunk]);
@@ -49,7 +49,7 @@ export class Trees {
       const z = rng.range(-half, half);
       const h = terrain.heightAt(x, z);
       // Woods grow on moderate slopes, in clumps (a second draw thins open meadows), and not on the high rim.
-      if (slopeAt(terrain, x, z) > 0.7 || h > 290) continue;
+      if (slopeAt(terrain, x, z) > 0.7 || h > 290 || keepOut(x, z)) continue;
       if (Math.sin(x * 0.011) * Math.cos(z * 0.013) + rng.range(-0.6, 0.6) < 0.05) continue;
       const s = rng.range(0.7, 1.4);
       q.setFromAxisAngle(up, rng.range(0, Math.PI * 2));
@@ -143,7 +143,7 @@ export class Grass {
   private readonly offsets: Float32Array;
   private readonly focus = new THREE.Vector2(Number.NaN, Number.NaN);
 
-  constructor(private readonly terrain: Terrain, count: number, private readonly radius: number, seed: number) {
+  constructor(private readonly terrain: Terrain, count: number, private readonly radius: number, seed: number, private readonly mown: (x: number, z: number) => boolean = () => false) {
     // A clump is three thin tapered blades (one triangle each), leaning slightly outward.
     const blade = new THREE.BufferGeometry();
     blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.04, 0, 0, 0.04, 0, 0, 0.015, 0.38, 0.05], 3));
@@ -185,7 +185,7 @@ export class Grass {
       const px = fx + (this.offsets[i * 3] ?? 0);
       const pz = fz + (this.offsets[i * 3 + 1] ?? 0);
       const s = this.offsets[i * 3 + 2] ?? 1;
-      const steep = slopeAt(this.terrain, px, pz, 1) > 0.8;
+      const steep = slopeAt(this.terrain, px, pz, 1) > 0.8 || this.mown(px, pz);
       m.makeScale(steep ? 0 : s, steep ? 0 : s, steep ? 0 : s).setPosition(px, this.terrain.heightAt(px, pz), pz);
       this.mesh.setMatrixAt(i, m);
     }

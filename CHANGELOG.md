@@ -2,6 +2,18 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.5.0 — 2026-11-29
+
+Phase 1, part 1.1: the range.
+
+- **Go to the range** (menu): lie prone at the firing point with a Heron or Cairn rifle (choose in the menu). A paper board at 100 m, steel plates at 200, 300, 400, 500 and 600 m, and a steel deer silhouette at 250 m with its vital zone marked.
+- Your rifle is **zeroed at 100 m**. Farther out, the bullet drops: **dial** the scope up with the arrow keys (0.1 mrad a click; the ◀ ▲ ▼ ▶ pad on phones), or **hold over** using the marks on the reticle. The reticle's marks are true mils at every magnification.
+- **C** shows the range card: how much to dial for each range, how far a 1 m/s crosswind moves the shot, and the flight time.
+- The bullet takes real time to arrive (almost a second at 600 m). Paper shows the hole, steel rings and swings, the ground puffs dust.
+- The **shot log** tells you where each miss went, in mrad up and right of the target you aimed at, so you can correct the next one.
+- On the purist assist tier, the first shot from a cold rifle lands slightly off (each rifle has its own offset).
+- The copied readability summary now names the magnification.
+
 ## 0.4.0 — 2026-11-29
 
 Phase 0, part 0.3: can you tell them apart? (spike B, readability).
