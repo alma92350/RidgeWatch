@@ -5,6 +5,8 @@ import type { Valley } from '../render/valley';
 import { boreFrom, boreOrigin, fireShot, rangeCard, zeroAngle, type CardRow, type ShotResult } from '../sim/ballistics';
 import { collideTargets, describeHit, faceOffset, LANE_HALF, makeRangeTerrain, makeTargets, type Target } from '../sim/range';
 import type { Terrain, Vec3 } from '../sim/terrain';
+import { makeWind, randomWind, type WindField } from '../sim/wind';
+import { Flags } from '../render/flags';
 
 /**
  * The range (plan part 1.1): shoot from the firing point at paper and steel from 100 to 600 m. Each shot is
@@ -29,10 +31,12 @@ export interface ShotRecord {
 }
 
 /** Range scene options for `new Valley(...)`: the levelled lane, prone at the firing point, looking downrange. */
-export function rangeScene(): { terrain: Terrain; start: { x: number; z: number; eye: number; yaw: number; pitch: number }; keepOut: (x: number, z: number) => boolean } {
+export function rangeScene(windSeed: number, calm = false): { terrain: Terrain; wind: WindField; start: { x: number; z: number; eye: number; yaw: number; pitch: number }; keepOut: (x: number, z: number) => boolean } {
   const terrain = makeRangeTerrain();
   return {
     terrain,
+    // A new day's wind for each visit: speed, direction and gustiness from the seed, a morning hour.
+    wind: makeWind(windSeed, terrain, calm ? { speed: 0, toward: 0, gustiness: 0, hour: 14 } : randomWind(windSeed, 9.5)),
     start: { x: 0, z: 0, eye: 0.42, yaw: 0, pitch: -0.002 },
     keepOut: (x, z) => (Math.abs(x) < LANE_HALF && z < 30 && z > -720) || (Math.abs(x) < 6 && Math.abs(z) < 8),
   };
@@ -83,6 +87,9 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
   const collide = collideTargets(targets);
   const field = new TargetField(targets);
   valley.add(field.group);
+  const wind = valley.wind;
+  const flags = new Flags(terrain, wind, [50, 100, 200, 300, 400, 500, 600]);
+  valley.add(flags.group);
   const zero = zeroAngle(rifle, 100);
   const card: CardRow[] = rangeCard(rifle);
   const dial = { elev: 0, wind: 0 };
@@ -115,7 +122,8 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
       right += rifle.coldBore.x;
       cold = false;
     }
-    const result = fireShot({ origin: boreOrigin(eye, aim, rifle), dir: boreFrom(aim, up, right), rifle, collide, ground: terrain.heightAt, maxTime: 2.5 });
+    const t0 = valley.windTime;
+    const result = fireShot({ origin: boreOrigin(eye, aim, rifle), dir: boreFrom(aim, up, right), rifle, wind: (p, t) => wind.at(p, t0 + t), collide, ground: terrain.heightAt, maxTime: 2.5 });
     const hitTarget = result.hit && result.hit !== 'ground' ? targets.find((t) => t.id === result.hit) : undefined;
     let words: string;
     if (hitTarget && result.impact) words = `${hitTarget.label}: ${describeHit(hitTarget, faceOffset(hitTarget, result.impact))}`;
@@ -133,6 +141,20 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     else if (r.impact) field.dust(r.impact);
     shots.unshift(rec);
     renderLog();
+  }
+
+  let meterAt = -1;
+  /** A wind meter at your own position (Standard and Guided; gear in the PRD): crosswind and headwind. */
+  function windMeter(): void {
+    if (o.assist === 'purist' || valley.windTime - meterAt < 0.5) return;
+    meterAt = valley.windTime;
+    const e = valley.eye;
+    const v = wind.at({ x: e.x, y: e.y + 0.6, z: e.z }, valley.windTime);
+    const a = valley.aimDir();
+    const len = Math.hypot(a.x, a.z) || 1;
+    const cross = (v.x * -a.z + v.z * a.x) / len; // + toward the right of the line of fire
+    const head = -(v.x * a.x + v.z * a.z) / len; // + into your face
+    $('range-wind').textContent = `Wind here: ${Math.abs(cross).toFixed(1)} m/s ${cross >= 0 ? 'left → right' : 'right → left'} · ${head >= 0 ? 'head' : 'tail'} ${Math.abs(head).toFixed(1)}`;
   }
 
   function renderDial(): void {
@@ -196,6 +218,8 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
         }
       }
       field.update(dt);
+      flags.update(valley.windTime);
+      windMeter();
     },
     /** Debug: point the scope at a target's centre, optionally held up/right by some mrad. */
     aim(id: string, upMrad = 0, rightMrad = 0): void {
@@ -214,9 +238,11 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     shots,
     targets,
     card,
+    wind,
     dispose(): void {
       listeners.forEach((f) => f());
       valley.remove(field.group);
+      valley.remove(flags.group);
       $('valley').classList.remove('range');
       $('range-hud').hidden = true;
     },

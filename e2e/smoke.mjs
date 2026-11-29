@@ -93,7 +93,8 @@ for (const [name, ctxOpts] of [
   await page.click('#back');
   check(await page.locator('h1').isVisible(), `${name}: Menu returns from the valley`);
 
-  // The range (part 1.1): zero on paper, then dial the card and ring the 400 m plate.
+  // The range (part 1.1): zero on paper, then dial the card and ring the 400 m plate (still air: ?calm).
+  await page.goto(`${base}?calm`);
   await page.click('#range-btn');
   await page.waitForFunction(() => window.__ridgewatchRange != null, null, { timeout: 30000 }).catch(() => {});
   check(await page.locator('#range-hud').isVisible(), `${name}: range shows its HUD`);

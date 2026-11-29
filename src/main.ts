@@ -74,7 +74,8 @@ async function enterRange(): Promise<void> {
   $('menu').hidden = true;
   $('valley').hidden = false;
   await new Promise((r) => requestAnimationFrame(r));
-  const scene = range.rangeScene();
+  // `?calm` in the address gives still air (repeatable tests).
+  const scene = range.rangeScene(Date.now() % 1_000_003, new URLSearchParams(location.search).has('calm'));
   let api: { fire(): void; frame(dt: number): void; dispose(): void } | null = null;
   const v = new Valley($<HTMLCanvasElement>('view'), {
     tier: save.settings.quality,
@@ -83,6 +84,7 @@ async function enterRange(): Promise<void> {
     terrain: scene.terrain,
     start: scene.start,
     keepOut: scene.keepOut,
+    wind: scene.wind,
     noWalk: true,
     statsHidden: true,
     hint: range.RANGE_HINT,
