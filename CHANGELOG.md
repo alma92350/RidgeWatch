@@ -2,6 +2,17 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.6.0 — 2026-11-29
+
+Phase 1, part 1.2: wind.
+
+- **Every visit to the range has its own wind**: its speed, direction and gustiness change from day to day.
+- The wind is not the same everywhere: it is stronger higher up, shifts across the valley, and **gusts arrive as fronts** you can watch crossing the grass toward the targets. In the morning, air also creeps up the slopes.
+- **Orange flags** at 50, 100 and every 100 m to 600 m show the wind where they stand, so the flag at 500 m can disagree with the one beside you.
+- The **grass bends with the same wind** the bullet feels (checked by a test within 10°).
+- The bullet drifts with the wind along its whole flight; a strong crosswind moves a 600 m shot by a plate's width or more. The range card shows how much per 1 m/s.
+- On Standard and Guided, a **wind meter** shows the wind where you lie (left to right or right to left, head or tail). Out at the targets, read the flags and the grass. Purist has no meter.
+
 ## 0.5.0 — 2026-11-29
 
 Phase 1, part 1.1: the range.

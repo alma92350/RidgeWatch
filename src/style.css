@@ -88,3 +88,5 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 
 /* Narrow (portrait) screens: the stats readout goes below the Menu button instead of over it. */
 @media (max-width: 600px) { #stats { top: calc(max(10px, env(safe-area-inset-top)) + 52px); left: max(10px, env(safe-area-inset-left)); right: auto; } }
+#range-wind:empty { display: none; }
+#valley.range #range-wind { font-variant-numeric: tabular-nums; }

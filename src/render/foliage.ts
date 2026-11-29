@@ -139,7 +139,9 @@ export class Trees {
 
 export class Grass {
   readonly mesh: THREE.InstancedMesh;
-  readonly uniforms = { uTime: { value: 0 }, uWind: { value: new THREE.Vector2(0.2, 0.05) } };
+  /** The wind texture (RG = wind x, z encoded as in src/sim/wind.ts) over a square around the focus. */
+  readonly windTex = new THREE.DataTexture(new Uint8Array(32 * 32 * 4).fill(128), 32, 32, THREE.RGBAFormat);
+  readonly uniforms = { uTime: { value: 0 }, uWindTex: { value: this.windTex }, uWindOrigin: { value: new THREE.Vector2() }, uWindSide: { value: 1 }, uWindMax: { value: 14 } };
   private readonly offsets: Float32Array;
   private readonly focus = new THREE.Vector2(Number.NaN, Number.NaN);
 
@@ -151,15 +153,17 @@ export class Grass {
     const geo = mergeGeometries([0, 1, 2, 3, 4].map((i) => blade.clone().translate(0.12 * Math.cos(i * 2.4), 0, 0.12 * Math.sin(i * 2.4)).rotateY((i * Math.PI * 2) / 5)));
     const material = new THREE.MeshLambertMaterial({ color: 0x6d8a45, side: THREE.DoubleSide });
     material.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = this.uniforms.uTime;
-      shader.uniforms.uWind = this.uniforms.uWind;
-      shader.vertexShader = `uniform float uTime;\nuniform vec2 uWind;\n${shader.vertexShader}`.replace(
+      Object.assign(shader.uniforms, this.uniforms);
+      shader.vertexShader = `uniform float uTime;\nuniform sampler2D uWindTex;\nuniform vec2 uWindOrigin;\nuniform float uWindSide;\nuniform float uWindMax;\n${shader.vertexShader}`.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         float bend = position.y * 2.6;
         vec4 ip = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        float phase = uTime * 2.2 - dot(ip.xz, normalize(uWind + 1e-4)) * 0.08;
-        transformed.xz += uWind * bend * (0.65 + 0.35 * sin(phase));`,
+        // The same wind the bullet feels, read from the wind texture at this clump (RW-03).
+        vec2 w = (texture2D(uWindTex, (ip.xz - uWindOrigin) / uWindSide).rg * 255.0 - 127.5) / 127.5 * uWindMax;
+        float speed = length(w);
+        float phase = uTime * (2.0 + speed * 0.5) - dot(ip.xz, w / (speed + 1e-4)) * 0.08;
+        transformed.xz += w * 0.045 * bend * (0.7 + 0.3 * sin(phase));`,
       );
     };
     this.mesh = new THREE.InstancedMesh(geo, material, count);
@@ -190,6 +194,15 @@ export class Grass {
       this.mesh.setMatrixAt(i, m);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Uploads a wind grid (from windGrid) covering a square of `side` metres centred on (cx, cz). */
+  setWind(grid: Uint8Array, cx: number, cz: number, side: number): void {
+    (this.windTex.image.data as Uint8Array).set(grid);
+    this.windTex.magFilter = this.windTex.minFilter = THREE.LinearFilter;
+    this.windTex.needsUpdate = true;
+    this.uniforms.uWindOrigin.value.set(cx - side / 2, cz - side / 2);
+    this.uniforms.uWindSide.value = side;
   }
 
   get focusRadius(): number {

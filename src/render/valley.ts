@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeTerrain, raycastTerrain, type Terrain, type Vec3 } from '../sim/terrain';
+import { makeWind, windGrid, type WindField } from '../sim/wind';
 import { reticleSvg, unitsPerMrad } from './reticle';
 import { Grass, Trees } from './foliage';
 import { DEFAULT_GOVERNOR, FrameGovernor } from './governor';
@@ -36,6 +37,8 @@ export interface ValleyOptions {
   hint?: string;
   /** Start with the stats overlay hidden (F3 shows it). */
   statsHidden?: boolean;
+  /** The wind; a gentle default when absent. Grass reads it through a texture. */
+  wind?: WindField;
 }
 
 export interface ValleyStats {
@@ -84,6 +87,10 @@ export class Valley {
   /** Transient view offsets in radians (recoil, sway), added on top of where the player looks. */
   readonly viewOffset = { yaw: 0, pitch: 0 };
   private eyeHeight = EYE_M;
+  readonly wind: WindField;
+  /** Seconds since the scene started: the clock the wind (and shots) run on. */
+  windTime = 0;
+  private windAt = -1;
   private statsAt = 0;
   private stats: ValleyStats | null = null;
   private readonly cleanup: Array<() => void> = [];
@@ -111,6 +118,7 @@ export class Valley {
     this.trees = new Trees(this.terrain, this.spec.trees, opts.seed, this.spec.treeCellM, opts.keepOut);
     this.scene.add(this.trees.group);
     this.grass = new Grass(this.terrain, this.spec.grass, this.spec.grassRadius, opts.seed, opts.keepOut);
+    this.wind = opts.wind ?? makeWind(opts.seed, this.terrain, { speed: 3, toward: 1.2, gustiness: 0.5, hour: 14 });
     this.scene.add(this.grass.mesh);
 
     if (opts.start) {
@@ -396,7 +404,13 @@ export class Valley {
     }
     this.grass.setFocus(focus.x, focus.z);
     this.grass.uniforms.uTime.value += dt;
-    this.grass.uniforms.uWind.value.set(0.18 + 0.08 * Math.sin(now / 3100), 0.05);
+    this.windTime += dt;
+    // The wind texture around the grass, refreshed 10 times a second from the same field the bullets read.
+    if (this.windTime - this.windAt >= 0.1) {
+      this.windAt = this.windTime;
+      const side = this.grass.focusRadius * 2 + 8;
+      this.grass.setWind(windGrid(this.wind, this.terrain, focus, side, 32, this.windTime, 0.4), focus.x, focus.z, side);
+    }
 
     if (this.scope.lensPass) {
       // Lens pass at full detail for the scope's narrow view, then the world behind the lens at the
