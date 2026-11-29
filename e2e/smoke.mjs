@@ -98,6 +98,8 @@ for (const [name, ctxOpts] of [
   await page.click('#range-btn');
   await page.waitForFunction(() => window.__ridgewatchRange != null, null, { timeout: 30000 }).catch(() => {});
   check(await page.locator('#range-hud').isVisible(), `${name}: range shows its HUD`);
+  await page.evaluate(() => window.__ridgewatchRange.setSteady(true));
+  await page.waitForTimeout(200);
   await page.evaluate(() => { window.__ridgewatchDebug.setScope(true, 16); window.__ridgewatchRange.aim('paper-100'); window.__ridgewatchRange.fire(); });
   await page.waitForFunction(() => window.__ridgewatchRange.shots.length >= 1, null, { timeout: 15000 }).catch(() => {});
   const paper = await page.evaluate(() => window.__ridgewatchRange.shots[0]?.words ?? '');
@@ -112,6 +114,14 @@ for (const [name, ctxOpts] of [
   const steel = await page.evaluate(() => window.__ridgewatchRange.shots[0]?.words ?? '');
   check(steel.includes('400 m: ding'), `${name}: dialling the card rings the 400 m plate (${steel})`);
   check((await page.locator('#range-log li').count()) >= 2, `${name}: shot log lists the shots`);
+  // The body (part 1.3): changing position changes the eye height, and the sway moves the view.
+  await page.evaluate(() => window.__ridgewatchRange.setSteady(false));
+  const stanceBefore = await page.evaluate(() => window.__ridgewatchRange.body.stance);
+  if (name === 'desktop') await page.keyboard.press('KeyC');
+  else await page.tap('#t-pos');
+  const stanceAfter = await page.evaluate(() => window.__ridgewatchRange.body.stance);
+  check(stanceBefore !== stanceAfter, `${name}: C / POS changes stance (${stanceBefore} → ${stanceAfter})`);
+  check(/pulse \d+/.test((await page.locator('#range-body').textContent()) ?? ''), `${name}: body line shows stance and pulse`);
   await page.screenshot({ path: `${outDir}/${name}-range.png` });
   await page.click('#back');
   check(await page.locator('h1').isVisible(), `${name}: Menu returns from the range`);

@@ -86,6 +86,8 @@ export class Valley {
   private statsShown = true;
   /** Transient view offsets in radians (recoil, sway), added on top of where the player looks. */
   readonly viewOffset = { yaw: 0, pitch: 0 };
+  /** How far the player has turned the view since the last `takeLookDelta` (radians, + right, + up). */
+  private lookDelta = { x: 0, y: 0 };
   private eyeHeight = EYE_M;
   readonly wind: WindField;
   /** Seconds since the scene started: the clock the wind (and shots) run on. */
@@ -229,6 +231,13 @@ export class Valley {
     return this.scope.mag;
   }
 
+  /** Mrad the player turned the view since the last call (+ right, + up). */
+  takeLookDelta(): { x: number; y: number } {
+    const d = { x: this.lookDelta.x * 1000, y: this.lookDelta.y * 1000 };
+    this.lookDelta = { x: 0, y: 0 };
+    return d;
+  }
+
   setEyeHeight(h: number): void {
     this.eyeHeight = h;
   }
@@ -284,6 +293,8 @@ export class Valley {
       const k = scale * (this.scope.active ? this.scope.fov(BASE_FOV) / BASE_FOV : 1);
       this.yaw -= dx * k;
       this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.3, 1.3);
+      this.lookDelta.x += dx * k;
+      this.lookDelta.y -= dy * k;
     };
     on(window, 'resize', () => this.resize());
     on(window, 'keydown', (e: KeyboardEvent) => {

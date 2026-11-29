@@ -2,6 +2,17 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.7.0 — 2026-11-29
+
+Phase 1, part 1.3: your body behind the rifle.
+
+- **Positions and supports:** C cycles standing, kneeling, sitting and prone; X cycles what you rest on (sticks, a tree, a pack, a bipod, or a bipod loaded with forward pressure). On phones: POS and SUP. Your eye height follows. The steadier the position, the smaller the wobble: a loaded bipod beats a pack, which beats sitting, which beats sticks, which beats standing.
+- **Breathing** moves the reticle up and down. The bar under the HUD shows your breath; the bright end is the **natural pause** at the end of the exhale, the steadiest moment to break the shot (Standard and Guided).
+- **Shift holds your breath** (BREATH on phones): steadier for about three seconds, then the view shakes and narrows. Breathe again to recover.
+- Your **pulse** shows in the HUD; stress and a long hold raise it, and it adds a small beat to the reticle.
+- **Natural point of aim:** in a settled position, swinging the rifle away from where your body points makes the reticle drift back and wobble. **Space shifts your body** to the new aim.
+- The range card moved to **K**.
+
 ## 0.6.0 — 2026-11-29
 
 Phase 1, part 1.2: wind.
