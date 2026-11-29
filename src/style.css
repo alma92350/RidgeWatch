@@ -100,3 +100,11 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 .range-only { display: none; }
 #valley.range .range-only { display: block; }
 #touch-ui { flex-wrap: wrap; justify-content: flex-end; max-width: 60vw; }
+
+/* Optics and data book (part 1.5) */
+#mirage { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) skewX(var(--lean, 0deg)); border-radius: 50%; pointer-events: none; opacity: 0; mix-blend-mode: screen; background: repeating-linear-gradient(90deg, #ffffff10 0 2px, transparent 2px 7px, #ffffff08 7px 9px, transparent 9px 15px); transition: opacity 0.3s; }
+#mirage.boil { background: repeating-linear-gradient(0deg, #ffffff0c 0 2px, transparent 2px 8px); }
+#range-book-wrap { pointer-events: auto; max-height: 40vh; overflow: auto; }
+#range-book { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.8rem; }
+#range-book caption { text-align: left; font-weight: 700; padding-bottom: 4px; }
+#range-book td, #range-book th { padding: 1px 6px; text-align: right; }

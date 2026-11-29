@@ -50,6 +50,10 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/body/trigger.ts` | Part 1.4: `squeeze` (slack held ≥ 0.15 s breaks clean; quicker is a jerk low-left by `JERK_ERROR`; aim motion in the last 0.1 s adds error; analogue trigger breaks at 95%), `recoilFactor`, `recoilOffset`, `impactSeen`; tests: a jerk shifts by a known amount, a held follow-through always shows the impact |
 | `src/ui/sound.ts` | Synthesised shot, echoes, and impacts delayed by flight time + distance / 343 m/s; `haptic` (phone vibration, gamepad rumble) |
 | Trigger in the range | `api.trigger(down)` from mouse and touch (release breaks at once), gamepad right trigger analogue in the frame; recoil added to `viewOffset`; `setSteady` also removes recoil |
+| `src/sim/optics.ts` | Part 1.5: `markValue`/`markSpacing` (first vs second focal plane), `parallaxError(focus, range, eye)`, `mirageVisible`, `mirage(cross)` |
+| `src/sim/databook.ts` | Part 1.5: `recordHit` (dial + hold that hit, by 50 m bucket, wind, hits), `recordColdBore`, `coldBoreAverage`, `rows`, `normalizeBook` (saves are untrusted) |
+| Optics in the range | `Valley.setOptic`, `setReticleShift` (parallax moves the drawn reticle; the bullet follows the true axis), `#mirage` overlay; focus PgUp/PgDn, FOC−/FOC+, auto on Guided; data book N/BOOK, saved through `onBook`; `holdOn` measures the hold on the reticle |
+| Save v2 | `settings.rifle`, `settings.optic`, `dataBook`; migration 1 → 2 tested |
 | `src/render/flags.ts` | Range wind flags, each reading the field at its own place every frame |
 | Wind in the scene | `Valley.wind` (a gentle default, or the range's day) and `windTime`; the grass samples a 32×32 wind texture refreshed at 10 Hz around its focus (`Grass.setWind`); range shots fly through `wind.at(p, windTime + t)`; `?calm` in the address gives still air for tests |
 | `src/render/targets.ts`, `src/render/reticle.ts` | Paper, steel and silhouette targets with holes, ring-and-swing and dust; true-mil reticle SVG |

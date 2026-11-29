@@ -4,15 +4,16 @@
  * choices arrive with the optics in part 1.5). Thick outer posts, a fine centre, a dot every mrad and a
  * longer tick every 5 mrad; marks are thinned out when they would crowd at low magnification.
  */
-export function reticleSvg(unitsPerMrad: number): string {
+export function reticleSvg(unitsPerMrad: number, weight = 1): string {
   const u = unitsPerMrad;
+  const w = weight;
   const reach = 10; // mrad of fine marks from the centre
   const inner = Math.min(98, reach * u);
   const step = u >= 3 ? 1 : u >= 1.2 ? 2 : 5;
   const parts: string[] = [];
-  parts.push(`<circle r="99" fill="none" stroke="#000" stroke-width="1.5"/>`);
-  parts.push(`<path d="M-100 0 H${-inner} M${inner} 0 H100 M0 -100 V${-inner} M0 ${inner} V100" stroke="#000" stroke-width="2.4"/>`);
-  parts.push(`<path d="M${-inner} 0 H${inner} M0 ${-inner} V${inner}" stroke="#000" stroke-width="0.35"/>`);
+  parts.push(`<circle r="99" fill="none" stroke="#000" stroke-width="${1.5 * w}"/>`);
+  parts.push(`<path d="M-100 0 H${-inner} M${inner} 0 H100 M0 -100 V${-inner} M0 ${inner} V100" stroke="#000" stroke-width="${2.4 * w}"/>`);
+  parts.push(`<path d="M${-inner} 0 H${inner} M0 ${-inner} V${inner}" stroke="#000" stroke-width="${0.35 * w}"/>`);
   const marks: string[] = [];
   for (let m = step; m <= reach; m += step) {
     const p = m * u;
@@ -24,7 +25,7 @@ export function reticleSvg(unitsPerMrad: number): string {
       marks.push(`M${-half} ${s * p} H${half}`); // elevation marks on the vertical line
     }
   }
-  parts.push(`<path d="${marks.join(' ')}" stroke="#000" stroke-width="0.5"/>`);
+  parts.push(`<path d="${marks.join(' ')}" stroke="#000" stroke-width="${0.5 * w}"/>`);
   return parts.join('');
 }
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeTerrain, raycastTerrain, type Terrain, type Vec3 } from '../sim/terrain';
 import { makeWind, windGrid, type WindField } from '../sim/wind';
 import { reticleSvg, unitsPerMrad } from './reticle';
+import { markSpacing } from '../sim/optics';
 import { Grass, Trees } from './foliage';
 import { DEFAULT_GOVERNOR, FrameGovernor } from './governor';
 import { MAG_MAX, MAG_MIN, Scope } from './scope';
@@ -89,6 +90,9 @@ export class Valley {
   /** How far the player has turned the view since the last `takeLookDelta` (radians, + right, + up). */
   private lookDelta = { x: 0, y: 0 };
   private eyeHeight = EYE_M;
+  private optic = { plane: 'ffp' as 'ffp' | 'sfp', refMag: 10, weight: 1 };
+  private reticleShift = { x: 0, y: 0 };
+  private unitsPerTrueMrad = 1;
   readonly wind: WindField;
   /** Seconds since the scene started: the clock the wind (and shots) run on. */
   windTime = 0;
@@ -281,7 +285,32 @@ export class Valley {
     // True mil marks: the lens spans the scope's fov (render-to-texture), or a share of the narrowed view.
     const fovMrad = (this.scope.fov(BASE_FOV) * Math.PI * 1000) / 180;
     const lensMrad = this.scope.backend === 'rtt' ? fovMrad : (fovMrad * d) / Math.max(1, h);
-    ret.innerHTML = reticleSvg(unitsPerMrad(lensMrad));
+    this.unitsPerTrueMrad = unitsPerMrad(lensMrad);
+    ret.innerHTML = reticleSvg(markSpacing(this.optic, lensMrad, this.scope.mag), this.optic.weight);
+    this.applyReticleShift();
+  }
+
+  /** First or second focal plane, and line weight (part 1.5). */
+  setOptic(o: { plane: 'ffp' | 'sfp'; refMag: number; weight: number }): void {
+    this.optic = { ...o };
+    this.layoutScope();
+  }
+
+  /** Moves the drawn reticle against the image (parallax), in mrad (+ right, + up). */
+  setReticleShift(x: number, y: number): void {
+    this.reticleShift = { x, y };
+    this.applyReticleShift();
+  }
+
+  private applyReticleShift(): void {
+    const d = this.scope.lensPx(this.canvas.clientWidth, this.canvas.clientHeight);
+    const px = (d / 200) * this.unitsPerTrueMrad;
+    $('reticle').style.transform = `translate(calc(-50% + ${this.reticleShift.x * px}px), calc(-50% - ${this.reticleShift.y * px}px))`;
+  }
+
+  /** The lens diameter on screen, CSS px. */
+  lensPx(): number {
+    return this.scope.lensPx(this.canvas.clientWidth, this.canvas.clientHeight);
   }
 
   private bindInput(): void {

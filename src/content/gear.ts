@@ -52,3 +52,19 @@ export const RIFLES: Record<RifleSpec['id'], RifleSpec> = {
     weight: 6.2,
   },
 };
+
+export interface OpticSpec {
+  id: 'lark' | 'thrush';
+  name: string;
+  blurb: string;
+  /** First focal plane: marks true at every magnification. Second: marks true only at `refMag`. */
+  plane: 'ffp' | 'sfp';
+  refMag: number;
+  /** Line weight of the reticle (SVG units). */
+  weight: number;
+}
+
+export const OPTICS: Record<OpticSpec['id'], OpticSpec> = {
+  lark: { id: 'lark', name: 'Lark', blurb: 'First focal plane: marks true at every magnification, thin at low power.', plane: 'ffp', refMag: 10, weight: 1 },
+  thrush: { id: 'thrush', name: 'Thrush', blurb: 'Second focal plane: a bold reticle whose marks are true only at 10×.', plane: 'sfp', refMag: 10, weight: 1.8 },
+};
