@@ -2,6 +2,17 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.4.0 — 2026-11-29
+
+Phase 0, part 0.3: can you tell them apart? (spike B, readability).
+
+- **Test: can you tell them apart?** (menu): twelve placeholder deer and boar, one at a time, 400 m away through a 12× scope at dawn. For each, choose deer or boar, female or male ("Can't tell" for young of the year), and young, yearling, adult or old. Takes about three minutes.
+- No answers are shown until the end, so the test measures reading, not learning. The results screen shows your scores and every animal; **Download results** saves a small file to send to the developer. Nothing is sent anywhere by the game.
+- A 20× option is a second test, to learn what magnification people need.
+- The animals are simple shapes with slightly exaggerated clues: antlers (spikes on yearlings, more tines with age), a pale rump patch on deer, a pale shoulder crest and tusks on male boar, striped piglets, size by age, and a warm rim of light at dawn.
+- Grass is now meadow height, so it no longer hides a boar.
+- Fixed: entering the test valley a second time showed nothing.
+
 ## 0.3.0 — 2026-11-29
 
 Phase 0, part 0.4: the living valley's numbers, tested without graphics (spike C).
