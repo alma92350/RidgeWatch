@@ -2,6 +2,15 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.3.0 — 2026-11-29
+
+Phase 0, part 0.4: the living valley's numbers, tested without graphics (spike C).
+
+- A first model of a valley's wildlife: deer and invasive boar by sex and age, wolves, habitat, browsing damage, and the District Health Index from Collapsing to Thriving, with a sentence saying what the biggest problem is.
+- The Conservancy's cull plan works by sex and age class (mostly females and young, prime males and lead sows protected), and breaking the rules three times in a year suspends your licence.
+- Tested on 1,000 simulated valleys: following the plan keeps a valley healthy for 50 years; culling only males, doing nothing, or shooting everything wears it down; shooting lead sows makes the boar problem worse. See docs/spikes/spike-c-ecology.md.
+- Nothing new on screen yet; the valley's animals arrive in Phase 2.
+
 ## 0.2.0 — 2026-11-29
 
 Phase 0, part 0.2: a test valley to measure performance on your device (spike A).

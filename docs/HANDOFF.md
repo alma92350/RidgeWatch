@@ -1,6 +1,6 @@
 # Handoff: Ridgewatch development
 
-Last updated: 2026-11-29. Version 0.2.0: Phase 0, parts 0.1 (foundations) and 0.2 (spike A, greybox valley) done. Design: PRD v0.2, development plan v1, expert review.
+Last updated: 2026-11-29. Version 0.3.0: Phase 0, parts 0.1 (foundations), 0.2 (spike A, greybox valley) and 0.4 (spike C, headless ecology) done; part 0.3 (readability) is next, as 0.4.0. Design: PRD v0.2, development plan v1, expert review.
 Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement IDs RW-xx) and `docs/DEVELOPMENT-PLAN.md` (architecture, phases, gates).
 
 ## 1. Where the project stands
@@ -10,7 +10,7 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 - Decided: own repository; **a browser game like Sixth Sky, installable through Chrome** (PC is the lead platform; no desktop packages).
 - Open owner decisions are listed at the end of the PRD: humans as targets, name, PC default assist tier, Phase 2 species, VR timing, monetization, co-op voice, animal depiction.
 
-## 2. Code map (0.2.0)
+## 2. Code map (0.3.0)
 
 | Path | What it does |
 | --- | --- |
@@ -32,6 +32,10 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/render/governor.ts` | Dynamic resolution, copied from Sixth Sky |
 | `e2e/perf-probe.mjs` | Enters the valley at each tier (desktop Ultra, phone High and Low), scope off and 20× on each backend; fails if draw calls or triangles exceed the tier budget. Runs in CI with the smoke test |
 | `docs/adr/` | ADR-01 (renderer), ADR-02 (scope, with spike A numbers) |
+| `src/sim/ecology.ts` | Ecology v0 (spike C): `District` (deer and boar `Herd` by sex × age class, wolves, habitat, impact, sounder break, violations, suspension), `stepSeason(d, harvest)` (pure, returns a new district), `health(d)` (index, rank, parts, cause line), `proposePlan(d)` (cull by class), `leadSows`. Gameplay numbers tuned so the PRD acceptance tests hold |
+| `src/sim/ecobots.ts` | Scripted managers (planned, adult males only, none, overkill, lead sows) and `runBot` |
+| `tools/ecology-report.ts` | `npm run ecology` (1,000 seeds, about 1.3 s); `-- --chart` writes `docs/spikes/ecology-50-seasons.svg` |
+| `docs/spikes/` | Spike C write-up and chart |
 
 Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwright && CHROME_PATH=/opt/pw-browsers/chromium node e2e/smoke.mjs` (in the cloud container).
 
@@ -41,8 +45,8 @@ Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwrigh
    - Turn on GitHub Pages if it is not on (Settings → Pages → Deploy from a branch → `gh-pages`, `/ (root)`). The 0.1.0 deploy succeeded.
    - On a PC: install from Chrome, confirm its own window, offline start, and "Update ready" after the next push.
    - **Spike A gate:** enter the greybox valley on an iPhone 13 class phone and a mid-range Android at High (and Low), and on a PC at Ultra. Note the fps line at 1× and at 20× (both scope types on PC). Gate: 60 fps on phone High at 1× and 20×.
-2. **Part 0.3, spike B (0.3.0): readability.** Greybox deer and boar (sex and age silhouettes, rim light) placed at 400 m in the valley at dawn light, viewed at 12× on a phone, with a quiz screen that records answers; 8 testers, target ≥ 85% species and sex.
-3. **Part 0.4, spike C (0.4.0): headless ecology** (`src/sim/ecology.ts` v0 and the four bots), as in the plan.
+2. **Part 0.3, spike B (now 0.4.0): readability.** Greybox deer and boar (sex and age silhouettes, rim light) placed at 400 m in the valley at dawn light, viewed at 12× on a phone, with a quiz screen that records answers; 8 testers, target ≥ 85% species and sex.
+3. Spike C is done (0.3.0): every acceptance test passes on 1,000 seeds; see `docs/spikes/spike-c-ecology.md`. **Gate 0's ecology part needs the owner:** look at the chart in that file and say whether it is understandable. Before Phase 3, `ecology.ts` grows census estimates, pressure, disease and more species (the model's v0 limits are listed there).
 
 ### Spike A findings (0.2.0, headless, exact draw calls and triangles)
 

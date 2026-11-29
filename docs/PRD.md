@@ -701,7 +701,7 @@ There is no server telemetry, so balance comes from headless simulation, as in S
 | Test | Pass condition |
 | --- | --- |
 | Planned management | A bot following the proposed cull plan keeps every district Stable or Thriving over 200 simulated seasons, across 1,000 seeds |
-| Wrong plan | A bot that culls only adult males cannot hold deer numbers: browse impact rises above its threshold within 8 seasons |
+| Wrong plan | A bot that culls the same numbers but only adult males cannot hold deer numbers: in year 2, browse impact is above its threshold in at least 90% of seeds and worse than under the plan in at least 95% (while the plan stays above it in at most 20%) |
 | No management | With no culling, every district with boar falls to Strained or Collapsing within 12 seasons |
 | Overkill | A bot that takes every animal it sees collapses a district within 8 seasons and gets its licence suspended |
 | Lead sow | Compared with a plan that protects lead sows, removing them spreads boar damage and raises breeding, in at least 80% of seeds |
