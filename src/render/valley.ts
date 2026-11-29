@@ -1,0 +1,338 @@
+import * as THREE from 'three';
+import { makeTerrain, raycastTerrain } from '../sim/terrain';
+import { Grass, Trees } from './foliage';
+import { DEFAULT_GOVERNOR, FrameGovernor } from './governor';
+import { MAG_MAX, MAG_MIN, Scope } from './scope';
+import { TerrainView } from './terrain';
+import { TIERS, type ScopeBackend, type Tier } from './tiers';
+
+/**
+ * Spike A (docs/DEVELOPMENT-PLAN.md, part 0.2): a greybox 2×2 km valley to measure, on real phones and PCs,
+ * whether terrain, trees, grass and the scope fit the frame-rate and draw-call budgets at 1× and 20×.
+ * Not the game: no animals, no rifle, no wind simulation. The stats overlay is the point.
+ */
+export interface ValleyOptions {
+  tier: Tier;
+  seed: number;
+  onExit: () => void;
+}
+
+export interface ValleyStats {
+  frameMs: number;
+  calls: number;
+  triangles: number;
+  pixelRatio: number;
+  renderScale: number;
+  tier: Tier;
+  scoped: boolean;
+  backend: ScopeBackend;
+  mag: number;
+  levels: number[];
+}
+
+const BASE_FOV = 60;
+const EYE_M = 1.7;
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+declare global {
+  interface Window {
+    __ridgewatchStats?: () => ValleyStats | null;
+    __ridgewatchDebug?: { setScope(on: boolean, mag?: number): void; setBackend(b: ScopeBackend): void };
+  }
+}
+
+export class Valley {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.3, 3000);
+  private readonly terrain;
+  private readonly terrainView: TerrainView;
+  private readonly grass: Grass;
+  private readonly trees: Trees;
+  private readonly scope: Scope;
+  private readonly governor: FrameGovernor;
+  private readonly spec;
+  private yaw = 0;
+  private pitch = -0.05;
+  private readonly keys = new Set<string>();
+  private walkTouch = false;
+  private raf = 0;
+  private last = 0;
+  private frameMs = 16.7;
+  private statsShown = true;
+  private statsAt = 0;
+  private stats: ValleyStats | null = null;
+  private readonly cleanup: Array<() => void> = [];
+
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly opts: ValleyOptions) {
+    this.spec = TIERS[opts.tier];
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.spec.antialias, powerPreference: 'high-performance' });
+    this.renderer.info.autoReset = false;
+    this.governor = new FrameGovernor({ ...DEFAULT_GOVERNOR, minScale: this.spec.minScale });
+    this.scope = new Scope(this.spec.scopeBackend, this.spec.lensSize);
+
+    const sky = new THREE.Color(0xa9c2cf);
+    this.scene.background = sky;
+    this.scene.fog = new THREE.Fog(sky, 500, this.spec.viewDistance);
+    this.camera.far = this.spec.viewDistance + 200;
+    this.scene.add(new THREE.HemisphereLight(0xc4d8e6, 0x4a4636, 1.1));
+    const sun = new THREE.DirectionalLight(0xfff0d0, 1.8);
+    sun.position.set(-0.6, 0.45, -0.4);
+    this.scene.add(sun);
+
+    this.terrain = makeTerrain(opts.seed);
+    this.terrainView = new TerrainView(this.terrain, this.spec.terrainFinest);
+    this.scene.add(this.terrainView.group);
+    this.trees = new Trees(this.terrain, this.spec.trees, opts.seed, this.spec.treeCellM);
+    this.scene.add(this.trees.group);
+    this.grass = new Grass(this.terrain, this.spec.grass, this.spec.grassRadius, opts.seed);
+    this.scene.add(this.grass.mesh);
+
+    this.placeAtLookout();
+    this.bindInput();
+    this.resize();
+    window.__ridgewatchStats = () => this.stats;
+    window.__ridgewatchDebug = {
+      setScope: (on, mag) => {
+        if (mag) this.scope.mag = THREE.MathUtils.clamp(mag, MAG_MIN, MAG_MAX);
+        this.setScoped(on);
+      },
+      setBackend: (b) => this.scope.setBackend(b, this.spec.lensSize),
+    };
+  }
+
+  start(): void {
+    this.last = performance.now();
+    const tick = (now: number) => {
+      this.raf = requestAnimationFrame(tick);
+      this.frame(now);
+    };
+    this.raf = requestAnimationFrame(tick);
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.raf);
+    this.cleanup.forEach((f) => f());
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        const m = o.material as THREE.Material | THREE.Material[];
+        (Array.isArray(m) ? m : [m]).forEach((x) => x.dispose());
+      }
+    });
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    window.__ridgewatchStats = undefined;
+    window.__ridgewatchDebug = undefined;
+  }
+
+  /** Starts on a high point inside the district, looking toward its centre. */
+  private placeAtLookout(): void {
+    let best = { x: 0, z: 0, h: -Infinity };
+    for (let i = 0; i < 24; i++) {
+      for (let j = 0; j < 24; j++) {
+        const x = -600 + i * 52;
+        const z = -600 + j * 52;
+        const h = this.terrain.heightAt(x, z);
+        if (h > best.h && Math.hypot(x, z) > 250) best = { x, z, h };
+      }
+    }
+    this.camera.position.set(best.x, best.h + EYE_M, best.z);
+    this.yaw = Math.atan2(-best.x, -best.z) + Math.PI;
+  }
+
+  private setScoped(on: boolean): void {
+    this.scope.active = on;
+    // toggleAttribute, not .hidden: the reticle is an SVG element, which has no `hidden` property.
+    for (const id of ['reticle', 'scope-mask', 'mag']) document.getElementById(id)?.toggleAttribute('hidden', !on);
+    this.layoutScope();
+  }
+
+  private layoutScope(): void {
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    const d = this.scope.lensPx(w, h);
+    const ret = $('reticle');
+    ret.style.width = ret.style.height = `${d}px`;
+    const surround = this.scope.backend === 'fov' ? 'rgba(4,6,5,1)' : 'rgba(4,6,5,0.6)';
+    $('scope-mask').style.background = `radial-gradient(circle at center, transparent ${d / 2 - 2}px, rgba(0,0,0,0.85) ${d / 2}px, ${surround} ${d / 2 + 6}px)`;
+    $('mag').textContent = `${this.scope.mag.toFixed(1)}×`;
+  }
+
+  private bindInput(): void {
+    const on = <K extends keyof WindowEventMap>(target: EventTarget, type: K | string, fn: (e: never) => void, opts?: AddEventListenerOptions) => {
+      target.addEventListener(type, fn as EventListener, opts);
+      this.cleanup.push(() => target.removeEventListener(type, fn as EventListener, opts));
+    };
+    const lookBy = (dx: number, dy: number, scale: number) => {
+      const k = scale * (this.scope.active ? this.scope.fov(BASE_FOV) / BASE_FOV : 1);
+      this.yaw -= dx * k;
+      this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.3, 1.3);
+    };
+    on(window, 'resize', () => this.resize());
+    on(window, 'keydown', (e: KeyboardEvent) => {
+      this.keys.add(e.code);
+      if (e.code === 'KeyZ') this.setScoped(true);
+      if (e.code === 'F3') {
+        e.preventDefault();
+        this.statsShown = !this.statsShown;
+        $('stats').hidden = !this.statsShown;
+      }
+    });
+    on(window, 'keyup', (e: KeyboardEvent) => {
+      this.keys.delete(e.code);
+      if (e.code === 'KeyZ') this.setScoped(false);
+    });
+    on(this.canvas, 'contextmenu', (e: Event) => e.preventDefault());
+    on(this.canvas, 'mousedown', (e: MouseEvent) => {
+      if (document.pointerLockElement !== this.canvas) {
+        this.canvas.requestPointerLock?.();
+        return;
+      }
+      if (e.button === 2) this.setScoped(true);
+    });
+    on(window, 'mouseup', (e: MouseEvent) => {
+      if (e.button === 2) this.setScoped(false);
+    });
+    on(window, 'mousemove', (e: MouseEvent) => {
+      if (document.pointerLockElement === this.canvas) lookBy(e.movementX, e.movementY, 0.0022);
+    });
+    on(this.canvas, 'wheel', (e: WheelEvent) => {
+      e.preventDefault();
+      this.scope.zoom(e.deltaY < 0 ? 1 : -1);
+      this.layoutScope();
+    }, { passive: false });
+    // Touch: drag anywhere on the view to look.
+    let drag: { id: number; x: number; y: number } | null = null;
+    on(this.canvas, 'pointerdown', (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    on(window, 'pointermove', (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      lookBy(e.clientX - drag.x, e.clientY - drag.y, 0.005);
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+    });
+    on(window, 'pointerup', (e: PointerEvent) => {
+      if (drag && e.pointerId === drag.id) drag = null;
+    });
+    const hold = (id: string, set: (v: boolean) => void) => {
+      on($(id), 'pointerdown', (e: PointerEvent) => {
+        e.preventDefault();
+        set(true);
+      });
+      for (const t of ['pointerup', 'pointerleave', 'pointercancel']) on($(id), t, () => set(false));
+    };
+    hold('t-walk', (v) => (this.walkTouch = v));
+    on($('t-scope'), 'click', () => this.setScoped(!this.scope.active));
+    on($('t-zin'), 'click', () => {
+      this.scope.zoom(2);
+      this.layoutScope();
+    });
+    on($('t-zout'), 'click', () => {
+      this.scope.zoom(-2);
+      this.layoutScope();
+    });
+    on($('stats'), 'click', () => {
+      this.statsShown = !this.statsShown;
+      $('stats').classList.toggle('small', !this.statsShown);
+    });
+    on($('back'), 'click', () => this.opts.onExit());
+  }
+
+  private resize(): void {
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    const pr = Math.min(window.devicePixelRatio || 1, this.spec.pixelRatioCap) * this.governor.scale;
+    this.renderer.setPixelRatio(pr);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.layoutScope();
+  }
+
+  private frame(now: number): void {
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.frameMs = this.frameMs * 0.9 + (now - this.last) * 0.1;
+    if (this.governor.sample(now - this.last) !== null) this.resize();
+    this.last = now;
+
+    // Walk (spike: no collision, follows the ground at eye height).
+    const fwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.walkTouch ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
+    const side = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    const speed = (this.keys.has('ShiftLeft') ? 9 : 3) * dt;
+    const p = this.camera.position;
+    const lim = this.terrain.size / 2 - 30;
+    p.x = THREE.MathUtils.clamp(p.x + (-Math.sin(this.yaw) * fwd + Math.cos(this.yaw) * side) * speed, -lim, lim);
+    p.z = THREE.MathUtils.clamp(p.z + (-Math.cos(this.yaw) * fwd - Math.sin(this.yaw) * side) * speed, -lim, lim);
+    p.y = this.terrain.heightAt(p.x, p.z) + EYE_M;
+    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.camera.updateMatrixWorld();
+
+    const r = this.renderer;
+    r.info.reset();
+    this.scope.prepare(this.camera, BASE_FOV);
+
+    // Grass goes where the player looks: around the feet, or around the scope's aim point.
+    let focus = { x: p.x, z: p.z };
+    if (this.scope.active) {
+      const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+      const hit = raycastTerrain(this.terrain, p, dir, this.spec.viewDistance);
+      if (hit) focus = hit;
+    }
+    this.grass.setFocus(focus.x, focus.z);
+    this.grass.uniforms.uTime.value += dt;
+    this.grass.uniforms.uWind.value.set(0.18 + 0.08 * Math.sin(now / 3100), 0.05);
+
+    if (this.scope.lensPass) {
+      // Lens pass at full detail for the scope's narrow view, then the world behind the lens at the
+      // lowest detail and without grass (PRD: the world outside the lens drops a tier while scoped).
+      this.terrainView.update(this.scope.camera, this.scope.lensResolution, this.spec.terrainMaxPx, this.spec.viewDistance);
+      this.trees.update(this.scope.camera, this.spec.viewDistance);
+      this.scope.renderLens(r, this.scene);
+      this.terrainView.update(this.camera, r.domElement.height, this.spec.terrainMaxPx * 8, this.spec.viewDistance);
+      this.trees.update(this.camera, 300);
+      this.grass.mesh.visible = false;
+      r.render(this.scene, this.camera);
+      this.grass.mesh.visible = true;
+      this.scope.renderOverlay(r, this.canvas.clientWidth, this.canvas.clientHeight);
+    } else {
+      this.terrainView.update(this.camera, r.domElement.height, this.spec.terrainMaxPx, this.spec.viewDistance);
+      this.trees.update(this.camera, this.spec.viewDistance);
+      r.render(this.scene, this.camera);
+    }
+
+    this.stats = {
+      frameMs: this.frameMs,
+      calls: r.info.render.calls,
+      triangles: r.info.render.triangles,
+      pixelRatio: r.getPixelRatio(),
+      renderScale: this.governor.scale,
+      tier: this.opts.tier,
+      scoped: this.scope.active,
+      backend: this.scope.backend,
+      mag: this.scope.mag,
+      levels: [...this.terrainView.levels],
+    };
+    if (now - this.statsAt > 250) {
+      this.statsAt = now;
+      this.drawStats(this.stats);
+    }
+  }
+
+  private drawStats(s: ValleyStats): void {
+    const b = this.spec.budget;
+    const over = (v: number, max: number) => (v > max ? ' OVER' : '');
+    $('stats').textContent = this.statsShown
+      ? [
+          `${this.spec.label}`,
+          `${(1000 / s.frameMs).toFixed(0)} fps · ${s.frameMs.toFixed(1)} ms · scale ${s.renderScale.toFixed(2)} · px ${s.pixelRatio.toFixed(2)}`,
+          `draw calls ${s.calls} / ${b.drawCalls}${over(s.calls, b.drawCalls)}`,
+          `triangles ${(s.triangles / 1000).toFixed(0)}k / ${(b.triangles / 1000).toFixed(0)}k${over(s.triangles, b.triangles)}`,
+          `scope ${s.scoped ? `${s.mag.toFixed(1)}× ${s.backend}` : 'off'} · terrain levels ${s.levels.join('/')}`,
+        ].join('\n')
+      : `${(1000 / s.frameMs).toFixed(0)} fps`;
+  }
+}

@@ -20,7 +20,7 @@ if (local) {
   await new Promise((r) => setTimeout(r, 2500));
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 let failures = 0;
 const check = (ok, msg) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`);
@@ -76,6 +76,22 @@ for (const [name, ctxOpts] of [
   await page.waitForTimeout(300);
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
   check(after.profile.name === 'Importer', `${name}: import replaces the save`);
+
+  // Greybox valley (spike A): enters, renders, the scope shows its reticle, and Menu comes back.
+  await page.click('#valley-btn');
+  await page.waitForFunction(() => window.__ridgewatchStats?.() != null, null, { timeout: 30000 }).catch(() => {});
+  const vs = await page.evaluate(() => window.__ridgewatchStats?.());
+  check(!!vs && vs.calls > 0 && vs.triangles > 0, `${name}: valley renders (${vs?.calls} draw calls, ${Math.round((vs?.triangles ?? 0) / 1000)}k triangles)`);
+  if (name === 'desktop') await page.keyboard.down('KeyZ');
+  else await page.tap('#t-scope');
+  await page.waitForTimeout(400);
+  check(await page.locator('#reticle').isVisible(), `${name}: scope shows the reticle`);
+  check((await page.evaluate(() => window.__ridgewatchStats?.().scoped)) === true, `${name}: scope is on in the renderer`);
+  await page.screenshot({ path: `${outDir}/${name}-scope.png` });
+  if (name === 'desktop') await page.keyboard.up('KeyZ');
+  else await page.tap('#t-scope');
+  await page.click('#back');
+  check(await page.locator('h1').isVisible(), `${name}: Menu returns from the valley`);
 
   // Update banner: a newer build on the server shows "Update ready".
   if (local && name === 'desktop') {

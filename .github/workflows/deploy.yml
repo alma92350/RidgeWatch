@@ -24,6 +24,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: End-to-end smoke test and performance budgets (headless Chromium)
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+          node e2e/smoke.mjs
+          node e2e/perf-probe.mjs
       - name: Publish dist/ to the gh-pages branch
         run: |
           cd dist

@@ -1,6 +1,6 @@
 # Handoff: Ridgewatch development
 
-Last updated: 2026-11-29. Version 0.1.0: Phase 0, part 0.1 (foundations) done. Design: PRD v0.2, development plan v1, expert review.
+Last updated: 2026-11-29. Version 0.2.0: Phase 0, parts 0.1 (foundations) and 0.2 (spike A, greybox valley) done. Design: PRD v0.2, development plan v1, expert review.
 Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement IDs RW-xx) and `docs/DEVELOPMENT-PLAN.md` (architecture, phases, gates).
 
 ## 1. Where the project stands
@@ -10,7 +10,7 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 - Decided: own repository; **a browser game like Sixth Sky, installable through Chrome** (PC is the lead platform; no desktop packages).
 - Open owner decisions are listed at the end of the PRD: humans as targets, name, PC default assist tier, Phase 2 species, VR timing, monetization, co-op voice, animal depiction.
 
-## 2. Code map (0.1.0)
+## 2. Code map (0.2.0)
 
 | Path | What it does |
 | --- | --- |
@@ -21,15 +21,40 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/ui/install.ts`, `updater.ts` | Install prompt capture; "Update ready" banner that never reloads during a contract (`inContract`) |
 | `public/sw.js`, `manifest.webmanifest`, icons | Offline cache `ridgewatch-v1`; fullscreen/standalone, landscape; icons rendered from `icon.svg` by `tools/render-icons.mjs` |
 | `.github/workflows/ci.yml`, `deploy.yml` | PR checks (version bump, tests, build); push to `main` deploys `dist/` to `gh-pages` |
-| `e2e/smoke.mjs` | Desktop + phone: manifest and icons, service worker control, offline start, save export/import, "Update ready" |
+| `e2e/smoke.mjs` | Desktop + phone: manifest and icons, service worker control, offline start, save export/import, valley renders, scope reticle, back to menu, "Update ready" |
+| `src/sim/terrain.ts` | Spike terrain: seeded height function for a 2×2 km district (`makeTerrain`), `slopeAt`, `raycastTerrain` (scope aim point; later line of sight and impacts). Replaced by a baked heightmap behind the same interface in Phase 2 |
+| `src/render/tiers.ts` | Quality tiers Low / High / Ultra with the PRD budgets and per-tier settings (pixel ratio, terrain error and finest level, trees, grass, view distance, tree cell size, lens size, scope backend); `defaultTier` for the first launch |
+| `src/render/lod.ts` | Zoom-aware detail maths (RW-46): `screenError`, `chooseLod`, `scopeFov` |
+| `src/render/terrain.ts` | `TerrainView`: 256 m chunks with 4 levels (64/32/16/8 cells) and skirts; per pass, box-versus-view culling, distance cull at the fog's end, level by on-screen error with the drawing camera's fov |
+| `src/render/foliage.ts` | `Trees` (instanced, grouped in cells, box-culled per pass) and `Grass` (instanced disc around the feet or the scope's aim point, swaying in a wind uniform) |
+| `src/render/scope.ts` | `Scope`: `fov` and `rtt` backends, magnification 4–20×, lens overlay (ADR-02) |
+| `src/render/valley.ts` | The spike scene: camera at a lookout, walk/look/scope input (mouse, keys, touch), frame loop with the governor, stats overlay, `window.__ridgewatchStats` / `__ridgewatchDebug` for the probe |
+| `src/render/governor.ts` | Dynamic resolution, copied from Sixth Sky |
+| `e2e/perf-probe.mjs` | Enters the valley at each tier (desktop Ultra, phone High and Low), scope off and 20× on each backend; fails if draw calls or triangles exceed the tier budget. Runs in CI with the smoke test |
+| `docs/adr/` | ADR-01 (renderer), ADR-02 (scope, with spike A numbers) |
 
 Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwright && CHROME_PATH=/opt/pw-browsers/chromium node e2e/smoke.mjs` (in the cloud container).
 
 ## 3. Next tasks
 
-1. **Owner check for part 0.1:** after the first deploy, turn on GitHub Pages (Settings → Pages → Deploy from a branch → `gh-pages`, `/ (root)`), then install from Chrome on a PC and confirm: own window, opens offline, "Update ready" after the next push.
-2. **Part 0.2, spike A (0.2.0):** greybox 2×2 km terrain with chunks and zoom-aware LOD, instanced placeholder trees and grass, both scope backends, `src/render/governor.ts` and `e2e/perf-probe.mjs` from Sixth Sky with per-tier budgets.
-3. Parts 0.3 (readability spike) and 0.4 (headless ecology), as in the plan.
+1. **Owner checks (the gate needs real devices):**
+   - Turn on GitHub Pages if it is not on (Settings → Pages → Deploy from a branch → `gh-pages`, `/ (root)`). The 0.1.0 deploy succeeded.
+   - On a PC: install from Chrome, confirm its own window, offline start, and "Update ready" after the next push.
+   - **Spike A gate:** enter the greybox valley on an iPhone 13 class phone and a mid-range Android at High (and Low), and on a PC at Ultra. Note the fps line at 1× and at 20× (both scope types on PC). Gate: 60 fps on phone High at 1× and 20×.
+2. **Part 0.3, spike B (0.3.0): readability.** Greybox deer and boar (sex and age silhouettes, rim light) placed at 400 m in the valley at dawn light, viewed at 12× on a phone, with a quiz screen that records answers; 8 testers, target ≥ 85% species and sex.
+3. **Part 0.4, spike C (0.4.0): headless ecology** (`src/sim/ecology.ts` v0 and the four bots), as in the plan.
+
+### Spike A findings (0.2.0, headless, exact draw calls and triangles)
+
+| Tier | Scope off | 20× fov | 20× rtt | Budget |
+| --- | --- | --- | --- | --- |
+| Ultra (desktop) | 66 / 441k | 26 / 303k | 77 / 368k | 250 / 1.5M |
+| High (phone) | 68 / 263k | 26 / 242k | 78 / 276k | 90 / 350k |
+| Low (phone) | 39 / 97k | 15 / 104k | not offered | 60 / 150k |
+
+What it took (see ADR-02): separate detail per pass for the lens and the world behind it; box-versus-view culling for terrain chunks and tree cells; trees grouped in cells; Low stops at 8 m terrain cells and a 1,300 m view.
+
+Known gaps in the spike: no shadows; trees have no impostors (cones are cheap enough so far); the lookout start can be in a wood; grass on steep slopes is hidden by a slope test only; terrain build takes about 0.4 s on desktop (more on phones) at entry.
 
 ## 4. Reference code
 

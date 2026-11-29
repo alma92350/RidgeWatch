@@ -1,0 +1,149 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Rng } from '../sim/rng';
+import { slopeAt, type Terrain } from '../sim/terrain';
+
+/**
+ * Placeholder trees and grass for spike A. Trees are one instanced mesh (one draw call for the whole
+ * district). Grass is a second instanced mesh laid in a disc around a focus point, which follows the
+ * camera, or the scope's aim point while scoped, so detail is spent where the player is looking (RW-46).
+ * Grass sways with a wind uniform; from Phase 1 it reads the simulated wind field (RW-03).
+ */
+function coloured(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const c = new THREE.Color(hex);
+  const n = g.getAttribute('position').count;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.deleteAttribute('uv');
+  return g;
+}
+
+/**
+ * Trees in 512 m cells, one instanced mesh (one draw call) per cell. Cells outside the drawing camera's view
+ * or beyond the view distance are hidden by a box test, so a narrow scope view draws only the few cells it
+ * crosses instead of every tree in the district (found by the perf probe in spike A).
+ */
+export class Trees {
+  readonly group = new THREE.Group();
+  private readonly cells: Array<{ mesh: THREE.InstancedMesh; box: THREE.Box3 }> = [];
+  private readonly frustum = new THREE.Frustum();
+  private readonly viewProj = new THREE.Matrix4();
+  drawn = 0;
+
+  constructor(terrain: Terrain, count: number, seed: number, cellM = 512) {
+    const crown = coloured(new THREE.ConeGeometry(2.4, 8, 6).translate(0, 6, 0), 0x2f4a2c);
+    const trunk = coloured(new THREE.CylinderGeometry(0.22, 0.3, 2.2, 5).translate(0, 1.1, 0), 0x4a3a2a);
+    const geo = mergeGeometries([crown, trunk]);
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const rng = Rng.stream(seed, 'terrain');
+    const half = terrain.size / 2 - 20;
+    const per = Math.ceil(terrain.size / cellM);
+    const buckets: THREE.Matrix4[][] = Array.from({ length: per * per }, () => []);
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    let placed = 0;
+    for (let tries = 0; placed < count && tries < count * 20; tries++) {
+      const x = rng.range(-half, half);
+      const z = rng.range(-half, half);
+      const h = terrain.heightAt(x, z);
+      // Woods grow on moderate slopes, in clumps (a second draw thins open meadows), and not on the high rim.
+      if (slopeAt(terrain, x, z) > 0.7 || h > 290) continue;
+      if (Math.sin(x * 0.011) * Math.cos(z * 0.013) + rng.range(-0.6, 0.6) < 0.05) continue;
+      const s = rng.range(0.7, 1.4);
+      q.setFromAxisAngle(up, rng.range(0, Math.PI * 2));
+      const cx = Math.min(per - 1, Math.floor((x + terrain.size / 2) / cellM));
+      const cz = Math.min(per - 1, Math.floor((z + terrain.size / 2) / cellM));
+      buckets[cz * per + cx]?.push(new THREE.Matrix4().compose(new THREE.Vector3(x, h - 0.3, z), q, new THREE.Vector3(s, s * rng.range(0.85, 1.25), s)));
+      placed++;
+    }
+    for (const list of buckets) {
+      if (!list.length) continue;
+      const mesh = new THREE.InstancedMesh(geo, material, list.length);
+      const box = new THREE.Box3();
+      list.forEach((m, i) => {
+        mesh.setMatrixAt(i, m);
+        box.expandByPoint(new THREE.Vector3().setFromMatrixPosition(m));
+      });
+      box.expandByVector(new THREE.Vector3(4, 12, 4));
+      box.min.y -= 2;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      this.cells.push({ mesh, box });
+      this.group.add(mesh);
+    }
+  }
+
+  /** Shows only the cells inside the drawing camera's view and within `maxDist`. Call once per pass. */
+  update(camera: THREE.PerspectiveCamera, maxDist: number): void {
+    camera.updateMatrixWorld();
+    this.viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.viewProj);
+    this.drawn = 0;
+    for (const c of this.cells) {
+      c.mesh.visible = c.box.distanceToPoint(camera.position) < maxDist && this.frustum.intersectsBox(c.box);
+      if (c.mesh.visible) this.drawn++;
+    }
+  }
+}
+
+export class Grass {
+  readonly mesh: THREE.InstancedMesh;
+  readonly uniforms = { uTime: { value: 0 }, uWind: { value: new THREE.Vector2(0.2, 0.05) } };
+  private readonly offsets: Float32Array;
+  private readonly focus = new THREE.Vector2(Number.NaN, Number.NaN);
+
+  constructor(private readonly terrain: Terrain, count: number, private readonly radius: number, seed: number) {
+    // A clump is three thin tapered blades (one triangle each), leaning slightly outward.
+    const blade = new THREE.BufferGeometry();
+    blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.05, 0, 0, 0.05, 0, 0, 0.02, 0.62, 0.08], 3));
+    blade.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0.3, 1, 0, 0.3, 1, 0, 0.6, 0.8], 3));
+    const geo = mergeGeometries([0, 1, 2, 3, 4].map((i) => blade.clone().translate(0.12 * Math.cos(i * 2.4), 0, 0.12 * Math.sin(i * 2.4)).rotateY((i * Math.PI * 2) / 5)));
+    const material = new THREE.MeshLambertMaterial({ color: 0x6d8a45, side: THREE.DoubleSide });
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this.uniforms.uTime;
+      shader.uniforms.uWind = this.uniforms.uWind;
+      shader.vertexShader = `uniform float uTime;\nuniform vec2 uWind;\n${shader.vertexShader}`.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float bend = position.y * 1.8;
+        vec4 ip = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        float phase = uTime * 2.2 - dot(ip.xz, normalize(uWind + 1e-4)) * 0.08;
+        transformed.xz += uWind * bend * (0.65 + 0.35 * sin(phase));`,
+      );
+    };
+    this.mesh = new THREE.InstancedMesh(geo, material, count);
+    this.mesh.frustumCulled = false;
+    const rng = Rng.stream(seed, 'terrain');
+    this.offsets = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const r = radius * Math.sqrt(rng.next());
+      const a = rng.range(0, Math.PI * 2);
+      this.offsets.set([Math.cos(a) * r, Math.sin(a) * r, rng.range(0.6, 1.4)], i * 3);
+    }
+  }
+
+  /** Re-lays the grass disc when the focus has moved more than 2 m. */
+  setFocus(x: number, z: number): void {
+    const fx = Math.round(x / 2) * 2;
+    const fz = Math.round(z / 2) * 2;
+    if (fx === this.focus.x && fz === this.focus.y) return;
+    this.focus.set(fx, fz);
+    const m = new THREE.Matrix4();
+    const n = this.offsets.length / 3;
+    for (let i = 0; i < n; i++) {
+      const px = fx + (this.offsets[i * 3] ?? 0);
+      const pz = fz + (this.offsets[i * 3 + 1] ?? 0);
+      const s = this.offsets[i * 3 + 2] ?? 1;
+      const steep = slopeAt(this.terrain, px, pz, 1) > 0.8;
+      m.makeScale(steep ? 0 : s, steep ? 0 : s, steep ? 0 : s).setPosition(px, this.terrain.heightAt(px, pz), pz);
+      this.mesh.setMatrixAt(i, m);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  get focusRadius(): number {
+    return this.radius;
+  }
+}

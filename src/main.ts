@@ -4,6 +4,7 @@ import { requestPersistentStorage } from './core/storage';
 import { APP_VERSION } from './core/version';
 import { canPromptInstall, isIOS, isStandalone, onInstallAvailabilityChange, promptInstall, watchInstallPrompt } from './ui/install';
 import { watchForUpdates } from './ui/updater';
+import { defaultTier, type Tier } from './render/tiers';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -14,10 +15,47 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 const store = new SaveStore();
 let save: SaveData = store.load();
 save.stats.sessions += 1;
+// First launch on this device: pick the quality tier from the device (the player can change it).
+if (save.stats.sessions === 1) {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  save.settings.quality = defaultTier({ coarsePointer: matchMedia('(pointer: coarse)').matches, deviceMemoryGb: nav.deviceMemory, cores: nav.hardwareConcurrency });
+}
 store.write(save);
 
-/** True while a contract is running; the update reload waits for the menu. No contracts exist yet in Phase 0. */
+/** True while the player is out in the field; the update reload waits for the menu. */
 let inContract = false;
+
+// Spike A: the greybox valley (three.js is loaded only when entering it, so the menu stays light).
+type ValleyHandle = { dispose(): void };
+let valley: ValleyHandle | null = null;
+const quality = $<HTMLSelectElement>('quality');
+quality.value = save.settings.quality;
+quality.addEventListener('change', () => {
+  save.settings.quality = quality.value as Tier;
+  store.write(save);
+});
+
+function leaveValley(): void {
+  valley?.dispose();
+  valley = null;
+  inContract = false;
+  $('valley').hidden = true;
+  $('menu').hidden = false;
+  renderMenu();
+}
+
+$('valley-btn').addEventListener('click', async () => {
+  $('valley-loading').hidden = false;
+  const { Valley } = await import('./render/valley');
+  $('menu').hidden = true;
+  $('valley').hidden = false;
+  await new Promise((r) => requestAnimationFrame(r)); // let the overlay lay out before sizing the canvas
+  const v = new Valley($<HTMLCanvasElement>('view'), { tier: save.settings.quality, seed: 1, onExit: leaveValley });
+  valley = v;
+  inContract = true;
+  $('valley-loading').hidden = true;
+  v.start();
+});
 
 function renderMenu(): void {
   $('version').textContent = `v${APP_VERSION}`;

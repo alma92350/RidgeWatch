@@ -2,6 +2,16 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.2.0 — 2026-11-29
+
+Phase 0, part 0.2: a test valley to measure performance on your device (spike A).
+
+- **Test: greybox valley** (menu): a 2 × 2 km valley of hills, woods and grass with a scope. Walk with W A S D (or the Walk button on phones), look with the mouse (click first) or by dragging, hold the right mouse button or Z for the scope (Scope button on phones), and zoom from 4× to 20× with the wheel or + and −.
+- The numbers in the top-right corner (frame rate, draw calls and triangles against the budget of your quality tier) are what we need from real phones and PCs. Tap them to shrink them; F3 hides them on PC.
+- **Quality** (menu): Low and High for phones, Ultra for PC. The first launch picks one for your device.
+- Detail follows what you look at, scope included, and the picture lowers its resolution automatically when frames get slow.
+- Nothing to hunt yet: no animals, rifle or wind. The shooting range arrives with Phase 1.
+
 ## 0.1.0 — 2026-11-29
 
 Phase 0, part 0.1: foundations. Nothing to play yet; the shooting range arrives with Phase 1.

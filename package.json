@@ -1,6 +1,6 @@
 {
   "name": "ridgewatch",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Ridgewatch: first-person wildlife marksman game in the browser (PC first, installable through Chrome; phones; later WebXR on Quest).",
@@ -14,8 +14,12 @@
     "e2e": "npm run build && node e2e/smoke.mjs"
   },
   "devDependencies": {
+    "@types/three": "^0.170.0",
     "typescript": "5.8.3",
     "vite": "6.3.5",
     "vitest": "3.2.4"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
   }
 }

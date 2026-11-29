@@ -28,3 +28,22 @@ button.ghost { padding: 4px 10px; min-height: 32px; }
 footer { color: var(--muted); font-size: 0.85rem; text-align: center; margin-top: 24px; }
 #update { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 14px; box-shadow: 0 6px 24px #0008; z-index: 10; }
 @media (prefers-reduced-motion: no-preference) { button { transition: border-color 0.15s; } }
+.select { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; min-height: 44px; }
+
+/* Greybox valley (spike A) */
+#valley { position: fixed; inset: 0; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#scope-mask { position: absolute; inset: 0; pointer-events: none; }
+#reticle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+#valley-top { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); display: flex; gap: 12px; align-items: center; }
+#valley-top .ghost { background: #0009; }
+#mag { color: #fff; background: #0009; border-radius: 6px; padding: 4px 8px; font-variant-numeric: tabular-nums; }
+#stats { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); margin: 0; padding: 8px 10px; background: #000a; color: #d8f0d0; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; border-radius: 8px; white-space: pre; cursor: pointer; }
+#touch-ui { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: none; gap: 10px; }
+#touch-ui button { min-width: 64px; min-height: 64px; background: #000a; border-color: #fff4; border-radius: 14px; font-size: 1.1rem; }
+#hint { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; color: #fffc; background: #0008; padding: 4px 10px; border-radius: 6px; font-size: 0.8rem; white-space: nowrap; }
+@media (pointer: coarse) {
+  #touch-ui { display: flex; }
+  #hint { display: none; }
+}
