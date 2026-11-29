@@ -5,9 +5,9 @@ Nov 29, 2026 · Draft v1 · Companion to [`PRD.md`](PRD.md) (requirement IDs RW-
 ## 1. Principles
 
 1. **Feel first, breadth last.** The shot is the product. Phases 1 and 2 get one rifle, one valley and two species to "I want another go" before anything wide is built. Content added before the feel is right is content rebuilt.
-2. **Retire the biggest risks first.** Phase 0 is a set of throwaway spikes on the four risks that could kill the project: phone performance at 20× zoom, animal readability at 400 m, an ecology model that is stable and readable, and installing on PC from GitHub.
+2. **Retire the biggest risks first.** Phase 0 is a set of throwaway spikes on the four risks that could kill the project: phone performance at 20× zoom, animal readability at 400 m, an ecology model that is stable and readable, and a smooth install through Chrome on PC.
 3. **Simulation before presentation.** Every system lands as pure, seeded TypeScript with tests (`src/sim/`, `src/body/`), then gets its rendering and UI. This is what made Sixth Sky fast: the tests fly what the player plays.
-4. **Always shippable from GitHub.** Every merged pull request deploys to GitHub Pages. From the end of Phase 1 every minor version is also a GitHub Release that installs on PC. Each PR bumps the minor version and adds a `CHANGELOG.md` entry.
+4. **Always playable and installable.** Every merged pull request deploys to GitHub Pages, and the installed Chrome app picks it up through "Update ready", as in Sixth Sky. Each PR bumps the minor version and adds a `CHANGELOG.md` entry.
 5. **One PR = one part.** Parts are sized for one or two working sessions, as in Sixth Sky's handoff. Each one is listed below with its version, its RW-IDs and a done-when check.
 6. **Gates are real.** A phase ends only when its gate passes. If a gate fails, the next phase does not start; we tune or cut instead.
 
@@ -32,9 +32,9 @@ flowchart TB
     REND[terrain, foliage, animals, scope, sky] --- AUD[synth audio] --- HUD[HUD, boards, data book]
     INPUT[input: mouse, keys, pad, touch, gyro, XR]
   end
-  subgraph Platform["platform (core/, net/, shell/)"]
-    SAVE[saves + migrations] --- STORE[guarded storage / desktop file store]
-    NET[WebRTC co-op] --- UPD[updates: version.json, Releases feed]
+  subgraph Platform["platform (core/, net/, ui/install, ui/updater)"]
+    SAVE[saves + migrations] --- STORE[guarded storage, IndexedDB]
+    NET[WebRTC co-op] --- UPD[install prompt, updates: version.json]
   end
   Content --> Sim --> Game --> Present
   Present -- Commands --> Game
@@ -82,28 +82,26 @@ SaveData (SAVE_VERSION n, migrations n-1 → n, tested)
 | --- | --- |
 | Size | Target under 16 KB compressed, so a whole valley still fits a QR transfer (Sixth Sky's `savecode.ts`) |
 | Browser | Guarded `localStorage`; replays in IndexedDB |
-| Desktop package | A JSON file in the user's app-data folder, same format, same migrations; offers to import the browser save on first start |
 
-### 2.5 Distribution: installing on PC from GitHub
+### 2.5 Distribution: a browser game, installed through Chrome
 
 ```mermaid
 flowchart LR
   PR[Pull request] --> CI[CI: test, build, perf probe, headless sims, smoke test]
   CI -->|merge to main| PAGES[deploy.yml → gh-pages<br/>alma92350.github.io/RidgeWatch]
-  CI -->|merge to main| REL[release.yml → GitHub Release vX.Y.0]
-  REL --> ZIP[web build zip]
-  REL --> WIN[Windows package]
-  REL --> MAC[macOS package]
-  REL --> LIN[Linux package]
-  PAGES --> PWA[Install app in Chrome / Edge]
+  PAGES --> TAB[Play in any browser tab]
+  PAGES --> PWA[Chrome / Edge: Install app]
+  PWA --> UPD[version.json → Update ready]
 ```
 
-- **Path 1, GitHub Pages (P0, RW-52).** The PWA installs from Chrome or Edge into its own window, works offline and updates from `version.json`, as in Sixth Sky.
-- **Path 2, GitHub Releases (P1, RW-53, RW-54).**
-  - `release.yml` runs on each version bump on `main`. It builds `dist/`, then packages it with the chosen desktop wrapper (open question: Tauri or Electron) on a Windows, macOS and Linux runner matrix. It attaches the packages and a zip, using the new `CHANGELOG.md` entry as the release notes.
-  - The desktop package checks the public Releases feed and offers a download link; it never updates silently.
-- **One build, two shells.** The wrapper loads the same `dist/` that GitHub Pages serves. Only `src/shell/` differs: storage backend, update check, window and fullscreen. The smoke test runs against both.
-- **Unsigned packages.** These trigger OS warnings. The release notes explain this, and the Pages install remains the recommended path until signing is decided.
+- Exactly Sixth Sky's model (RW-21, RW-52). The game is static files on GitHub Pages. On PC, Chrome's (or Edge's) **Install app**, from the game's menu button or the address bar, turns it into an app with its own window and a Start-menu or dock entry. On phones, it is Add to Home Screen.
+- The service worker caches the game and the district packs for offline play. `version.json` drives the "Update ready" banner, which reloads only in the menu.
+- Installed-app details to get right:
+  - the `display: standalone`/`fullscreen` manifest with icons;
+  - pointer lock and fullscreen inside the installed window;
+  - `navigator.storage.persist()`, so installed saves are kept;
+  - an Install button shown only when `beforeinstallprompt` fires (Sixth Sky's `install.ts`).
+- No installers, no desktop wrappers, no store builds.
 
 ### 2.6 Architecture decisions to record (ADRs, in `docs/adr/`)
 
@@ -114,7 +112,6 @@ flowchart LR
 | ADR-03 | Animal data layout: plain typed arrays per species, not an entity-component framework (60 detailed animals; thousands abstract) | Phase 2 |
 | ADR-04 | Scene ↔ district reconciliation contract | Phase 3 |
 | ADR-05 | Ecology runs in a Worker between contracts; one function signature for Worker, Node and tests | Phase 3 |
-| ADR-06 | Desktop wrapper (Tauri or Electron) and code signing | Phase 1, before the first Release |
 | ADR-07 | Shared code with Sixth Sky: copy and diverge (default), or a shared package | Phase 5 review |
 | ADR-08 | Co-op authority: host-authoritative snapshots at 30 Hz; the shooter's own scope runs locally and the shot is confirmed by the host | Phase 6 |
 
@@ -177,9 +174,8 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 | 0.2 | 0.2.0 | **Spike A, scope and terrain on a phone:** greybox 2×2 km heightmap with chunks, instanced placeholder trees and grass, both scope backends, zoom-aware LOD, perf probe with per-tier budgets | RW-46, RW-47, RW-48 | Phone-high device at 60 fps at 1× and 20×, within the draw-call budget; probe in CI |
 | 0.3 | 0.3.0 | **Spike B, readability:** greybox deer and boar (sex/age silhouettes, rim light) at 400 m, 12×, dawn light, on a phone | RW-09 | 8 testers name species and sex correctly ≥ 85% (Phase 2 gate is 90%) |
 | 0.4 | 0.4.0 | **Spike C, ecology headless:** `ecology.ts` v0 (classes, K, impact, condition, boar sounders), bots (planned, wrong plan, none, overkill) in Node; no graphics | RW-06 | The planned, no-management and overkill tests pass on 1,000 seeds; a one-page chart of a valley over 50 seasons is understandable to a non-developer |
-| (spike D) | — | **Desktop wrapper trial:** package `dist/` with Tauri and Electron on one OS; measure size, WebGL behaviour, startup | RW-53 | ADR-06 written; owner decides wrapper and signing |
 
-**Gate 0:** the game installs on PC from GitHub, all three spikes meet their numbers, and ADR-01, ADR-02 and ADR-06 are written. If spike A fails, the art direction and budgets are revised before Phase 1. If spike C fails, the model is simplified before any UI is built on it.
+**Gate 0:** the game installs on PC through Chrome, all three spikes meet their numbers, and ADR-01 and ADR-02 are written. If spike A fails, the art direction and budgets are revised before Phase 1. If spike C fails, the model is simplified before any UI is built on it.
 
 **Risks retired:** phone performance at zoom, readability, ecology viability, the GitHub install path.
 
@@ -197,11 +193,11 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 | 1.4 | 0.8.0 | Trigger squeeze, recoil and settle, follow-through, impact visibility, time of flight; sound (synthesised shot, echo, impact delay); haptics | RW-25, RW-26 | Jerk test shifts the group by a known amount; a held follow-through always shows the impact |
 | 1.5 | 0.9.0 | Optics: magnification, focus/parallax dial, mirage gated by focus, first/second focal plane, holds and dials, data book | RW-28, RW-29 | Academy can teach every optic feature; data book fills with real observed corrections |
 | 1.6 | 0.10.0 | Controls: PC (lead; remappable), gamepad, touch + gyro; assist tiers Guided/Standard/Purist | RW-15, RW-16, RW-44 | Smoke test drives a range session on desktop and phone profiles |
-| 1.7 | 0.11.0 | **First GitHub Release:** `release.yml` with the chosen wrapper, Windows/macOS/Linux packages + zip, desktop file save store, import of the browser save, Releases-feed update check; Academy lessons 1–4 (zero, positions, trigger, wind) | RW-53, RW-54, RW-14 | A tester downloads the Release on Windows and macOS, plays offline, updates to the next version and keeps the save |
+| 1.7 | 0.11.0 | **Installed-app polish:** Install button in the menu, fullscreen and pointer lock in the installed window, persistent-storage request, export reminder; Academy lessons 1–4 (zero, positions, trigger, wind) | RW-52, RW-20, RW-14 | A tester installs through Chrome on Windows and macOS, plays offline, gets "Update ready" after the next push and keeps the save |
 
-**Gate 1 (fun):** PC playtest gives the range a **fun score of 4 of 5**, and 6 of 8 testers say they understood why they missed. The phone runs the range at 60 fps. The first GitHub Release installs on all three operating systems.
+**Gate 1 (fun):** PC playtest gives the range a **fun score of 4 of 5**, and 6 of 8 testers say they understood why they missed. The phone runs the range at 60 fps. The Chrome install works on Windows, macOS and Linux.
 
-**Risks retired:** "the shooting is not fun", the desktop package pipeline.
+**Risks retired:** "the shooting is not fun", the installed-app experience on PC.
 
 ---
 
@@ -270,7 +266,7 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 
 | Part | Scope | RW |
 | --- | --- | --- |
-| 5.1–5.3 | Marsh Flats, Canyon Rim, Winter Valley district packs (≤ 8 MB each, KTX2 + meshopt, offline cache; included in the Release packages) | RW-50 |
+| 5.1–5.3 | Marsh Flats, Canyon Rim, Winter Valley district packs (≤ 8 MB each, KTX2 + meshopt, offline cache) | RW-50 |
 | 5.4 | Wolves and the landscape of fear; predator tools; problem-animal permits | RW-36 |
 | 5.5 | Bear, fox, hare, waterfowl (census and protection roles) | RW-37 |
 | 5.6 | Fictional notifiable disease: reporting, sampling, special orders | RW-34 |
@@ -309,7 +305,7 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 **Experience goal:** "It feels finished, and I'd recommend it."
 
 1. **Open beta.**
-   - Public GitHub Releases are marked "pre-release".
+   - The public GitHub Pages build carries a "Beta" label in the menu.
    - A pinned GitHub Discussion collects feedback, using the playtest Issue template.
 2. **Balance pass.** Tuning comes from the headless simulations plus beta stats files.
 3. **Polish.**
@@ -319,14 +315,14 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
    - Lighthouse PWA checks.
 4. **Accessibility and comfort audit**, on PC, phone and Quest.
 5. **Release 1.0.0.**
-   - The final GitHub Release, with packages for every operating system.
-   - The README gets install instructions for both GitHub paths.
+   - Version 1.0.0 deploys to GitHub Pages; installed apps update through "Update ready".
+   - The README gets install instructions for Chrome on PC and for phones.
    - A short trailer, captured from the game.
 
 **Gate 7 (release):**
 
 - No blocker bugs.
-- The save survives every migration path, in both the browser and the desktop package.
+- The save survives every migration path, in every supported browser and in the installed app.
 - Every acceptance test in the PRD passes.
 
 ## 5. Cross-cutting tracks
@@ -334,10 +330,10 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 | Track | Phase 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Performance budgets in CI | Probe + tiers | Range | Valley | Worker | Cases | Packs | VR | Final |
-| Install from GitHub | Pages PWA | First Release | Every release | ✓ | ✓ | Packs bundled | ✓ | 1.0 release |
+| Install through Chrome | PWA install | Installed-app polish | ✓ | ✓ | ✓ | Packs cached offline | ✓ | Lighthouse PWA checks |
 | Audio | — | Shot, echo, breath | Ambience, animals | Season report | Watchers, tension | Weather, night | Voice option | Mix |
 | Accessibility | — | Remap, assist tiers | Colour-free cues | Board readability | — | — | Subtitles, French | Audit |
-| Saves | v1 | Data book, desktop store | Contracts | Districts, QR | Cases | Packs | Co-op results | All migrations |
+| Saves | v1 | Data book | Contracts | Districts, QR | Cases | Packs | Co-op results | All migrations |
 | Playtests | Spikes A, B | Fun gate | Vertical slice | Comprehension | Justice | Content | Co-op, VR | Beta |
 
 ## 6. Risk burn-down
@@ -347,7 +343,7 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 | Phone performance at 20× zoom | Spike A + budgets in CI | Phase 0 |
 | Animals unreadable at 400 m | Spike B, then the readability gate | Phase 0 → 2 |
 | Ecology unstable or opaque | Spike C, then the comprehension gate | Phase 0 → 3 |
-| PC install from GitHub, unsigned warnings | Spike D, the first Release, ADR-06 | Phase 0 → 1 |
+| PC install through Chrome | Part 0.1, then installed-app polish (1.7) | Phase 0 → 1 |
 | Shooting not fun | Fun gate | Phase 1 |
 | Follow-up is a chore | Pacing targets | Phase 2 |
 | Vigilante reading, unsafe disabling | Safety lock test, justice gate | Phase 4 |
@@ -364,7 +360,7 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
   - 5–8 recruited playtesters for each gate.
 - **CI jobs:**
   - **every PR:** unit tests, build, the perf probe, a short headless-sim run (100 seeds) and the smoke test;
-  - **merge to `main`:** deploy to Pages, then the Release job;
+  - **merge to `main`:** deploy to Pages;
   - **weekly schedule:** the full 1,000-seed simulation suite.
 
   GitHub Actions does all of this, with no server.

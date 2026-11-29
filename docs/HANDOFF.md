@@ -6,9 +6,9 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 ## 1. Where the project stands
 
 - PRD v0.2 (`docs/PRD.md`) after a three-expert review (graphics, field hunting, marksmanship), recorded in `docs/reviews/2026-11-29-expert-review.md`.
-- Development plan (`docs/DEVELOPMENT-PLAN.md`): layered architecture, time scales, determinism contract, save shape, the GitHub install pipeline, 8 phases with PR-sized parts and gates.
-- Decided: own repository; **PC is the lead platform and installs from GitHub** (GitHub Pages PWA first, GitHub Releases desktop packages from Phase 1, part 1.7).
-- Open owner decisions are listed at the end of the PRD: desktop wrapper (Tauri or Electron) and code signing, humans as targets, name, PC default assist tier, Phase 2 species, VR timing, monetization, co-op voice, animal depiction.
+- Development plan (`docs/DEVELOPMENT-PLAN.md`): layered architecture, time scales, determinism contract, save shape, the deploy and Chrome install pipeline, 8 phases with PR-sized parts and gates.
+- Decided: own repository; **a browser game like Sixth Sky, installable through Chrome** (PC is the lead platform; no desktop packages).
+- Open owner decisions are listed at the end of the PRD: humans as targets, name, PC default assist tier, Phase 2 species, VR timing, monetization, co-op voice, animal depiction.
 
 ## 2. Next task: Phase 0, part 0.1 (version 0.1.0)
 
@@ -16,7 +16,7 @@ Copy from Sixth Sky (https://github.com/alma92350/SixthSky): `package.json` scri
 
 Done when: live on GitHub Pages (Settings → Pages → `gh-pages`, `/ (root)`), installs on PC from Chrome/Edge ("Install app"), opens offline in its own window, and shows "Update ready" after a new push.
 
-Then parts 0.2–0.4 (spikes A–C) and spike D (desktop wrapper trial), as in the plan.
+Then parts 0.2–0.4 (spikes A–C), as in the plan.
 
 ## 3. Reference code
 

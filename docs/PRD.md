@@ -4,7 +4,7 @@ Nov 29, 2026 · Status: Draft v0.2 (after expert review: graphics, field hunting
 
 ## Overview
 
-Ridgewatch is a first-person, scope-only marksman game that runs in a web browser and **installs on PC from GitHub**, with no game server. The player is a licensed management marksman for a fictional wildlife conservancy in **Alder Reach**, a mountain-and-marsh region. The job has two halves that feed each other:
+Ridgewatch is a first-person, scope-only marksman game that runs in a web browser, like Sixth Sky, and **installs on PC through Chrome** ("Install app"), with no game server. The player is a licensed management marksman for a fictional wildlife conservancy in **Alder Reach**, a mountain-and-marsh region. The job has two halves that feed each other:
 
 1. **Population control.** Keep each valley's animal populations in balance. Follow a cull plan by sex and age class, remove invasive boar without breaking their social structure, protect the rare, and never waste a shot. The land is a living simulation, so a bad season shows up on the map for years.
 2. **Quiet justice.** Clues found in the field open secret **case files** run by an off-book oversight cell called **the Quiet Bench**. These missions stop poachers, traffickers and a corrupt census clerk without ever aiming at a person. The scope is a tool for watching, proving and safely disabling equipment. Justice is served by the evidence you hand over.
@@ -28,17 +28,14 @@ Ridgewatch is a first-person, scope-only marksman game that runs in a web browse
 | VR owners | Quest players | Raising a real scope to the eye, resting the rifle on cover; low motion sickness because the player is mostly still |
 | Mobile players | 5–10 minute sessions on a phone | Touch + gyro fine aim, short contracts, readable animals through the scope |
 
-**PC is the lead platform, installed from GitHub.** There are two ways to install, both served from the RidgeWatch GitHub repository and neither needing a game server, account or store:
-
-1. **From GitHub Pages (the default).** Open the game at alma92350.github.io/RidgeWatch/ and press **Install app** (Chrome, Edge). It installs as a desktop app with its own window, Start-menu or dock entry, works offline, and updates itself from `version.json`.
-2. **From GitHub Releases.** Every minor version is published as a GitHub Release with a downloadable desktop package (Windows, macOS, Linux) built from the same static files by a small desktop wrapper, plus a plain zip of the web build. This is for players who want a classic download, an offline copy that does not depend on browser storage, or a machine without Chrome or Edge. The wrapper choice is an open question; until it is decided, the release carries the zip and the PWA link.
+**PC is the lead platform, installed through Chrome.** Exactly like Sixth Sky, Ridgewatch is a static web page hosted on GitHub Pages (alma92350.github.io/RidgeWatch/). On a PC, the player opens it in Chrome (or Edge) and presses **Install app**, from the game's menu or the browser's address bar. It then lives as an app with its own window and a Start-menu or dock entry, opens fullscreen, works offline, and updates itself from `version.json` ("Update ready" appears in the menu, never mid-contract). There is no download, installer, account or store.
 
 The same build also runs in the browser on phones (touch + gyro, Add to Home Screen) and on Meta Quest through WebXR. Progress stays on the device and can be exported as a file or moved by QR code. Rating target: **PEGI 12 / ESRB T** (no gore, no human harm, animals go down without wound detail).
 
 ### Out of scope for v1
 
 - Any backend: accounts, matchmaking, cloud saves, global leaderboards, analytics
-- App-store builds (Steam, Microsoft Store, Mac App Store, mobile stores). GitHub is the distribution channel
+- Downloadable desktop builds (installers, Electron or Tauri packages) and app-store builds (Steam, Microsoft Store, mobile stores). The game is a web page, installed through the browser
 - Aiming at or harming people, in any mode
 - Trophy hunting, trophy rooms and any "score by kill count" mechanic
 - Real species-protection law, real agencies, real places, real weapons, calibres or manufacturers
@@ -60,7 +57,7 @@ What each reference game gives this one. The code is the owner's, so reuse means
 | Sixth Sky `src/core/save.ts`, `savecode.ts` | `SAVE_VERSION`, migrations, export/import, QR transfer | Saves; a valley's state is small enough to travel by QR |
 | Sixth Sky `src/render/governor.ts`, `xr.ts`, `xrpad.ts`, `e2e/perf-probe.mjs` | Dynamic resolution, WebXR session, controller mapping, draw-call budget in CI | Phone performance, Quest mode, per-tier budgets |
 | Sixth Sky `src/ui/gyro.ts` | Tilt-to-aim, confirmed on a real phone | Gyro fine aim for the scope |
-| Sixth Sky deploy and update | GitHub Actions to `gh-pages`, `version.json`, "Update ready" banner | GitHub Pages install and updates; extended with a release job for GitHub Releases |
+| Sixth Sky deploy and update | GitHub Actions to `gh-pages`, `version.json`, "Update ready" banner, `install.ts` (install prompt) | Hosting, Chrome install and updates, unchanged |
 | Sixth Sky rules | No real names; difficulty levels; HUD declutter modes; no server | Same rules apply (see Fictionalization) |
 
 ## Fictionalization and content rules
@@ -592,21 +589,21 @@ Rules for all tiers:
 | Reserve | 5 MB |
 | **Total** | **≤ 25 MB** |
 
-Each later district is a pack of 8 MB or less. Packs load on demand and the service worker caches them for offline play. The GitHub Releases desktop package ships every district inside it.
+Each later district is a pack of 8 MB or less. Packs load on demand and the service worker caches them for offline play.
 
 ## Technical approach
 
-The architecture, the release pipeline (GitHub Pages and GitHub Releases) and the phase-by-phase build order are in [`DEVELOPMENT-PLAN.md`](DEVELOPMENT-PLAN.md). In summary:
+The architecture, the deploy and install pipeline and the phase-by-phase build order are in [`DEVELOPMENT-PLAN.md`](DEVELOPMENT-PLAN.md). In summary:
 
 - **Stack:** the same as Sixth Sky: Vite + TypeScript (strict) + three.js (WebGL2 now, WebGPU later), Vitest, GitHub Actions, a PWA service worker, `version.json` auto-update, guarded storage, versioned saves with migrations.
-- **No server of any kind:** no backend, accounts or analytics. GitHub hosts the game (Pages) and the downloads (Releases).
+- **No server of any kind:** no backend, accounts or analytics. GitHub Pages hosts the game as static files.
 - **Determinism:** the simulation code is pure and deterministic, with seeded random streams and no `Math.random`, so it can run in tests, Workers, headless balance runs and on the co-op host. IronVanguard's code uses `Math.random`; Ridgewatch deliberately does not.
 - **Small state:** a district's state is small (counts by class, habitat, pressure, season, seed). That makes QR transfer of a whole valley practical, and a Daily Contract seeded by the date possible.
 - **Saves:** any save shape change bumps `SAVE_VERSION` and adds a migration and a test, exactly as in Sixth Sky.
 
 ## Requirements
 
-Priorities: **P0** = launch blocker, **P1** = launch target, **P2** = post-launch. IDs are `RW-xx` so they do not clash with Sixth Sky's `FR-xx`. RW-01 to RW-23 date from v0.1, with updated wording. RW-24 onward come from the expert review and the GitHub install decision.
+Priorities: **P0** = launch blocker, **P1** = launch target, **P2** = post-launch. IDs are `RW-xx` so they do not clash with Sixth Sky's `FR-xx`. RW-01 to RW-23 date from v0.1, with updated wording. RW-24 onward come from the expert review and the Chrome install decision.
 
 ### Shooting and fieldcraft
 
@@ -671,9 +668,7 @@ Priorities: **P0** = launch blocker, **P1** = launch target, **P2** = post-launc
 | RW-19 | Observation mode (count and photograph, no weapon) | P1 |
 | RW-20 | Versioned save with migrations; export, import and QR transfer of a whole valley | P0 |
 | RW-21 | Browser game with no backend: installable, offline, self-updating | P0 |
-| RW-52 | **PC install from GitHub, part 1:** the game installs as a desktop app from GitHub Pages (Chrome and Edge "Install app"), runs offline in its own window and updates itself | P0 |
-| RW-53 | **PC install from GitHub, part 2:** every minor version is published as a GitHub Release with release notes from `CHANGELOG.md`, a zip of the web build, and desktop packages for Windows, macOS and Linux built in CI by a desktop wrapper | P1 |
-| RW-54 | The desktop package keeps saves in a file on disk (with the same `SAVE_VERSION` and migrations); the game offers to import a browser save, and checks the GitHub Releases feed for a newer version, offering a download link and never updating silently | P1 |
+| RW-52 | **Install on PC through Chrome:** the game, served from GitHub Pages, installs with Chrome's "Install app" (Edge too) as an app with its own window and Start-menu or dock entry; the menu shows an Install button when the browser offers it; it opens fullscreen, runs offline and updates itself from `version.json` (as Sixth Sky does) | P0 |
 | RW-23 | English first, French at public beta; subtitles for all radio; cues never rely on colour alone | P1 |
 
 ### Rendering and performance
@@ -689,13 +684,13 @@ Priorities: **P0** = launch blocker, **P1** = launch target, **P2** = post-launc
 
 ### Non-functional requirements
 
-- **Privacy:** no accounts, no tracking, no analytics. Nothing leaves the device except peer-to-peer co-op traffic and the desktop package's check of the public GitHub Releases feed, which can be turned off.
+- **Privacy:** no accounts, no tracking, no analytics. Nothing leaves the device except peer-to-peer co-op traffic.
 - **Accessibility:** remappable controls, adjustable sway and hold time, high-contrast reticles, no cue that relies on colour alone, a one-handed touch layout, motion-comfort presets.
-- **Offline first:** everything except co-op works offline after the first visit, and the desktop package works offline from the start.
+- **Offline first:** everything except co-op works offline after the first visit.
 - **Battery and heat on phones:** a 10-minute contract uses under 5% of the battery on high-tier phones, and the heat governor steps down a tier.
 - **Tests:**
   - Vitest covers ballistics, wind (with the visual-match test), shot checks and the safety lock, ecology, plans, awareness, saves and cases.
-  - A Playwright smoke test runs on desktop and phone profiles, and also against the desktop package.
+  - A Playwright smoke test runs on desktop and phone profiles, including the installed-app (standalone) mode.
   - The performance probe enforces the per-tier budgets.
   - An IWER-driven VR test runs like Sixth Sky's `e2e/vr.mjs`.
 
@@ -719,29 +714,29 @@ There is no server telemetry, so balance comes from headless simulation, as in S
 | Safety lock | Across 10,000 randomised case scenes, no shot is allowed with a person within the safety radius of the aim point or path, or without a backstop |
 | Cases | A scripted player can complete each case, and the case fails when a rule is broken (seen at the wrong moment, scene disturbed, weak evidence) |
 | Readability | The identification gate passes in a playtest on a phone-high-tier device |
-| Install | The GitHub Pages install and the Release packages start, play a contract offline and keep the save across an update, on Windows, macOS and Linux |
+| Install | Installed through Chrome on Windows, macOS and Linux, the game opens in its own window, plays a contract offline and keeps the save across an update |
 | Save safety | Every `SAVE_VERSION` migration test passes; an old save always loads |
 
 ## Phased development plan
 
-The full plan is in [`DEVELOPMENT-PLAN.md`](DEVELOPMENT-PLAN.md). It covers the architecture, the release pipeline, 8 phases with PR-sized parts, the experience goal and gate of each phase, the order in which risks are retired, and playtest methods.
+The full plan is in [`DEVELOPMENT-PLAN.md`](DEVELOPMENT-PLAN.md). It covers the architecture, the deploy and install pipeline, 8 phases with PR-sized parts, the experience goal and gate of each phase, the order in which risks are retired, and playtest methods.
 
 | Phase | Theme | Gate (short) |
 | --- | --- | --- |
-| 0 | Foundations and risk spikes | Installs on PC from GitHub; greybox valley + scope at budget on a phone; ecology model passes headless |
-| 1 | The shot | "The shot feels good": fun 4 of 5 on PC; first GitHub Release with the desktop package |
+| 0 | Foundations and risk spikes | Installs on PC through Chrome; greybox valley + scope at budget on a phone; ecology model passes headless |
+| 1 | The shot | "The shot feels good": fun 4 of 5 on PC, installed through Chrome |
 | 2 | A living valley (vertical slice) | One full contract that testers want to replay; readability gate |
 | 3 | Seasons and management | Players can explain why their valley changed |
 | 4 | The Quiet Bench | Safety lock proven; "justice feels earned" |
 | 5 | Breadth | All P0 playable; four districts |
 | 6 | Together and VR | Co-op works; Quest at 72 fps |
-| 7 | Beta and 1.0 | Balance, polish, accessibility; release 1.0 on GitHub |
+| 7 | Beta and 1.0 | Balance, polish, accessibility; release 1.0 on GitHub Pages |
 
 ## Success metrics
 
 | Metric | Target | How it is measured without a server |
 | --- | --- | --- |
-| Reach | Downloads and installs | GitHub Releases download counts and GitHub Pages traffic |
+| Reach | Visits and installs | GitHub Pages traffic statistics |
 | Return rate | 40%+ of playtesters return within 7 days | Recruited playtest groups |
 | Session length | PC 25 min, phone 8–12 min | Opt-in "share my stats" file in playtests |
 | Ecology balance | All acceptance simulations pass on every build | CI |
@@ -749,7 +744,7 @@ The full plan is in [`DEVELOPMENT-PLAN.md`](DEVELOPMENT-PLAN.md). It covers the 
 | Readability | 90% correct species and sex at 400 m, 12×, on phone high | Playtest |
 | Understanding | 80% of testers can explain why their last valley grew or crashed | Playtest interview |
 | Conduct | Testers pass up at least one shot per session on average | Opt-in stats file |
-| Save safety | Zero lost saves across updates, in the browser and the desktop package | Migration tests |
+| Save safety | Zero lost saves across updates | Migration tests |
 
 ## Risks
 
@@ -760,8 +755,8 @@ The full plan is in [`DEVELOPMENT-PLAN.md`](DEVELOPMENT-PLAN.md). It covers the 
 | Disabling shots read as dangerous | Medium | Unoccupied equipment only, backstop and safety radius enforced, tag rounds preferred |
 | Ecology feels opaque ("the number went down, why?") | High | Forecasts, cause lines, browse impact as a leading indicator, an Academy lesson on how the valley works |
 | Depth overwhelms new or touch players | High | Guided tier on phones, the Academy, the AI spotter; depth unlocks with the data book and sidegrades |
-| Desktop packages: unsigned builds trigger OS warnings (Windows SmartScreen, macOS Gatekeeper) | Medium | The GitHub Pages install stays the recommended path; the release notes explain the warning; code signing is an open question |
-| The desktop wrapper adds a toolchain and can drift from the browser build | Medium | The wrapper only loads the same `dist/`; the smoke test runs against the package in CI |
+| Browser clears saved progress (site data cleared, not installed) | Medium | Persistent-storage request, install prompt, export reminders, QR transfer (as Sixth Sky) |
+| Players who do not use Chrome or Edge on PC cannot install | Low | The game still plays in any modern browser tab (Firefox, Safari); only the install button needs Chrome or Edge |
 | Phone performance on large terrain at high zoom | High | Zoom-aware level of detail, instancing, impostors, field-of-view scope on phones, budgets in CI, dynamic resolution |
 | Animals unreadable at distance on small screens | High | Exaggerated ID cues, rim light, readability gate in Phase 2 |
 | Wind cues mislead players | Medium | One wind field drives both simulation and visuals, checked by a test |
@@ -774,7 +769,7 @@ The full plan is in [`DEVELOPMENT-PLAN.md`](DEVELOPMENT-PLAN.md). It covers the 
 Decided on 2026-11-29:
 
 - **Repository:** the game has its own repository, [RidgeWatch](https://github.com/alma92350/RidgeWatch), set up from the Sixth Sky template.
-- **Distribution:** PC is the lead platform and installs from GitHub: from GitHub Pages (PWA) first, then from GitHub Releases (desktop packages).
+- **Distribution:** a browser game like Sixth Sky, hosted on GitHub Pages. PC is the lead platform, installed through Chrome ("Install app"). No downloadable desktop packages.
 - **Expert review outcomes:**
   - the cull plan works by sex and age class;
   - lead sows are protected;
@@ -784,8 +779,6 @@ Decided on 2026-11-29:
 
 Still open, with the recommended answer first:
 
-- [ ] **Desktop wrapper for GitHub Releases:** Tauri (small packages of about 10 MB that use the system's web view, but it adds a Rust toolchain in CI), or Electron (about 100 MB per package, but it bundles Chromium, so WebGL and WebXR behave the same everywhere)? Or a zip plus the PWA link only?
-- [ ] **Code signing** for the Windows and macOS packages (removes OS warnings, costs a yearly certificate), or unsigned with instructions?
 - [ ] **Humans as targets:** people are never targetable or endangered. Keep this strictly (recommended by the review), or allow a dart at a fleeing suspect?
 - [ ] **Name:** keep **Ridgewatch**, or choose another? The name lives in one file.
 - [ ] **Default assist tier on PC:** Standard (recommended), or Guided for everyone at first launch?
