@@ -6,6 +6,8 @@ import { boreFrom, boreOrigin, fireShot, rangeCard, zeroAngle, type CardRow, typ
 import { collideTargets, describeHit, faceOffset, LANE_HALF, makeRangeTerrain, makeTargets, type Target } from '../sim/range';
 import type { Terrain, Vec3 } from '../sim/terrain';
 import { makeWind, randomWind, type WindField } from '../sim/wind';
+import { newTrigger, recoilFactor, recoilOffset, squeeze, type Break } from '../body/trigger';
+import { FieldSound, haptic } from '../ui/sound';
 import { EYE, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body } from '../body/shooter';
 import { Flags } from '../render/flags';
 
@@ -14,11 +16,12 @@ import { Flags } from '../render/flags';
  * simulated at once (src/sim/ballistics.ts) and shown when the bullet arrives. The shot log says where it
  * went against the target you aimed at, in mrad, so every miss can be understood and corrected.
  */
-export const RANGE_HINT = 'Click to aim · right mouse or Z: scope · wheel: zoom · click: fire · Shift: hold breath · C: stance · X: support · Space: shift body · arrows: dial · K: range card';
+export const RANGE_HINT = 'Click to aim · right mouse or Z: scope · wheel: zoom · hold left mouse, release to fire · Shift: hold breath · C: stance · X: support · Space: shift body · arrows: dial · K: range card';
 
 export interface RangeOptions {
   rifle: RifleSpec['id'];
   assist: AssistTier;
+  sound?: boolean;
 }
 
 export interface ShotRecord {
@@ -29,6 +32,8 @@ export interface ShotRecord {
   miss: { x: number; y: number } | null;
   words: string;
   cold: boolean;
+  /** 0 clean … 1 full jerk. */
+  jerk: number;
 }
 
 /** Range scene options for `new Valley(...)`: the levelled lane, prone at the firing point, looking downrange. */
@@ -76,6 +81,8 @@ export function missAt(path: readonly Vec3[], t: Target, eye: Vec3): { x: number
 }
 
 export interface RangeApi {
+  /** The trigger: pressed (takes up the slack) and released (breaks the shot). */
+  trigger(down: boolean): void;
   fire(): void;
   frame(dt: number): void;
   dispose(): void;
@@ -111,12 +118,12 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
   renderDial();
   renderLog();
 
-  function fire(): void {
+  function fire(br: Break = { error: { x: 0, y: 0 }, jerk: 0, motion: 0 }): void {
     const eye = valley.eye;
     const aim = valley.aimDir();
     const target = aimedTarget(targets, eye, aim);
-    let up = zero + dial.elev;
-    let right = dial.wind;
+    let up = zero + dial.elev + br.error.y;
+    let right = dial.wind + br.error.x;
     const wasCold = cold;
     if (cold) {
       up += rifle.coldBore.y;
@@ -129,7 +136,15 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     let words: string;
     if (hitTarget && result.impact) words = `${hitTarget.label}: ${describeHit(hitTarget, faceOffset(hitTarget, result.impact))}`;
     else words = `miss at ${target.range} m`;
-    const rec: ShotRecord = { n: shots.length + pending.length + 1, target: hitTarget ?? target, result, miss: missAt(result.path, hitTarget ?? target, eye), words, cold: wasCold };
+    const rec: ShotRecord = { n: shots.length + pending.length + 1, target: hitTarget ?? target, result, miss: missAt(result.path, hitTarget ?? target, eye), words, cold: wasCold, jerk: br.jerk };
+    // Recoil, sound and a buzz at the break.
+    const f = recoilFactor(body.stance, body.support);
+    recoil = { start: clock, kick: rifle.recoil.kick * f.kick, settle: rifle.recoil.settle * f.settle };
+    sound.shot();
+    const dist = result.impact ? Math.hypot(result.impact.x - eye.x, result.impact.z - eye.z) : target.range;
+    const kind = result.hit === 'ground' ? 'ground' : hitTarget?.kind === 'paper' ? 'paper' : hitTarget ? 'steel' : null;
+    if (kind && result.impact) sound.impact(kind, result.time + dist / 343, dist);
+    haptic(35);
     pending.push({ at: clock + result.time, rec });
     $('range-flash').classList.remove('on');
     void $('range-flash').offsetWidth;
@@ -144,11 +159,20 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
     renderLog();
   }
 
+  // Trigger, recoil and sound (part 1.4).
+  const trig = newTrigger();
+  let triggerDown = false;
+  let recoil = { start: -10, kick: 0, settle: 1 };
+  const sound = new FieldSound(o.sound !== false);
+  const wakeSound = () => sound.wake();
+  window.addEventListener('pointerdown', wakeSound);
+  window.addEventListener('keydown', wakeSound);
+
   // The shooter's body (part 1.3): prone on a bipod to start; its sway moves the scope.
   let body: Body = setPosition(newBody(Math.round(valley.windTime * 1000) + 7, 'prone', 'bipod'), 'prone', 'bipod');
   valley.setEyeHeight(EYE[body.stance]);
   const held = { breath: false, shift: false };
-  /** Debug and tests: no sway at all (repeatable hits). */
+  /** Debug and tests: no sway and no recoil (repeatable hits). */
   let steady = false;
   function position(stance = body.stance, support = body.support): void {
     body = setPosition(body, stance, support);
@@ -200,7 +224,8 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
       .map((s) => {
         const showOffset = s.miss && (s.result.hit === 'ground' || s.result.hit === null || s.target.kind === 'paper');
         const m = showOffset && s.miss ? ` · ${fmt(s.miss.y)} up, ${fmt(s.miss.x)} right` : '';
-        return `<li>#${s.n} ${s.words}${o.assist === 'purist' ? '' : m}${s.cold ? ' · cold bore' : ''} · ${(s.result.time * 1000).toFixed(0)} ms</li>`;
+        const jerk = s.jerk > 0.3 ? ' · jerked the trigger' : '';
+        return `<li>#${s.n} ${s.words}${o.assist === 'purist' ? '' : m}${jerk}${s.cold ? ' · cold bore' : ''} · ${(s.result.time * 1000).toFixed(0)} ms</li>`;
       })
       .join('');
   }
@@ -260,6 +285,19 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
   }
 
   const api = {
+    trigger(down: boolean): void {
+      if (down) {
+        triggerDown = true;
+        trig.down = true;
+        return;
+      }
+      triggerDown = false;
+      // Release: break now, even if no frame passed since the press (a stab: the slack was never taken).
+      if (trig.down) {
+        const br = squeeze(trig, 0, { down: false, aimMotion: 0 });
+        if (br) fire(br);
+      }
+    },
     fire,
     frame(dt: number): void {
       clock += dt;
@@ -270,10 +308,18 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
           arrive(p.rec);
         }
       }
-      const out = stepBody(body, dt, { holdBreath: held.breath, aimMove: valley.takeLookDelta(), shiftBody: held.shift });
+      const look = valley.takeLookDelta();
+      const out = stepBody(body, dt, { holdBreath: held.breath, aimMove: look, shiftBody: held.shift });
       held.shift = false;
-      valley.viewOffset.yaw = steady ? 0 : -out.sway.x / 1000;
-      valley.viewOffset.pitch = steady ? 0 : out.sway.y / 1000;
+      // The trigger: a gamepad's right trigger is analogue; otherwise press-and-release.
+      const pad = navigator.getGamepads?.()[0];
+      const rt = pad?.buttons[7]?.value;
+      // Held slack accumulates here; a mouse or touch release breaks the shot at once (api.trigger).
+      const br = squeeze(trig, dt, { down: triggerDown, analog: rt !== undefined && rt > 0.02 ? rt : undefined, aimMotion: Math.hypot(look.x, look.y) });
+      if (br) fire(br);
+      const rc = recoilOffset(clock - recoil.start, recoil.kick, recoil.settle);
+      valley.viewOffset.yaw = steady ? 0 : -out.sway.x / 1000 - rc.right / 1000;
+      valley.viewOffset.pitch = steady ? 0 : out.sway.y / 1000 + rc.up / 1000;
       renderBody(out.tunnel, out.pause);
       field.update(dt);
       flags.update(valley.windTime);
@@ -308,6 +354,9 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
       listeners.forEach((f) => f());
       valley.remove(field.group);
       valley.remove(flags.group);
+      sound.dispose();
+      window.removeEventListener('pointerdown', wakeSound);
+      window.removeEventListener('keydown', wakeSound);
       $('valley').classList.remove('range');
       $('range-hud').hidden = true;
       $('tunnel').style.opacity = '0';

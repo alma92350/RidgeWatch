@@ -2,6 +2,16 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.8.0 — 2026-11-29
+
+Phase 1, part 1.4: the trigger, the recoil and the sound of the shot.
+
+- **Squeeze, don't stab.** Hold the left mouse button (or FIRE on phones) to take up the slack, and **release to break the shot**. Hold it at least a moment for a clean break; a quick click is a **jerk**, which pulls the shot low and to the left, the same way every time. Moving the rifle as the shot breaks throws it off too. The shot log says when you jerked.
+- A gamepad's right trigger works like a real one: squeeze slowly past the break; snapping it is a jerk.
+- **Recoil:** the scope jumps at the shot and settles back. Steadier positions settle faster. Hold still through the shot (follow through) and you are back on target in time to see where it went.
+- **Sound:** the crack of the shot breaks the quiet and rolls back off the hills as echoes. At distance you hear the hit late, the ring of steel or the thud of a miss, after the bullet's flight and the sound's trip back. Follows the sound setting.
+- A short vibration at the shot on phones and gamepads.
+
 ## 0.7.0 — 2026-11-29
 
 Phase 1, part 1.3: your body behind the rifle.
