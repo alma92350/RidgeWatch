@@ -40,6 +40,8 @@ export interface ValleyOptions {
   statsHidden?: boolean;
   /** The wind; a gentle default when absent. Grass reads it through a texture. */
   wind?: WindField;
+  /** Key held for the scope (remappable; default Z). */
+  scopeKey?: string;
 }
 
 export interface ValleyStats {
@@ -235,6 +237,30 @@ export class Valley {
     return this.scope.mag;
   }
 
+  /** Turns the view by angles in radians (+ right, + up): gamepad sticks and gyro aim. */
+  turn(x: number, y: number): void {
+    this.yaw -= x;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + y, -1.3, 1.3);
+    this.lookDelta.x += x;
+    this.lookDelta.y += y;
+  }
+
+  zoom(steps: number): void {
+    if (this.opts.locked) return;
+    this.scope.zoom(steps);
+    this.layoutScope();
+  }
+
+  /** Guided: a dot on the reticle where the bullet will land (mrad, + right, + up), or null to hide it. */
+  setAimPoint(p: { x: number; y: number } | null): void {
+    const dot = document.getElementById('aimdot');
+    if (!dot) return;
+    dot.toggleAttribute('hidden', !p || !this.scope.active);
+    if (!p) return;
+    const px = (this.lensPx() / 200) * this.unitsPerTrueMrad;
+    dot.style.transform = `translate(calc(-50% + ${(p.x + this.reticleShift.x) * px}px), calc(-50% - ${(p.y + this.reticleShift.y) * px}px))`;
+  }
+
   /** Mrad the player turned the view since the last call (+ right, + up). */
   takeLookDelta(): { x: number; y: number } {
     const d = { x: this.lookDelta.x * 1000, y: this.lookDelta.y * 1000 };
@@ -328,7 +354,7 @@ export class Valley {
     on(window, 'resize', () => this.resize());
     on(window, 'keydown', (e: KeyboardEvent) => {
       this.keys.add(e.code);
-      if (e.code === 'KeyZ' && !this.opts.locked) this.setScoped(true);
+      if (e.code === (this.opts.scopeKey ?? 'KeyZ') && !this.opts.locked) this.setScoped(true);
       if (e.code === 'F3') {
         e.preventDefault();
         this.statsShown = !this.statsShown;
@@ -337,7 +363,7 @@ export class Valley {
     });
     on(window, 'keyup', (e: KeyboardEvent) => {
       this.keys.delete(e.code);
-      if (e.code === 'KeyZ' && !this.opts.locked) this.setScoped(false);
+      if (e.code === (this.opts.scopeKey ?? 'KeyZ') && !this.opts.locked) this.setScoped(false);
     });
     on(this.canvas, 'contextmenu', (e: Event) => e.preventDefault());
     on(this.canvas, 'mousedown', (e: MouseEvent) => {

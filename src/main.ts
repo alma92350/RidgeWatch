@@ -5,6 +5,7 @@ import { APP_VERSION } from './core/version';
 import { canPromptInstall, isIOS, isStandalone, onInstallAvailabilityChange, promptInstall, watchInstallPrompt } from './ui/install';
 import { watchForUpdates } from './ui/updater';
 import { defaultTier, type Tier } from './render/tiers';
+import { ACTION_LIST, ACTIONS, bindings, keyName, rebind } from './ui/controls';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -19,6 +20,8 @@ save.stats.sessions += 1;
 if (save.stats.sessions === 1) {
   const nav = navigator as Navigator & { deviceMemory?: number };
   save.settings.quality = defaultTier({ coarsePointer: matchMedia('(pointer: coarse)').matches, deviceMemoryGb: nav.deviceMemory, cores: nav.hardwareConcurrency });
+  // PRD: Guided is the default on phones, Standard on PC.
+  if (matchMedia('(pointer: coarse)').matches) save.settings.assist = 'guided';
 }
 store.write(save);
 
@@ -96,6 +99,7 @@ async function enterRange(): Promise<void> {
     start: scene.start,
     keepOut: scene.keepOut,
     wind: scene.wind,
+    scopeKey: bindings(save.settings.keys).scope,
     noWalk: true,
     statsHidden: true,
     hint: range.RANGE_HINT,
@@ -111,6 +115,8 @@ async function enterRange(): Promise<void> {
     assist: save.settings.assist,
     sound: save.settings.sound,
     book: save.dataBook,
+    keys: save.settings.keys,
+    gyro: save.settings.gyro,
     onBook: (book) => {
       save.dataBook = book;
       store.write(save);
@@ -121,6 +127,55 @@ async function enterRange(): Promise<void> {
 }
 
 $('range-btn').addEventListener('click', () => void enterRange());
+
+// Settings (part 1.6): assist tier, gyro aim, remappable keys.
+const assistSelect = $<HTMLSelectElement>('assist');
+assistSelect.value = save.settings.assist;
+assistSelect.addEventListener('change', () => {
+  save.settings.assist = assistSelect.value as SaveData['settings']['assist'];
+  store.write(save);
+});
+const gyroBox = $<HTMLInputElement>('gyro');
+$('gyro-row').hidden = !matchMedia('(pointer: coarse)').matches;
+gyroBox.checked = save.settings.gyro;
+gyroBox.addEventListener('change', async () => {
+  // iPhone asks for motion-sensor permission, and only from a tap.
+  const DM = (window as Window & { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent;
+  if (gyroBox.checked && DM?.requestPermission) {
+    try {
+      if ((await DM.requestPermission()) !== 'granted') gyroBox.checked = false;
+    } catch {
+      gyroBox.checked = false;
+    }
+  }
+  save.settings.gyro = gyroBox.checked;
+  store.write(save);
+});
+let listening: string | null = null;
+function renderControls(): void {
+  const b = bindings(save.settings.keys);
+  $('controls-table').innerHTML = ACTION_LIST.map((a) => `<tr><td>${ACTIONS[a].label}</td><td><button data-action="${a}" class="${listening === a ? 'listening' : ''}">${listening === a ? 'Press a key…' : keyName(b[a])}</button></td></tr>`).join('');
+}
+$('controls-table').addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
+  if (!btn) return;
+  listening = btn.dataset.action ?? null;
+  renderControls();
+});
+window.addEventListener('keydown', (e) => {
+  if (!listening || $('menu').hidden) return;
+  e.preventDefault();
+  if (e.code !== 'Escape') save.settings.keys = { ...rebind(bindings(save.settings.keys), listening as (typeof ACTION_LIST)[number], e.code) };
+  listening = null;
+  store.write(save);
+  renderControls();
+});
+$('keys-reset').addEventListener('click', () => {
+  save.settings.keys = {};
+  store.write(save);
+  renderControls();
+});
+renderControls();
 $('valley-btn').addEventListener('click', () => void enterValley(false));
 $('read-btn').addEventListener('click', () => void enterValley(true));
 

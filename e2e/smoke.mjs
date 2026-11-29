@@ -64,12 +64,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 2 && saved.stats.sessions >= 1, `${name}: save written (v2, sessions counted)`);
+  check(saved.version === 3 && saved.stats.sessions >= 1, `${name}: save written (v3, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 2, `${name}: export is a tagged v2 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 3, `${name}: export is a tagged v3 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -93,6 +93,15 @@ for (const [name, ctxOpts] of [
   await page.click('#back');
   check(await page.locator('h1').isVisible(), `${name}: Menu returns from the valley`);
 
+  // Controls (part 1.6): rebinding a key in the menu saves it; Reset clears it.
+  if (name === 'desktop') {
+    await page.click('#controls summary');
+    await page.click('#controls-table [data-action="stance"]');
+    await page.keyboard.press('KeyV');
+    check(await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).settings.keys.stance === 'KeyV'), `${name}: a key can be remapped`);
+    await page.click('#keys-reset');
+  }
+
   // The range (part 1.1): zero on paper, then dial the card and ring the 400 m plate (still air: ?calm).
   await page.goto(`${base}?calm`);
   await page.click('#range-btn');
@@ -114,6 +123,9 @@ for (const [name, ctxOpts] of [
   const steel = await page.evaluate(() => window.__ridgewatchRange.shots[0]?.words ?? '');
   check(steel.includes('400 m: ding'), `${name}: dialling the card rings the 400 m plate (${steel})`);
   check((await page.locator('#range-log li').count()) >= 2, `${name}: shot log lists the shots`);
+  // Assist tiers (part 1.6): phones start on Guided (aim-point dot), PCs on Standard (no dot).
+  await page.waitForTimeout(300);
+  check((await page.locator('#aimdot').isVisible()) === (name === 'phone'), `${name}: Guided aim point ${name === 'phone' ? 'shows on the phone' : 'hidden on Standard'}`);
   // The data book (part 1.5): the 400 m hit wrote a line; N (or BOOK) shows it; it is saved.
   check(await page.evaluate(() => !!window.__ridgewatchRange.book.heron?.rows['400']), `${name}: the hit wrote a data-book line`);
   if (name === 'desktop') await page.keyboard.press('KeyN');
