@@ -78,7 +78,92 @@ export class FieldSound {
     else this.burst(t, 0.04, 2500, 1500, g * 0.15);
   }
 
+  // ---- Ambience by time of day (part 2.8): a wind bed, birdsong at dawn and dusk, crickets at night, ----
+  // ---- a heartbeat when the pulse is up. Scoping in or holding the breath ducks it all.            ----
+  private bed: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
+  private beatT = 0;
+
+  private chirp(at: number, f0: number, f1: number, dur: number, gain: number): void {
+    const c = this.ctx;
+    if (!c) return;
+    const o = c.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(f0, at);
+    o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(gain, at + dur * 0.2);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g).connect(c.destination);
+    o.start(at);
+    o.stop(at + dur + 0.05);
+  }
+
+  /** Call every frame. `duck` 0 (open) … 1 (settled behind the scope, breath held). */
+  ambience(dt: number, o: { hour: number; wind: number; duck: number; pulse: number }): void {
+    const c = this.ctx;
+    if (!c || !this.noise) return;
+    const k = 1 - 0.7 * o.duck;
+    if (!this.bed) {
+      const src = c.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const filter = c.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 380;
+      const gain = c.createGain();
+      gain.gain.value = 0;
+      src.connect(filter).connect(gain).connect(c.destination);
+      src.start();
+      this.bed = { src, gain, filter };
+    }
+    const t = c.currentTime;
+    this.bed.gain.gain.setTargetAtTime(Math.min(0.12, 0.012 + o.wind * 0.012) * k, t, 0.4);
+    this.bed.filter.frequency.setTargetAtTime(260 + o.wind * 60, t, 0.6);
+    const h = o.hour;
+    // Birds: busiest just after first light and before dusk; a few through the day; none at night.
+    const birds = h > 5 && h < 21 ? (Math.exp(-(((h - 7) / 1.6) ** 2)) + 0.6 * Math.exp(-(((h - 19) / 1.4) ** 2)) + 0.12) * 0.7 : 0;
+    if (Math.random() < dt * birds) {
+      const f = 2400 + Math.random() * 2200;
+      const n = 2 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i++) this.chirp(t + i * 0.13, f, f * (0.75 + Math.random() * 0.5), 0.09, 0.025 * k);
+    }
+    const crickets = h < 5.5 || h > 20.5 ? 1 : 0;
+    if (Math.random() < dt * crickets * 3) this.chirp(t, 4300, 4200, 0.05, 0.012 * k);
+    // Heartbeat when the pulse is up (buck fever): lub-dub, felt more than heard.
+    if (o.pulse > 95) {
+      this.beatT -= dt;
+      if (this.beatT <= 0) {
+        this.beatT = 60 / o.pulse;
+        const g = Math.min(0.35, (o.pulse - 95) / 80) * (0.5 + 0.5 * o.duck);
+        this.tone(t, 52, 0.12, g);
+        this.tone(t + 0.16, 46, 0.1, g * 0.7);
+      }
+    }
+  }
+
+  /** A group's alarm call: a deer's bark or a boar's woof, from `distance` metres. */
+  alarm(species: 'deer' | 'boar', distance: number): void {
+    const c = this.ctx;
+    if (!c) return;
+    const t = c.currentTime + distance / 343;
+    const g = Math.max(0.03, Math.min(0.3, 50 / Math.max(50, distance)));
+    if (species === 'deer') {
+      this.burst(t, 0.18, 1400, 500, g);
+      this.burst(t + 0.9, 0.16, 1300, 480, g * 0.8);
+    } else {
+      this.burst(t, 0.3, 420, 120, g * 1.2);
+      this.tone(t, 110, 0.25, g * 0.5);
+    }
+  }
+
   dispose(): void {
+    try {
+      this.bed?.src.stop();
+    } catch {
+      /* already stopped */
+    }
+    this.bed = null;
     void this.ctx?.close();
     this.ctx = null;
   }

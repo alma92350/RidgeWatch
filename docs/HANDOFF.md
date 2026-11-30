@@ -1,6 +1,6 @@
 # Handoff: Ridgewatch development
 
-Last updated: 2026-11-29. Version 0.11.0: **Phase 0 and Phase 1 are built** (Phase 0: 0.1.0–0.4.0; Phase 1, the shot: 0.5.0–0.11.0, one pull request per part, #2–#8). **Both gates wait on people and devices** (section 3). Design: PRD v0.2, development plan v1, expert review.
+Last updated: 2026-11-30. Version 0.16.0: **Phases 0, 1 and 2 are built** (Phase 0: 0.1.0–0.4.0; Phase 1, the shot: 0.5.0–0.11.0, #2–#8; Phase 2, the living valley: 0.12.0–0.16.0, #9–#13). **Gates 0, 1 and 2 wait on people and devices** (section 3). Design: PRD v0.2, development plan v1, expert review.
 Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement IDs RW-xx) and `docs/DEVELOPMENT-PLAN.md` (architecture, phases, gates).
 
 ## 1. Where the project stands
@@ -70,6 +70,10 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/game/hunt.ts` | The hunt in Pine Ridge: shooter body, trigger, recoil and ballistics (a slice of `range.ts`, to be shared: follow-up work), animal collision, the check panel, follow-up (marker, wait, inspect E, trail, dog G, push if too early, finish, recover), binoculars B, scent cone Q, sign, birds; events for contract mode; debug `window.__ridgewatchHunt` (`fireAt(id, ignoreGround)`, `inspect`, `follow`, `setSteady`, `passed`); a passed shot is an animal held 3 s in the scope and let go; a bedded wounded animal can be finished |
 | `src/sim/contract.ts` | Parts 2.6–2.7: `Contract` (orders, rules, minutes, hour, seed), `makeContract(seed, n)` from two templates, `classOf`, `onOrder` (class on the order and not protected), `allowance`, `evaluate(contract, {shots, passed, alarms})` → conduct lines, score, grade A–E, violations |
 | `src/game/contract.ts` | Contract mode in the field: reads the hunt's events into shot records, counts justified passes and groups put to flight, the contract bar (order, time, End the day), the report (untick to leave a shot out) and the result; saves a `ContractRecord`; debug `window.__ridgewatchContract` (`records`, `end()`, `submit()`, `result`) |
+| `src/sim/replay.ts` | Part 2.8 (RW-45): `teachShot` re-flies the shot (clean and as broken) and returns the side and top traces, crosswind thirds, drop, hold used against the ideal hold, impact against the aim, trigger and timing grades |
+| `src/ui/replay.ts` | `renderReplay`: the two SVG plots with wind arrows, and the table; no animal, no wound |
+| `src/ui/sound.ts` (2.8) | `ambience(dt, {hour, wind, duck, pulse})`: wind bed, birds at dawn and dusk, crickets at night, heartbeat over 95 bpm, ducked by the scope and a held breath; `alarm(species, distance)`: bark or woof, delayed by distance |
+| `tests/pacing.test.ts` | The five-minute rule: from the lookout (`lookout()` in `sim/terrain.ts`), an animal in glassing view within 5 minutes in 19 of 20 contract herds |
 | `src/render/flags.ts` | Range wind flags, each reading the field at its own place every frame |
 | Wind in the scene | `Valley.wind` (a gentle default, or the range's day) and `windTime`; the grass samples a 32×32 wind texture refreshed at 10 Hz around its focus (`Grass.setWind`); range shots fly through `wind.at(p, windTime + t)`; `?calm` in the address gives still air for tests |
 | `src/render/targets.ts`, `src/render/reticle.ts` | Paper, steel and silhouette targets with holes, ring-and-swing and dust; true-mil reticle SVG |
@@ -92,7 +96,17 @@ Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwrigh
    - Gamepad layout is fixed (only PC keys remap); gyro aim is untested on a real phone.
    - Sound has no wind or ambience yet; the range has no shot replay (Phase 2, after recovery rules).
    - Lessons 1–4 only; the Academy has no lessons on optics, mirage or the data book yet.
-4. **Then Phase 2** (the living valley), once the gates pass or the owner decides to go on.
+5. **Gate 2 (owner, playtest; vertical slice):**
+   - 8 testers play one full contract on PC and on a phone; **6 of 8 start another one unprompted** (record it in the playtest issues).
+   - The readability gate (90% species and sex, 75% age) in Pine Ridge with the herd.
+   - Pacing: contracts take 8–15 minutes; something worth glassing within 5 minutes (`tests/pacing.test.ts` checks the herd and the terrain, but not the trees: confirm in play).
+   - **Legal and content check:** names, shapes and the depiction of animals (no gore; reactions in words; the replay shows only lines and numbers).
+6. **Follow-up (code):**
+   - A shared shooter kit: `game/range.ts` and `game/hunt.ts` both run the body, trigger, recoil, dial and ballistics. Extract one `game/shooter.ts` before Phase 4 adds another mode.
+   - Contracts come from two templates; Phase 3 makes them from the valley's cull plan (`sim/ecology.ts`).
+   - Ambience is synthesised and simple (wind bed, birds, crickets, heartbeat, alarm calls); a sound pass can come with the Phase 3 weather.
+   - Only the first shot on an animal has a replay (a finishing shot does not).
+7. **Then Phase 3** (seasons and management, from 0.17.0), once Gate 2 passes or the owner decides to go on.
 
 ### Spike A findings (0.2.0, headless, exact draw calls and triangles)
 

@@ -12,6 +12,9 @@ import { Rng } from '../sim/rng';
 import type { Vec3 } from '../sim/terrain';
 import { actionFor, bindings, type Action } from '../ui/controls';
 import { FieldSound, haptic } from '../ui/sound';
+import { renderReplay } from '../ui/replay';
+import { teachShot, type TeachInput } from '../sim/replay';
+import { zones } from '../sim/wind';
 import type { FieldApi } from './field';
 
 /**
@@ -20,7 +23,7 @@ import type { FieldApi } from './field';
  * at; there is no hit marker. After a hit: mark, wait, inspect the strike site (E), follow the sign or call the
  * dog (G), and finish or recover the animal. Contract mode (part 2.7) wraps this with a plan and a report.
  */
-export const HUNT_HINT = 'Click to look · W A S D walk · right mouse or Z: scope · B: binoculars · Q: scent · hold left mouse, release to fire · Shift: breath · C/X: stance/support · E: inspect · G: dog';
+export const HUNT_HINT = 'Click to look · W A S D walk · right mouse or Z: scope · B: binoculars · Q: scent · hold left mouse, release to fire · Shift: breath · C/X: stance/support · E: inspect · G: dog · R: replay';
 
 export interface HuntEvent {
   kind: 'shot' | 'recovered' | 'lost' | 'inspected' | 'dog' | 'pushed' | 'passed';
@@ -66,6 +69,14 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   let follow: Follow | null = null;
   let outcome: Outcome | null = null;
   const events: HuntEvent[] = [];
+  /** The moment after (PRD): two seconds of stillness before the reaction is told. */
+  const pending: Array<{ at: number; text: string }> = [];
+  let lastPause = false;
+  let breathFor = 0;
+  /** The teaching trace of the shot being followed, shown after recovery (RW-45). */
+  let teach: TeachInput | null = null;
+  let replayOpen = false;
+  const groupAlarm = herd.groups.map((g) => g.alarm);
   const emit = (e: Omit<HuntEvent, 't'>) => {
     const ev = { ...e, t: clock };
     events.push(ev);
@@ -207,6 +218,23 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     const hitAnimal = result.hit && result.hit !== 'ground' ? herd.animals[Number(result.hit)] : undefined;
     const zone: Zone | 'miss' = hitAnimal && result.impact ? zoneOf(bodyOf(hitAnimal, terrain.heightAt(hitAnimal.x, hitAnimal.z)), result.impact) : 'miss';
     const struck = hitAnimal ?? target;
+    const windAt = valley.windTime;
+    const aimPoint = struck ? bodyOf(struck, terrain.heightAt(struck.x, struck.z)).c : result.impact;
+    const range = aimPoint ? Math.max(20, (aimPoint.x - eye.x) * aim.x + (aimPoint.y - eye.y) * aim.y + (aimPoint.z - eye.z) * aim.z) : 300;
+    const shotTeach: TeachInput = {
+      eye: { ...eye },
+      aim: { ...aim },
+      rifle,
+      zero,
+      hold: { ...dial },
+      error: br.error,
+      jerk: br.jerk,
+      wind: (p, t) => valley.wind.at(p, windAt + t),
+      range,
+      zones: zones(valley.wind, eye, { x: eye.x + aim.x * range, y: eye.y + aim.y * range, z: eye.z + aim.z * range }, windAt),
+      pause: lastPause,
+      breathHeld: breathFor,
+    };
     if (hitAnimal && follow && finishable(hitAnimal) && zone !== 'graze') {
       // The finishing shot: the follow-up goes on, now to recover it.
       emit({ kind: 'shot', animal: hitAnimal, zone, check: check ?? undefined, jerk: br.jerk, finish: true });
@@ -233,9 +261,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
         struck.activity = 'flee';
         struck.heading = Math.atan2(struck.z - eye.z, struck.x - eye.x) + (rng.next() - 0.5) * 1.2;
       }
-      log.unshift(`${struck.species === 'deer' ? 'The deer' : 'The boar'} ${outcome.reaction}${check && !check.ok ? ` · doubtful shot: ${check.issues[0]}` : ''}`);
-    } else log.unshift('No animal in the reticle: the shot went into the hillside.');
-    renderLog();
+      teach = shotTeach;
+      $('replay-open').hidden = true;
+      pending.push({ at: clock + 2, text: `${struck.species === 'deer' ? 'The deer' : 'The boar'} ${outcome.reaction}${check && !check.ok ? ` · doubtful shot: ${check.issues[0]}` : ''}` });
+    } else pending.push({ at: clock + 2, text: 'No animal in the reticle: the shot went into the hillside.' });
     return { hit: result.hit, zone, los: !!target };
   }
 
@@ -288,6 +317,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     trailGroup.instanceMatrix.needsUpdate = true;
     const near = Math.hypot(eye.x - a.x, eye.z - a.z) < 25;
     let text = '';
+    if (f.t < 2 && f.phase !== 'recovered') {
+      $('hunt-follow').textContent = '';
+      return;
+    }
     const toSite = Math.hypot(eye.x - f.site.x, eye.z - f.site.z);
     const wait = Math.max(0, WAIT_S - f.t);
     if (f.phase === 'none') text = toSite < 8 ? (f.inspected ? strikeSign(f.zone) : 'At the strike site: press E to inspect.') : 'Check the shot: walk to the orange marker where it stood (E to inspect).';
@@ -312,7 +345,8 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
         follow.phase = 'recovered';
         a.activity = 'bed';
         emit({ kind: 'recovered', animal: a, zone: follow.zone });
-        log.unshift('Recovered, tagged and checked.');
+        log.unshift('Recovered, tagged and checked. Press R for the shot replay.');
+        $('replay-open').hidden = !teach;
         renderLog();
         return;
       }
@@ -355,6 +389,18 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     valley.setScope(on, on ? 7 : undefined);
   }
 
+  function toggleReplay(open = !replayOpen): void {
+    const el = $('replay');
+    if (open && (!teach || follow?.phase !== 'recovered')) return;
+    replayOpen = open;
+    el.hidden = !open;
+    if (open && teach) {
+      document.exitPointerLock?.();
+      renderReplay(el, teachShot(teach));
+      $('replay-close').addEventListener('click', () => toggleReplay(false), { once: true });
+    }
+  }
+
   const listeners: Array<() => void> = [];
   const on = (el: EventTarget, type: string, fn: (e: Event) => void) => {
     el.addEventListener(type, fn);
@@ -365,6 +411,8 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     if (k === 'KeyB') return binoculars(!binos);
     if (k === 'KeyQ') return void (held.scent = true);
     if (k === 'KeyE') return inspect();
+    if (k === 'KeyR') return toggleReplay();
+    if (k === 'Escape' && replayOpen) return toggleReplay(false);
     if (k === 'KeyG' && follow && follow.phase !== 'none' && !follow.dog) {
       follow.dog = true;
       log.unshift('The tracking dog is on the line: follow it along the trail.');
@@ -390,6 +438,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     held.breath = true;
   });
   for (const t of ['pointerup', 'pointerleave', 'pointercancel']) on($('t-breath'), t, () => (held.breath = false));
+  on($('replay-open'), 'click', () => toggleReplay(true));
   on($('t-pos'), 'click', () => act('stance'));
   on($('t-sup'), 'click', () => act('support'));
   act('dialZero');
@@ -413,6 +462,8 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       const look = valley.takeLookDelta();
       const out = stepBody(body, dt, { holdBreath: held.breath, aimMove: look, shiftBody: held.shift });
       held.shift = false;
+      lastPause = out.pause;
+      breathFor = held.breath ? breathFor + dt : 0;
       const br = squeeze(trig, dt, { down: triggerDown, aimMotion: Math.hypot(look.x, look.y) });
       if (br && !binos) void fire(br);
       const rc = recoilOffset(clock - recoil.start, recoil.kick, recoil.settle);
@@ -449,6 +500,25 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
         birds.children.forEach((b, i) => b.position.set(Math.cos(i * 1.7) * age * 4, age * (3 + i * 0.3), Math.sin(i * 1.7) * age * 4));
         if (age > 6) birds.visible = false;
       }
+      // The moment after: the reaction is told once the stillness has passed.
+      for (let i = pending.length - 1; i >= 0; i--) {
+        const p = pending[i];
+        if (p && clock >= p.at) {
+          log.unshift(p.text);
+          pending.splice(i, 1);
+          renderLog();
+        }
+      }
+      // Ambience and alarm calls (part 2.8).
+      const wv = valley.wind.at(eye, valley.windTime);
+      sound.ambience(dt, { hour: herd.hour, wind: Math.hypot(wv.x, wv.z), duck: (valley.scoped ? 0.6 : 0) + (held.breath ? 0.4 : 0), pulse: body.pulse });
+      herd.groups.forEach((g, i) => {
+        if (g.alarm > (groupAlarm[i] ?? 0) + 1) {
+          const lead = herd.animals[g.members[0] as number];
+          if (lead) sound.alarm(g.species, Math.hypot(lead.x - eye.x, lead.z - eye.z));
+        }
+        groupAlarm[i] = g.alarm;
+      });
       // Walking past sign reads it for you.
       for (const s of signs) if (!s.read && Math.hypot(eye.x - s.x, eye.z - s.z) < 3) inspect();
       stepFollow(dt);
@@ -484,6 +554,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       return fire({ error: { x: 0, y: 0 }, jerk: 0, motion: 0 }, ignoreGround);
     },
     inspect,
+    replay: toggleReplay,
+    get replayOpen() {
+      return replayOpen;
+    },
     /** Animals watched in the scope and let go without a shot. */
     get passed(): number {
       return passedIds.size;
@@ -496,6 +570,8 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       $('range-hud').hidden = true;
       $('hunt-check').textContent = '';
       $('hunt-follow').textContent = '';
+      $('replay').hidden = true;
+      $('replay-open').hidden = true;
       $('range-log').innerHTML = '';
       valley.viewOffset.yaw = valley.viewOffset.pitch = 0;
       (window as Window & { __ridgewatchHunt?: unknown }).__ridgewatchHunt = undefined;

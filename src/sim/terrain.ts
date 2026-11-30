@@ -110,3 +110,17 @@ export function raycastTerrain(t: Terrain, o: Vec3, dir: Vec3, maxDist = 3000, s
   }
   return null;
 }
+
+/** The start of a visit: a high point inside the district, at least 250 m from its centre, looking toward it. */
+export function lookout(t: Terrain): { x: number; z: number; h: number; yaw: number } {
+  let best = { x: 0, z: 0, h: -Infinity };
+  for (let i = 0; i < 24; i++) {
+    for (let j = 0; j < 24; j++) {
+      const x = -600 + i * 52;
+      const z = -600 + j * 52;
+      const h = t.heightAt(x, z);
+      if (h > best.h && Math.hypot(x, z) > 250) best = { x, z, h };
+    }
+  }
+  return { ...best, yaw: Math.atan2(-best.x, -best.z) + Math.PI };
+}

@@ -201,6 +201,13 @@ for (const [name, ctxOpts] of [
   await page.waitForTimeout(300);
   await page.evaluate(() => window.__ridgewatchHunt.inspect());
   check((await page.evaluate(() => window.__ridgewatchHunt.follow?.phase)) === 'recovered', `${name}: the deer is recovered and tagged`);
+  // The shot replay after recovery (part 2.8, RW-45): flight in two views, holds and grades; no animal shown.
+  await page.evaluate(() => window.__ridgewatchHunt.replay(true));
+  check(await page.locator('#replay').isVisible(), `${name}: the shot replay opens after the recovery`);
+  check((await page.locator('#replay svg.replay-plot').count()) === 2 && (await page.locator('#replay .replay-table tr').count()) === 7, `${name}: the replay shows the side and top traces, the holds and the grades`);
+  await page.screenshot({ path: `${outDir}/${name}-replay.png` });
+  await page.click('#replay-close');
+  check(await page.locator('#replay').isHidden(), `${name}: the replay closes`);
   await page.click('#back');
 
   // A contract (parts 2.6–2.7): briefing, a clean cull on the order, follow-up, the report and the conduct result.

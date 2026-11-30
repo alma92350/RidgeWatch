@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeTerrain, raycastTerrain, type Terrain, type Vec3 } from '../sim/terrain';
+import { lookout, makeTerrain, raycastTerrain, type Terrain, type Vec3 } from '../sim/terrain';
 import { makeWind, windGrid, type WindField } from '../sim/wind';
 import { reticleSvg, unitsPerMrad } from './reticle';
 import { makeSky, makeWater, Mist } from './sky';
@@ -309,17 +309,9 @@ export class Valley {
 
   /** Starts on a high point inside the district, looking toward its centre. */
   private placeAtLookout(): void {
-    let best = { x: 0, z: 0, h: -Infinity };
-    for (let i = 0; i < 24; i++) {
-      for (let j = 0; j < 24; j++) {
-        const x = -600 + i * 52;
-        const z = -600 + j * 52;
-        const h = this.terrain.heightAt(x, z);
-        if (h > best.h && Math.hypot(x, z) > 250) best = { x, z, h };
-      }
-    }
+    const best = lookout(this.terrain);
     this.camera.position.set(best.x, best.h + EYE_M, best.z);
-    this.yaw = Math.atan2(-best.x, -best.z) + Math.PI;
+    this.yaw = best.yaw;
   }
 
   private setScoped(on: boolean): void {
