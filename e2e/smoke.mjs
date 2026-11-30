@@ -177,6 +177,32 @@ for (const [name, ctxOpts] of [
   await page.click('#back');
   check(await page.locator('h1').isVisible(), `${name}: Menu returns from the lesson`);
 
+  // The hunt (parts 2.4–2.5): a clean shot on a deer, it goes down, inspect the strike site, recover it.
+  await page.goto(`${base}?calm`);
+  await page.click('#hunt-btn');
+  await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
+  // Stand 120 m off a deer's side and fire a clean break at its chest; try deer in turn until the ground between allows it.
+  await page.evaluate(() => {
+    window.__ridgewatchHunt.setSteady(true);
+    const h = window.__ridgewatchField.herd;
+    for (const d of h.animals.filter((a) => a.species === 'deer' && a.age !== 'young')) {
+      window.__ridgewatchDebug.moveTo(d.x - Math.sin(d.heading) * 120, d.z + Math.cos(d.heading) * 120);
+      if (window.__ridgewatchHunt.fireAt(d.id, true)?.zone === 'vitals') return;
+    }
+  });
+  check((await page.evaluate(() => window.__ridgewatchHunt.follow?.zone)) === 'vitals', `${name}: a shot through the chest is a vitals hit`);
+  await page.waitForFunction(() => window.__ridgewatchHunt.follow?.phase === 'down', null, { timeout: 30000 }).catch(() => {});
+  check((await page.evaluate(() => window.__ridgewatchHunt.follow?.phase)) === 'down', `${name}: the deer goes down after a short run`);
+  await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; window.__ridgewatchDebug.moveTo(f.site.x + 2, f.site.z); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__ridgewatchHunt.inspect());
+  check(await page.evaluate(() => window.__ridgewatchHunt.follow?.inspected === true), `${name}: the strike site can be inspected`);
+  await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; window.__ridgewatchDebug.moveTo(f.pos.x + 5, f.pos.z); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__ridgewatchHunt.inspect());
+  check((await page.evaluate(() => window.__ridgewatchHunt.follow?.phase)) === 'recovered', `${name}: the deer is recovered and tagged`);
+  await page.click('#back');
+
   // Readability test (spike B): one animal answered with the real buttons, the rest by script, then results.
   await page.click('#read-btn');
   await page.waitForFunction(() => window.__ridgewatchQuiz != null, null, { timeout: 30000 }).catch(() => {});

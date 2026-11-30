@@ -67,7 +67,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 declare global {
   interface Window {
     __ridgewatchStats?: () => ValleyStats | null;
-    __ridgewatchDebug?: { setScope(on: boolean, mag?: number): void; setBackend(b: ScopeBackend): void; aimAt(x: number, y: number, z: number): void };
+    __ridgewatchDebug?: { setScope(on: boolean, mag?: number): void; setBackend(b: ScopeBackend): void; aimAt(x: number, y: number, z: number): void; moveTo(x: number, z: number): void };
   }
 }
 
@@ -166,6 +166,7 @@ export class Valley {
       },
       setBackend: (b) => this.scope.setBackend(b, this.spec.lensSize),
       aimAt: (x, y, z) => this.aimAt(x, y, z),
+      moveTo: (x: number, z: number) => this.moveTo(x, z),
     };
   }
 
@@ -290,6 +291,11 @@ export class Valley {
     const d = { x: this.lookDelta.x * 1000, y: this.lookDelta.y * 1000 };
     this.lookDelta = { x: 0, y: 0 };
     return d;
+  }
+
+  /** Moves the player to a point on the ground (debug, tests). */
+  moveTo(x: number, z: number): void {
+    this.camera.position.set(x, this.terrain.heightAt(x, z) + this.eyeHeight, z);
   }
 
   setEyeHeight(h: number): void {
