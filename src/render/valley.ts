@@ -67,7 +67,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 declare global {
   interface Window {
     __ridgewatchStats?: () => ValleyStats | null;
-    __ridgewatchDebug?: { setScope(on: boolean, mag?: number): void; setBackend(b: ScopeBackend): void };
+    __ridgewatchDebug?: { setScope(on: boolean, mag?: number): void; setBackend(b: ScopeBackend): void; aimAt(x: number, y: number, z: number): void };
   }
 }
 
@@ -100,6 +100,11 @@ export class Valley {
   private unitsPerTrueMrad = 1;
   readonly wind: WindField;
   private mist: Mist | null = null;
+  /** Drawn only in the scope's lens pass, not in the dimmed world behind it (keeps High within budget). */
+  readonly lensOnly: THREE.Object3D[] = [];
+  /** An extra line for the stats overlay (e.g. the herd). */
+  extraStats = '';
+  private readonly sunDir = new THREE.Vector3();
   /** Seconds since the scene started: the clock the wind (and shots) run on. */
   windTime = 0;
   private windAt = -1;
@@ -122,6 +127,7 @@ export class Valley {
     this.scene.add(new THREE.HemisphereLight(dawn ? 0xf0d6b8 : 0xc4d8e6, dawn ? 0x3e3830 : 0x4a4636, dawn ? 0.9 : 1.1));
     const sun = new THREE.DirectionalLight(dawn ? 0xffc48a : 0xfff0d0, dawn ? 1.7 : 1.8);
     sun.position.set(dawn ? -0.85 : -0.6, dawn ? 0.2 : 0.45, dawn ? -0.3 : -0.4);
+    this.sunDir.copy(sun.position).normalize();
     this.scene.add(sun);
     this.scene.add(makeSky(sky.clone(), new THREE.Color(dawn ? 0x7d93ad : 0x5f86b4), sun.position, this.spec.viewDistance + 100));
 
@@ -159,6 +165,7 @@ export class Valley {
         this.setScoped(on);
       },
       setBackend: (b) => this.scope.setBackend(b, this.spec.lensSize),
+      aimAt: (x, y, z) => this.aimAt(x, y, z),
     };
   }
 
@@ -237,6 +244,13 @@ export class Valley {
     const yaw = this.yaw + this.viewOffset.yaw;
     const pitch = this.pitch + this.viewOffset.pitch;
     return { x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) };
+  }
+
+  /** Scope glint: scoped with the sun behind the player, so the lens flashes toward what it looks at. */
+  get glint(): boolean {
+    if (!this.scope.active) return false;
+    const a = this.aimDir();
+    return a.x * this.sunDir.x + a.z * this.sunDir.z < -0.25;
   }
 
   get scoped(): boolean {
@@ -501,8 +515,10 @@ export class Valley {
       this.terrainView.update(this.camera, r.domElement.height, this.spec.terrainMaxPx * 8, this.spec.viewDistance);
       this.trees.update(this.camera, 300);
       this.grass.mesh.visible = false;
+      for (const o of this.lensOnly) o.visible = false;
       r.render(this.scene, this.camera);
       this.grass.mesh.visible = true;
+      for (const o of this.lensOnly) o.visible = true;
       this.scope.renderOverlay(r, this.canvas.clientWidth, this.canvas.clientHeight);
     } else {
       this.terrainView.update(this.camera, r.domElement.height, this.spec.terrainMaxPx, this.spec.viewDistance);
@@ -538,6 +554,7 @@ export class Valley {
           `draw calls ${s.calls} / ${b.drawCalls}${over(s.calls, b.drawCalls)}`,
           `triangles ${(s.triangles / 1000).toFixed(0)}k / ${(b.triangles / 1000).toFixed(0)}k${over(s.triangles, b.triangles)}`,
           `scope ${s.scoped ? `${s.mag.toFixed(1)}× ${s.backend}` : 'off'} · terrain levels ${s.levels.join('/')}`,
+          ...(this.extraStats ? [this.extraStats] : []),
         ].join('\n')
       : `${(1000 / s.frameMs).toFixed(0)} fps`;
   }

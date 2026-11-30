@@ -75,7 +75,14 @@ async function enterValley(test: boolean): Promise<void> {
   // Pine Ridge from its baked heightmap (part 2.1); the readability test keeps the same ground.
   const [{ loadDistrict }, { PINE_RIDGE }] = await Promise.all([import('./game/district'), import('./sim/district')]);
   const terrain = await loadDistrict(PINE_RIDGE);
-  const v = new Valley($<HTMLCanvasElement>('view'), { tier: save.settings.quality, seed: PINE_RIDGE.seed, terrain, water: PINE_RIDGE.lake, onExit: leaveValley, lighting: test ? 'dawn' : 'day', locked: test });
+  // The herd (parts 2.2–2.3) lives in Pine Ridge's free roam; the readability test keeps its own animals.
+  let field: { frame(dt: number): void; dispose(): void } | null = null;
+  const v = new Valley($<HTMLCanvasElement>('view'), { tier: save.settings.quality, seed: PINE_RIDGE.seed, terrain, water: PINE_RIDGE.lake, onExit: leaveValley, lighting: test ? 'dawn' : 'day', locked: test, onFrame: (dt) => field?.frame(dt) });
+  if (!test) {
+    const { runField } = await import('./game/field');
+    field = runField(v, { seed: Date.now() % 1_000_003, plan: { deerGroups: 3, boarGroups: 2, solitary: 3 }, hour: 7, lake: PINE_RIDGE.lake });
+    endQuiz = () => field?.dispose();
+  }
   valley = v;
   inContract = true;
   $('valley-loading').hidden = true;

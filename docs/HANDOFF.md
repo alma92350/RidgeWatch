@@ -63,6 +63,8 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | Save v4 | `academy` (completed lesson ids); migration 3 → 4 tested |
 | `src/sim/heightmap.ts`, `tools/bake-district.ts`, `src/sim/district.ts`, `src/game/district.ts` | Part 2.1: baked 16-bit heightmaps (`npm run bake`, run by prebuild/predev into `public/districts/`, gitignored), `heightmapTerrain` (bilinear, same `Terrain` interface), `PINE_RIDGE`, `loadDistrict` (fetch, fall back to the seeded ground) |
 | `src/render/sky.ts` | Gradient sky dome with sun glow, lake plane, dawn mist sprites in hollows; terrain detail noise shader in `terrain.ts`; far-tree impostors in `Trees` (crossed triangles beyond 500 m, scaled by the camera's fov) |
+| `src/sim/animal.ts` | Parts 2.2–2.3: `Herd` of `Animal`s in `Group`s (lead, sentinel, followers; solitary males), `spawnHerd` (gentle open ground, away from the lake), `stepHerd` at 10 Hz from a `Stimulus` (eye, speed, posture, glint, noises): leaky awareness from `senseRate` (sight with line of sight, scent in a downwind cone) and sounds; states unaware → curious → alert → spooked/panic; group alarm and flight; `routine` by hour. Tests: the downwind/upwind stalking gates |
+| `src/render/herd.ts`, `src/game/field.ts` | `HerdView`: one instanced mesh per class (≤ 12), poses by transform, culled per class; `runField`: spawns and steps the herd from the valley (clears a meadow per group, lens-only drawing), debug `window.__ridgewatchField` (`herd`, `focus(i)`, `noise`) |
 | `src/render/flags.ts` | Range wind flags, each reading the field at its own place every frame |
 | Wind in the scene | `Valley.wind` (a gentle default, or the range's day) and `windTime`; the grass samples a 32×32 wind texture refreshed at 10 Hz around its focus (`Grass.setWind`); range shots fly through `wind.at(p, windTime + t)`; `?calm` in the address gives still air for tests |
 | `src/render/targets.ts`, `src/render/reticle.ts` | Paper, steel and silhouette targets with holes, ring-and-swing and dust; true-mil reticle SVG |
@@ -78,7 +80,8 @@ Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwrigh
    - Readability: 7 more testers, on phones, at 12× (first PC result: both 75%, age 42%); record rows in `docs/spikes/spike-b-readability.md`. Then decide the reference range or magnification for the Phase 2 gate.
    - The ecology chart in `docs/spikes/spike-c-ecology.md`: understandable to a non-developer?
 2. **Gate 1 (owner, playtest):** 8 PC testers on the range and Academy: fun score ≥ 4 of 5, and 6 of 8 can say why they missed; the range at 60 fps on a phone; install through Chrome on Windows, macOS and Linux (own window, offline, "Update ready" after a push, save kept). Feedback: a GitHub Issue per tester (a playtest issue template is still to add).
-3. **Known gaps in Phase 1** (for the playtest to judge, or Phase 2):
+3. **Budget note:** High with the render-to-texture lens is at 87 / 90 draw calls with a herd in Pine Ridge; the next addition there needs a saving (e.g. merging tree cells on High).
+4. **Known gaps in Phase 1** (for the playtest to judge, or Phase 2):
    - Sway is a smooth, regular pattern (little randomness): it may feel mechanical.
    - Mirage is a stylised overlay, not a distortion of the image; the second-focal-plane reticle has no 10× marker on the zoom readout.
    - Gamepad layout is fixed (only PC keys remap); gyro aim is untested on a real phone.
