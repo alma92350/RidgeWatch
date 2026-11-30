@@ -214,21 +214,25 @@ for (const [name, ctxOpts] of [
     window.__ridgewatchHunt.setSteady(true);
     const c = window.__ridgewatchContract.contract;
     const species = c.orders[0].cls.startsWith('deer') ? 'deer' : 'boar';
-    for (const d of window.__ridgewatchField.herd.animals.filter((a) => a.species === species && a.age === 'yearling')) {
-      window.__ridgewatchDebug.moveTo(d.x - Math.sin(d.heading) * 110, d.z + Math.cos(d.heading) * 110);
+    // Young and yearlings are always on the order and never protected; try the larger ones first.
+    const order = { yearling: 0, young: 1 };
+    const pick = window.__ridgewatchField.herd.animals.filter((a) => a.species === species && a.age in order).sort((a, b) => order[a.age] - order[b.age]);
+    for (const d of pick) {
+      window.__ridgewatchDebug.moveTo(d.x - Math.sin(d.heading) * 90, d.z + Math.cos(d.heading) * 90);
       if (window.__ridgewatchHunt.fireAt(d.id, true)?.zone === 'vitals') return;
     }
   });
+  check((await page.evaluate(() => window.__ridgewatchHunt.follow?.zone)) === 'vitals', `${name}: a clean shot on an animal on the order`);
   await page.waitForFunction(() => window.__ridgewatchHunt.follow?.phase === 'down', null, { timeout: 30000 }).catch(() => {});
-  await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; window.__ridgewatchDebug.moveTo(f.site.x + 2, f.site.z); });
+  await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; if (f) window.__ridgewatchDebug.moveTo(f.site.x + 2, f.site.z); });
   await page.waitForTimeout(300);
   await page.evaluate(() => window.__ridgewatchHunt.inspect());
-  await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; window.__ridgewatchDebug.moveTo(f.pos.x + 5, f.pos.z); });
+  await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; if (f) window.__ridgewatchDebug.moveTo(f.pos.x + 5, f.pos.z); });
   await page.waitForTimeout(300);
   await page.evaluate(() => window.__ridgewatchHunt.inspect());
   await page.waitForTimeout(300);
   const rec = await page.evaluate(() => window.__ridgewatchContract.records.map((r) => ({ zone: r.zone, inspected: r.inspected, recovered: r.recovered })));
-  check(rec.length >= 1 && rec.at(-1).recovered && rec.at(-1).inspected, `${name}: the contract records the shot, the check and the recovery (${JSON.stringify(rec)})`);
+  check(rec.length >= 1 && rec.at(-1)?.recovered && rec.at(-1) && rec.at(-1).inspected, `${name}: the contract records the shot, the check and the recovery (${JSON.stringify(rec)})`);
   await page.click('#contract-end');
   check(await page.locator('#contract-result').isVisible(), `${name}: "End the day" opens the report`);
   check((await page.locator('#report-shots li').count()) === rec.length, `${name}: the report lists every shot`);
