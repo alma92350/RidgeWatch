@@ -64,12 +64,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 4 && saved.stats.sessions >= 1, `${name}: save written (v4, sessions counted)`);
+  check(saved.version === 5 && saved.stats.sessions >= 1, `${name}: save written (v5, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 4, `${name}: export is a tagged v4 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 5, `${name}: export is a tagged v5 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -202,6 +202,45 @@ for (const [name, ctxOpts] of [
   await page.evaluate(() => window.__ridgewatchHunt.inspect());
   check((await page.evaluate(() => window.__ridgewatchHunt.follow?.phase)) === 'recovered', `${name}: the deer is recovered and tagged`);
   await page.click('#back');
+
+  // A contract (parts 2.6–2.7): briefing, a clean cull on the order, follow-up, the report and the conduct result.
+  await page.goto(`${base}?calm`);
+  await page.click('#contract-btn');
+  check(await page.locator('#briefing').isVisible(), `${name}: a contract shows its briefing`);
+  await page.click('#briefing-start');
+  await page.waitForFunction(() => window.__ridgewatchContract != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
+  check(await page.locator('#contract-bar').isVisible(), `${name}: the contract bar shows the order and the time`);
+  await page.evaluate(() => {
+    window.__ridgewatchHunt.setSteady(true);
+    const c = window.__ridgewatchContract.contract;
+    const species = c.orders[0].cls.startsWith('deer') ? 'deer' : 'boar';
+    for (const d of window.__ridgewatchField.herd.animals.filter((a) => a.species === species && a.age === 'yearling')) {
+      window.__ridgewatchDebug.moveTo(d.x - Math.sin(d.heading) * 110, d.z + Math.cos(d.heading) * 110);
+      if (window.__ridgewatchHunt.fireAt(d.id, true)?.zone === 'vitals') return;
+    }
+  });
+  await page.waitForFunction(() => window.__ridgewatchHunt.follow?.phase === 'down', null, { timeout: 30000 }).catch(() => {});
+  await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; window.__ridgewatchDebug.moveTo(f.site.x + 2, f.site.z); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__ridgewatchHunt.inspect());
+  await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; window.__ridgewatchDebug.moveTo(f.pos.x + 5, f.pos.z); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__ridgewatchHunt.inspect());
+  await page.waitForTimeout(300);
+  const rec = await page.evaluate(() => window.__ridgewatchContract.records.map((r) => ({ zone: r.zone, inspected: r.inspected, recovered: r.recovered })));
+  check(rec.length >= 1 && rec.at(-1).recovered && rec.at(-1).inspected, `${name}: the contract records the shot, the check and the recovery (${JSON.stringify(rec)})`);
+  await page.click('#contract-end');
+  check(await page.locator('#contract-result').isVisible(), `${name}: "End the day" opens the report`);
+  check((await page.locator('#report-shots li').count()) === rec.length, `${name}: the report lists every shot`);
+  await page.screenshot({ path: `${outDir}/${name}-contract-report.png` });
+  await page.click('#report-submit');
+  const res = await page.evaluate(() => window.__ridgewatchContract.result);
+  check(res && res.filled === 1 && (rec.length > 1 || res.violations.length === 0), `${name}: the conduct result fills the order (${res?.grade}, ${res?.score}/100, ${res?.violations})`);
+  await page.screenshot({ path: `${outDir}/${name}-contract-result.png` });
+  await page.click('#report-menu');
+  check(await page.locator('h1').isVisible(), `${name}: Menu returns from the contract`);
+  check((await page.locator('#contract-list li').count()) >= 1, `${name}: the finished contract is listed and saved`);
+  check(await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).contracts.length >= 1), `${name}: the contract is in the save`);
 
   // Readability test (spike B): one animal answered with the real buttons, the rest by script, then results.
   await page.click('#read-btn');

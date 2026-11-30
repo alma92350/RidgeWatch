@@ -6,7 +6,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -26,7 +26,21 @@ export interface SaveData {
   dataBook: DataBook;
   /** Academy lessons completed (lesson ids, v4). */
   academy: string[];
+  /** Contracts finished, newest first, at most 30 (v5). */
+  contracts: ContractRecord[];
 }
+
+export interface ContractRecord {
+  id: string;
+  title: string;
+  at: string;
+  grade: 'A' | 'B' | 'C' | 'D' | 'E';
+  score: number;
+  filled: number;
+  allowed: number;
+  violations: string[];
+}
+export const MAX_CONTRACTS = 30;
 
 export function newSave(now: Date = new Date()): SaveData {
   const iso = now.toISOString();
@@ -39,6 +53,7 @@ export function newSave(now: Date = new Date()): SaveData {
     stats: { sessions: 0, lastExportAt: null },
     dataBook: {},
     academy: [],
+    contracts: [],
   };
 }
 
@@ -65,6 +80,10 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
   3: (d) => {
     if (!Array.isArray(d.academy)) d.academy = [];
   },
+  // v4 -> v5 (0.15.0): contracts finished.
+  4: (d) => {
+    if (!Array.isArray(d.contracts)) d.contracts = [];
+  },
 };
 
 export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
@@ -80,7 +99,25 @@ const cleanKeys = (v: unknown): Record<string, string> => {
   if (v && typeof v === 'object' && !Array.isArray(v)) for (const [k, c] of Object.entries(v as AnyRecord)) if (/^[a-zA-Z]{1,20}$/.test(k) && typeof c === 'string' && /^[A-Za-z0-9]{2,20}$/.test(c)) out[k] = c;
   return out;
 };
-const rec = (v: unknown): AnyRecord => (v && typeof v === 'object' && !Array.isArray(v) ? (v as AnyRecord) : {});
+const GRADES = ['A', 'B', 'C', 'D', 'E'] as const;
+const cleanContracts = (v: unknown): ContractRecord[] =>
+  (Array.isArray(v) ? v : [])
+    .map(rec)
+    .filter((c) => typeof c.id === 'string' && typeof c.title === 'string')
+    .slice(0, MAX_CONTRACTS)
+    .map((c) => ({
+      id: String(c.id).slice(0, 40),
+      title: String(c.title).slice(0, 80),
+      at: typeof c.at === 'string' ? c.at : '',
+      grade: pickOne(c.grade, GRADES, 'E'),
+      score: Math.round(pickNum(c.score, 0, 0, 100)),
+      filled: Math.floor(pickNum(c.filled, 0, 0, 10)),
+      allowed: Math.floor(pickNum(c.allowed, 0, 0, 10)),
+      violations: Array.isArray(c.violations) ? c.violations.filter((x): x is string => typeof x === 'string').slice(0, 10).map((x) => x.slice(0, 40)) : [],
+    }));
+function rec(v: unknown): AnyRecord {
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as AnyRecord) : {};
+}
 
 /**
  * Builds a clean save from whatever was loaded: missing fields get defaults, and fields of the wrong type
@@ -112,6 +149,7 @@ function normalize(d: AnyRecord): SaveData {
     },
     dataBook: normalizeBook(d.dataBook),
     academy: Array.isArray(d.academy) ? [...new Set(d.academy.filter((a): a is string => typeof a === 'string' && /^[a-z]{1,20}$/.test(a)))] : [],
+    contracts: cleanContracts(d.contracts),
   };
 }
 

@@ -6,6 +6,7 @@ import { canPromptInstall, isIOS, isStandalone, onInstallAvailabilityChange, pro
 import { watchForUpdates } from './ui/updater';
 import { defaultTier, type Tier } from './render/tiers';
 import { ACTION_LIST, ACTIONS, bindings, keyName, rebind } from './ui/controls';
+import { allowance, makeContract, type Contract } from './sim/contract';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -150,15 +151,16 @@ async function enterRange(lessonId?: string): Promise<void> {
 $('range-btn').addEventListener('click', () => void enterRange());
 
 // The hunt (parts 2.4–2.5): Pine Ridge at dawn with the herd and the rifle.
-async function enterHunt(): Promise<void> {
+async function enterHunt(contract?: Contract): Promise<void> {
   $('valley-loading').hidden = false;
-  const [{ Valley }, { loadDistrict }, { PINE_RIDGE }, { runField }, hunt] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/hunt')]);
+  const [{ Valley }, { loadDistrict }, { PINE_RIDGE }, { runField }, hunt, contracts] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/hunt'), import('./game/contract')]);
   const terrain = await loadDistrict(PINE_RIDGE);
   $('menu').hidden = true;
   $('valley').hidden = false;
   await new Promise((r) => requestAnimationFrame(r));
   let field: ReturnType<typeof runField> | null = null;
   let h: ReturnType<typeof hunt.runHunt> | null = null;
+  let k: ReturnType<typeof contracts.runContract> | null = null;
   const v = new Valley($<HTMLCanvasElement>('view'), {
     tier: save.settings.quality,
     seed: PINE_RIDGE.seed,
@@ -171,15 +173,20 @@ async function enterHunt(): Promise<void> {
     scopeKey: bindings(save.settings.keys).scope,
     onPrimary: (down) => h?.trigger(down),
     onFrame: (dt) => {
+      if (k?.ended) return; // the report is up: the valley rests behind it
       field?.frame(dt);
       h?.frame(dt);
+      k?.frame(dt);
     },
   });
   valley = v;
   inContract = true;
-  field = runField(v, { seed: Date.now() % 1_000_003, plan: { deerGroups: 3, boarGroups: 2, solitary: 2 }, hour: 6.5, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1 });
+  const seed = contract ? contract.seed : Date.now() % 1_000_003;
+  field = runField(v, { seed, plan: { deerGroups: 3, boarGroups: 2, solitary: 2 }, hour: contract?.hour ?? 6.5, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1 });
   h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys });
+  if (contract) k = contracts.runContract(contract, field, h, save, { persist: () => void store.write(save), onMenu: leaveValley });
   endQuiz = () => {
+    k?.dispose();
     h?.dispose();
     field?.dispose();
   };
@@ -187,6 +194,34 @@ async function enterHunt(): Promise<void> {
   v.start();
 }
 $('hunt-btn').addEventListener('click', () => void enterHunt());
+
+// Contracts (part 2.7): a briefing from the plan, then the day in the field, then the report.
+let briefed: Contract | null = null;
+let contractN = 0;
+function showBriefing(): void {
+  const c = makeContract(Date.now() % 1_000_003, contractN++);
+  briefed = c;
+  $('briefing').hidden = false;
+  $('briefing-title').textContent = c.title;
+  $('briefing-text').textContent = c.briefing;
+  $('briefing-orders').innerHTML = c.orders.map((o) => `<li>${o.label}</li>`).join('');
+  $('briefing-orders').previousElementSibling!.textContent = `On the order (${allowance(c) === 1 ? 'one animal in total' : `up to ${allowance(c)} animals in total`}):`;
+  $('briefing-rules').innerHTML = c.rules.map((r) => `<li>${r}</li>`).join('');
+  $('briefing-time').textContent = `${c.minutes} minutes, from first light. Passing up a shot that isn't right scores as well as a clean cull.`;
+}
+$('contract-btn').addEventListener('click', showBriefing);
+$('briefing-next').addEventListener('click', showBriefing);
+$('briefing-start').addEventListener('click', () => {
+  if (!briefed) return;
+  $('briefing').hidden = true;
+  void enterHunt(briefed);
+});
+function renderContracts(): void {
+  $('contract-list').innerHTML = save.contracts
+    .slice(0, 5)
+    .map((c) => `<li><b>${c.grade}</b> ${c.title} · ${c.score}/100 · order ${c.filled} of ${c.allowed}${c.violations.length ? ` · ${c.violations.join(', ')}` : ''}</li>`)
+    .join('');
+}
 
 // Academy (part 1.7): lessons 1–4, each starts the range with its own setup.
 async function renderAcademy(): Promise<void> {
@@ -252,6 +287,7 @@ $('valley-btn').addEventListener('click', () => void enterValley(false));
 $('read-btn').addEventListener('click', () => void enterValley(true));
 
 function renderMenu(): void {
+  renderContracts();
   $('version').textContent = `v${APP_VERSION}`;
   $('standalone').textContent = isStandalone() ? 'installed app' : 'in the browser';
 

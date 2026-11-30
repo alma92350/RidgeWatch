@@ -64,9 +64,25 @@
       </section>
 
       <section class="panel" id="hunt-panel">
-        <h2>Hunt Pine Ridge (practice)</h2>
-        <p>Walk the valley at dawn, glass with binoculars, read the sign and the wind, and take a clean shot, or none. After a hit, mark, wait, check the strike site and follow up. No contract yet: just the craft.</p>
-        <button id="hunt-btn" class="primary">Go hunting</button>
+        <h2>Hunt Pine Ridge</h2>
+        <p>Walk the valley at dawn, glass with binoculars, read the sign and the wind, and take a clean shot, or none. After a hit, mark, wait, check the strike site and follow up.</p>
+        <div class="row">
+          <button id="contract-btn" class="primary">Take a contract</button>
+          <button id="hunt-btn">Practice hunt (no contract)</button>
+        </div>
+        <div id="briefing" hidden>
+          <h3 id="briefing-title"></h3>
+          <p id="briefing-text"></p>
+          <p class="note">On the order (one animal in total unless it says otherwise):</p>
+          <ul id="briefing-orders"></ul>
+          <ul id="briefing-rules" class="rules"></ul>
+          <p class="note" id="briefing-time"></p>
+          <div class="row">
+            <button id="briefing-start" class="primary">Start the day</button>
+            <button id="briefing-next">Another contract</button>
+          </div>
+        </div>
+        <ol id="contract-list" class="contract-list"></ol>
       </section>
 
       <section class="panel" id="academy-panel">
@@ -164,6 +180,23 @@
       <div id="tunnel"></div>
       <div id="range-flash"></div>
       <div id="lesson" hidden><div id="lesson-title"></div><div id="lesson-step"></div><div id="lesson-how"></div></div>
+      <div id="contract-bar" hidden>
+        <div id="contract-title"></div>
+        <div id="contract-order"></div>
+        <div id="contract-time"></div>
+        <button id="contract-end">End the day</button>
+      </div>
+      <div id="contract-result" hidden>
+        <h2 id="report-title"></h2>
+        <p id="report-intro"></p>
+        <ul id="report-shots"></ul>
+        <p id="report-grade"></p>
+        <ul id="report-lines"></ul>
+        <div class="row">
+          <button id="report-submit" class="primary">Hand in the report</button>
+          <button id="report-menu">Menu</button>
+        </div>
+      </div>
       <div id="range-hud" hidden>
         <div id="range-rifle"></div>
         <div id="range-dial"></div>
