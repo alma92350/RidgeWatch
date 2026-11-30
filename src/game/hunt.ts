@@ -554,6 +554,11 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       return fire({ error: { x: 0, y: 0 }, jerk: 0, motion: 0 }, ignoreGround);
     },
     inspect,
+    /** Debug and tests: the clean-shot check on an animal from where the player stands now. */
+    checkFor(id: number): Check | null {
+      const a = herd.animals[id];
+      return a ? cleanShotCheck({ eye: valley.eye, target: a, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour }) : null;
+    },
     replay: toggleReplay,
     get replayOpen() {
       return replayOpen;

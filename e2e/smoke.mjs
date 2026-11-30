@@ -224,22 +224,43 @@ for (const [name, ctxOpts] of [
     // Young and yearlings are always on the order and never protected; try the larger ones first.
     const order = { yearling: 0, young: 1 };
     const pick = window.__ridgewatchField.herd.animals.filter((a) => a.species === species && a.age in order).sort((a, b) => order[a.age] - order[b.age]);
+    // Stand off its side where the clean-shot check passes (a backstop behind it, nothing in the way), as a careful player would.
+    const H = window.__ridgewatchHunt;
+    let fallback = null;
     for (const d of pick) {
-      window.__ridgewatchDebug.moveTo(d.x - Math.sin(d.heading) * 90, d.z + Math.cos(d.heading) * 90);
-      if (window.__ridgewatchHunt.fireAt(d.id, true)?.zone === 'vitals') return;
+      for (const side of [1, -1]) {
+        for (const dist of [90, 70, 100, 60]) {
+          window.__ridgewatchDebug.moveTo(d.x - Math.sin(d.heading) * dist * side, d.z + Math.cos(d.heading) * dist * side);
+          const c = H.checkFor(d.id);
+          if (c?.ok) {
+            if (H.fireAt(d.id, true)?.zone === 'vitals') return;
+          } else if (c && !c.violation && !fallback) fallback = { d, x: d.x - Math.sin(d.heading) * dist * side, z: d.z + Math.cos(d.heading) * dist * side };
+        }
+      }
+    }
+    if (fallback) {
+      window.__ridgewatchDebug.moveTo(fallback.x, fallback.z);
+      H.fireAt(fallback.d.id, true);
     }
   });
   check((await page.evaluate(() => window.__ridgewatchHunt.follow?.zone)) === 'vitals', `${name}: a clean shot on an animal on the order`);
-  await page.waitForFunction(() => window.__ridgewatchHunt.follow?.phase === 'down', null, { timeout: 30000 }).catch(() => {});
+  // Inspect the strike site, wait for it to go down, then walk up to the animal itself and recover it.
   await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; if (f) window.__ridgewatchDebug.moveTo(f.site.x + 2, f.site.z); });
   await page.waitForTimeout(300);
   await page.evaluate(() => window.__ridgewatchHunt.inspect());
-  await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; if (f) window.__ridgewatchDebug.moveTo(f.pos.x + 5, f.pos.z); });
-  await page.waitForTimeout(300);
-  await page.evaluate(() => window.__ridgewatchHunt.inspect());
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.__ridgewatchHunt.follow?.phase === 'down', null, { timeout: 60000 }).catch(() => {});
+  for (let i = 0; i < 3 && (await page.evaluate(() => window.__ridgewatchHunt.follow?.phase)) !== 'recovered'; i++) {
+    await page.evaluate(() => {
+      const f = window.__ridgewatchHunt.follow;
+      const a = f && window.__ridgewatchField.herd.animals[f.animalId];
+      if (a) window.__ridgewatchDebug.moveTo(a.x + 4, a.z);
+    });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.__ridgewatchHunt.inspect());
+    await page.waitForTimeout(200);
+  }
   const rec = await page.evaluate(() => window.__ridgewatchContract.records.map((r) => ({ zone: r.zone, inspected: r.inspected, recovered: r.recovered })));
-  check(rec.length >= 1 && rec.at(-1)?.recovered && rec.at(-1) && rec.at(-1).inspected, `${name}: the contract records the shot, the check and the recovery (${JSON.stringify(rec)})`);
+  check(rec.length >= 1 && rec.at(-1)?.recovered && rec.at(-1) && rec.at(-1).inspected, `${name}: the contract records the shot, the check and the recovery (${JSON.stringify(rec)}, ${await page.evaluate(() => window.__ridgewatchHunt.follow?.phase)})`);
   await page.click('#contract-end');
   check(await page.locator('#contract-result').isVisible(), `${name}: "End the day" opens the report`);
   check((await page.locator('#report-shots li').count()) === rec.length, `${name}: the report lists every shot`);
