@@ -44,7 +44,6 @@ export class HerdView {
   update(herd: Herd, heightAt: (x: number, z: number) => number, t: number): void {
     const used = new Map<string, number>();
     for (const a of herd.animals) {
-      if (!a.alive && a.activity !== 'bed') continue;
       const k = classKey(a);
       const mesh = this.meshes.get(k);
       if (!mesh) continue;

@@ -127,3 +127,13 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 .lesson-list button small { color: var(--muted); display: block; font-weight: 400; }
 .lesson-list .done { color: var(--accent); font-weight: 800; }
 @media (max-width: 700px) { #lesson { top: auto; bottom: 96px; width: calc(100vw - 24px); } }
+
+/* The hunt (parts 2.4–2.5) */
+#hunt-check:empty, #hunt-follow:empty { display: none; }
+#hunt-check.ok { border-left: 4px solid #6fbf73; }
+#hunt-check.warn { border-left: 4px solid #e8c25a; }
+#hunt-check.bad { border-left: 4px solid #e0533a; }
+#hunt-follow { border-left: 4px solid var(--accent); }
+#valley.hunt #range-card-wrap, #valley.hunt #range-book-wrap, #valley.hunt .dial-pad, #valley.hunt #range-focus, #valley.hunt #range-zones, #valley.hunt #range-wind { display: none !important; }
+#valley.bino #reticle { display: none !important; }
+#valley.hunt #range-log { list-style: none; padding-left: 8px; }

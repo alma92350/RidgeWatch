@@ -2,6 +2,17 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.14.0 — 2026-11-30
+
+Phase 2, parts 2.4 and 2.5: the hunt.
+
+- **Hunt Pine Ridge (practice)** (menu): walk the valley at dawn with your rifle among the herds. No contract yet: just the craft.
+- **Glassing:** B raises your binoculars (7×, steady, no reticle) to scan for the out-of-place shape. **Sign**: fresh tracks and droppings mark where groups live; walk over them to read them (what, how many, which way). **Hold Q** to see where your scent drifts. Hurry past and **birds flush**, scolding, and every animal nearby hears it.
+- **The clean-shot check** reads the animal in your scope: in range for your position, standing broadside, nothing in front of or behind it, ground behind it to stop the bullet (never a skyline), legal light, not running. It shows in full on Guided and Standard; Purist only warns about the backstop. Taking a doubtful shot is your call.
+- **No hit marker.** You see what the animal does: hunched and dashed off, kicked and walked off hunched, stumbled and limped away, or ran with the group.
+- **Follow-up:** an orange marker shows where it stood. Wait (follow a wounded animal too soon and it gets up and goes on), walk to the strike site and **inspect it (E)** for sign, then follow the sign or **call the tracking dog (G)**. Find it, finish it if it is still alive, and recover it (E). Every shot is checked, even a miss.
+- No gore anywhere: reactions and sign are described plainly.
+
 ## 0.13.0 — 2026-11-30
 
 Phase 2, parts 2.2 and 2.3: the valley comes alive.

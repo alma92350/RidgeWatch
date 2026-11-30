@@ -149,6 +149,45 @@ async function enterRange(lessonId?: string): Promise<void> {
 
 $('range-btn').addEventListener('click', () => void enterRange());
 
+// The hunt (parts 2.4–2.5): Pine Ridge at dawn with the herd and the rifle.
+async function enterHunt(): Promise<void> {
+  $('valley-loading').hidden = false;
+  const [{ Valley }, { loadDistrict }, { PINE_RIDGE }, { runField }, hunt] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/hunt')]);
+  const terrain = await loadDistrict(PINE_RIDGE);
+  $('menu').hidden = true;
+  $('valley').hidden = false;
+  await new Promise((r) => requestAnimationFrame(r));
+  let field: ReturnType<typeof runField> | null = null;
+  let h: ReturnType<typeof hunt.runHunt> | null = null;
+  const v = new Valley($<HTMLCanvasElement>('view'), {
+    tier: save.settings.quality,
+    seed: PINE_RIDGE.seed,
+    terrain,
+    water: PINE_RIDGE.lake,
+    lighting: 'dawn',
+    onExit: leaveValley,
+    statsHidden: true,
+    hint: hunt.HUNT_HINT,
+    scopeKey: bindings(save.settings.keys).scope,
+    onPrimary: (down) => h?.trigger(down),
+    onFrame: (dt) => {
+      field?.frame(dt);
+      h?.frame(dt);
+    },
+  });
+  valley = v;
+  inContract = true;
+  field = runField(v, { seed: Date.now() % 1_000_003, plan: { deerGroups: 3, boarGroups: 2, solitary: 2 }, hour: 6.5, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1 });
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys });
+  endQuiz = () => {
+    h?.dispose();
+    field?.dispose();
+  };
+  $('valley-loading').hidden = true;
+  v.start();
+}
+$('hunt-btn').addEventListener('click', () => void enterHunt());
+
 // Academy (part 1.7): lessons 1–4, each starts the range with its own setup.
 async function renderAcademy(): Promise<void> {
   const { LESSONS } = await import('./sim/lessons');

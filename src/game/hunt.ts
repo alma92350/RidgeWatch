@@ -1,0 +1,473 @@
+import * as THREE from 'three';
+import { RIFLES, type RifleSpec } from '../content/gear';
+import type { AssistTier } from '../core/save';
+import { EYE, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body as ShooterBody } from '../body/shooter';
+import { newTrigger, recoilFactor, recoilOffset, squeeze, type Break } from '../body/trigger';
+import type { Valley } from '../render/valley';
+import type { Animal } from '../sim/animal';
+import { boreFrom, boreOrigin, fireShot, zeroAngle } from '../sim/ballistics';
+import { bodyOf, cleanShotCheck, hitBody, outcomeOf, startFollow, strikeSign, tooEarly, trackMove, zoneOf, WAIT_S, type Check, type Follow, type Outcome, type Zone } from '../sim/hunt';
+import { lineOfSight } from '../sim/readability';
+import { Rng } from '../sim/rng';
+import type { Vec3 } from '../sim/terrain';
+import { actionFor, bindings, type Action } from '../ui/controls';
+import { FieldSound, haptic } from '../ui/sound';
+import type { FieldApi } from './field';
+
+/**
+ * The hunt (plan parts 2.4–2.5): the Phase 1 rifle in the living valley. Walk, glass with binoculars (B),
+ * read sign, check your scent (Q), set up, and shoot an animal. The clean-shot check reads the animal you aim
+ * at; there is no hit marker. After a hit: mark, wait, inspect the strike site (E), follow the sign or call the
+ * dog (G), and finish or recover the animal. Contract mode (part 2.7) wraps this with a plan and a report.
+ */
+export const HUNT_HINT = 'Click to look · W A S D walk · right mouse or Z: scope · B: binoculars · Q: scent · hold left mouse, release to fire · Shift: breath · C/X: stance/support · E: inspect · G: dog';
+
+export interface HuntEvent {
+  kind: 'shot' | 'recovered' | 'lost' | 'inspected' | 'dog' | 'pushed' | 'passed';
+  animal?: Animal;
+  zone?: Zone | 'miss';
+  check?: Check;
+  t: number;
+}
+
+export interface HuntOptions {
+  rifle: RifleSpec['id'];
+  assist: AssistTier;
+  sound?: boolean;
+  keys?: Record<string, string>;
+  onEvent?: (e: HuntEvent) => void;
+}
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+const compass = (dx: number, dz: number) => ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][Math.round(((Math.atan2(dz, dx) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+
+export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
+  const rifle = RIFLES[o.rifle];
+  const terrain = valley.terrainModel;
+  const herd = field.herd;
+  const keys = bindings(o.keys);
+  const zero = zeroAngle(rifle, 100);
+  const dial = { elev: 0, wind: 0 };
+  const rng = Rng.stream(herd.rng + 11, 'cases');
+  let body: ShooterBody = setPosition(newBody(herd.rng, 'standing', 'none'), 'standing', 'none');
+  valley.setEyeHeight(EYE[body.stance]);
+  const trig = newTrigger();
+  let triggerDown = false;
+  let recoil = { start: -10, kick: 0, settle: 1 };
+  let clock = 0;
+  const held = { breath: false, shift: false, scent: false };
+  let binos = false;
+  const sound = new FieldSound(o.sound !== false);
+  const log: string[] = [];
+  let follow: Follow | null = null;
+  let outcome: Outcome | null = null;
+  const events: HuntEvent[] = [];
+  const emit = (e: Omit<HuntEvent, 't'>) => {
+    const ev = { ...e, t: clock };
+    events.push(ev);
+    o.onEvent?.(ev);
+  };
+
+  $('valley').classList.add('range', 'hunt');
+  $('range-hud').hidden = false;
+  $('range-rifle').textContent = `${rifle.name} · Pine Ridge`;
+
+  // ---- Field sign, scent cone, birds (part 2.4) ----
+  const signGroup = new THREE.Group();
+  const signMat = new THREE.MeshBasicMaterial({ color: 0x3a2c1e, fog: true });
+  const signs: Array<{ x: number; z: number; group: number; read: boolean }> = [];
+  for (const g of herd.groups) {
+    for (let i = 0; i < 6; i++) {
+      const x = g.home.x + (rng.next() - 0.5) * 70;
+      const z = g.home.z + (rng.next() - 0.5) * 70;
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.35, 6).rotateX(-Math.PI / 2), signMat);
+      m.position.set(x, terrain.heightAt(x, z) + 0.03, z);
+      signGroup.add(m);
+      signs.push({ x, z, group: g.id, read: false });
+    }
+  }
+  valley.add(signGroup);
+  const cone = new THREE.Mesh(new THREE.CircleGeometry(280, 16, -0.45, 0.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf0e0a0, transparent: true, opacity: 0.12, depthWrite: false }));
+  cone.visible = false;
+  valley.add(cone);
+  // Trail sign: one instanced mesh, reused every frame (no per-frame geometry).
+  const trailGroup = new THREE.InstancedMesh(new THREE.CircleGeometry(0.18, 5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6b2a1c }), 400);
+  trailGroup.count = 0;
+  trailGroup.frustumCulled = false;
+  valley.add(trailGroup);
+  const tm = new THREE.Matrix4();
+  const siteMarker = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 5).translate(0, 0.6, 0), new THREE.MeshBasicMaterial({ color: 0xff7a1a }));
+  siteMarker.visible = false;
+  valley.add(siteMarker);
+  let birdsAt = -100;
+  const birds = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.12, 4, 3), new THREE.MeshBasicMaterial({ color: 0x1c1c1c }));
+    birds.add(b);
+  }
+  birds.visible = false;
+  valley.add(birds);
+
+  // ---- Aiming at animals, the clean-shot check ----
+  function aimedAnimal(): Animal | null {
+    const eye = valley.eye;
+    const aim = valley.aimDir();
+    let best: Animal | null = null;
+    let bestAng = 0.02;
+    for (const a of herd.animals) {
+      if (a.activity === 'bed' && !a.alive) continue;
+      const g = terrain.heightAt(a.x, a.z);
+      const b = bodyOf(a, g);
+      const d = { x: b.c.x - eye.x, y: b.c.y - eye.y, z: b.c.z - eye.z };
+      const len = Math.hypot(d.x, d.y, d.z);
+      if (len > 700) continue;
+      const ang = Math.acos(Math.min(1, (d.x * aim.x + d.y * aim.y + d.z * aim.z) / len));
+      if (ang < bestAng && lineOfSight(terrain, eye, b.c)) {
+        bestAng = ang;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  let lastCheck: Check | null = null;
+  let checkAt = -1;
+  function renderCheck(): void {
+    if (clock - checkAt < 0.25) return;
+    checkAt = clock;
+    const el = $('hunt-check');
+    if (!valley.scoped || binos) {
+      el.textContent = '';
+      lastCheck = null;
+      return;
+    }
+    const a = aimedAnimal();
+    if (!a) {
+      el.textContent = '';
+      lastCheck = null;
+      return;
+    }
+    const c = cleanShotCheck({ eye: valley.eye, target: a, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour });
+    lastCheck = c;
+    const name = `${a.species === 'deer' ? 'Deer' : 'Boar'}, ${a.age === 'young' ? 'young' : a.sex === 'f' ? 'female' : 'male'}`;
+    const shown = o.assist === 'purist' ? c.issues.filter((i) => i.includes('backstop') || i.includes('skyline')) : c.issues;
+    el.className = c.ok ? 'ok' : c.violation ? 'bad' : 'warn';
+    el.textContent = o.assist === 'guided' || o.assist === 'standard' ? `${name} · ${Math.round(Math.hypot(a.x - valley.eye.x, a.z - valley.eye.z))} m · ${c.ok ? 'clean shot' : shown.join(' · ')}` : shown.length ? shown.join(' · ') : '';
+  }
+
+  // ---- The shot ----
+  function fire(br: Break, ignoreGround = false): { hit: string | null; zone: Zone | 'miss'; los: boolean } {
+    const eye = valley.eye;
+    const aim = valley.aimDir();
+    const target = aimedAnimal();
+    const check = target ? cleanShotCheck({ eye, target, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour }) : null;
+    const bodies = herd.animals.filter((a) => !(a.activity === 'bed' && !a.alive)).map((a) => ({ a, b: bodyOf(a, terrain.heightAt(a.x, a.z)) }));
+    const result = fireShot({
+      origin: boreOrigin(eye, aim, rifle),
+      dir: boreFrom(aim, zero + dial.elev + br.error.y, dial.wind + br.error.x),
+      rifle,
+      wind: (p, t) => valley.wind.at(p, valley.windTime + t),
+      collide: (p, q) => {
+        let best: { f: number; id: string } | null = null;
+        for (const { a, b } of bodies) {
+          const f = hitBody(b, p, q);
+          if (f !== null && (!best || f < best.f)) best = { f, id: String(a.id) };
+        }
+        return best;
+      },
+      ground: ignoreGround ? undefined : terrain.heightAt,
+      maxTime: 2.5,
+    });
+    const f = recoilFactor(body.stance, body.support);
+    recoil = { start: clock, kick: rifle.recoil.kick * f.kick, settle: rifle.recoil.settle * f.settle };
+    sound.shot();
+    haptic(35);
+    field.noise(eye.x, eye.z, 1);
+    const hitAnimal = result.hit && result.hit !== 'ground' ? herd.animals[Number(result.hit)] : undefined;
+    const zone: Zone | 'miss' = hitAnimal && result.impact ? zoneOf(bodyOf(hitAnimal, terrain.heightAt(hitAnimal.x, hitAnimal.z)), result.impact) : 'miss';
+    const struck = hitAnimal ?? target;
+    if (result.impact) {
+      const dist = Math.hypot(result.impact.x - eye.x, result.impact.z - eye.z);
+      sound.impact(hitAnimal ? 'paper' : 'ground', result.time + dist / 343, dist);
+    }
+    emit({ kind: 'shot', animal: struck ?? undefined, zone, check: check ?? undefined });
+    if (struck) {
+      outcome = outcomeOf(zone, () => rng.next());
+      follow = startFollow(struck, zone);
+      siteMarker.position.set(struck.x, terrain.heightAt(struck.x, struck.z), struck.z);
+      siteMarker.visible = true;
+      trailGroup.count = 0;
+      if (follow.phase === 'running') {
+        // The hit animal leaves its group: the hunt moves it now (alive = false keeps the herd's hands off).
+        struck.alive = false;
+        struck.activity = 'flee';
+        struck.heading = Math.atan2(struck.z - eye.z, struck.x - eye.x) + (rng.next() - 0.5) * 1.2;
+      }
+      log.unshift(`${struck.species === 'deer' ? 'The deer' : 'The boar'} ${outcome.reaction}${check && !check.ok ? ` · doubtful shot: ${check.issues[0]}` : ''}`);
+    } else log.unshift('No animal in the reticle: the shot went into the hillside.');
+    renderLog();
+    return { hit: result.hit, zone, los: !!target };
+  }
+
+  function renderLog(): void {
+    $('range-log').innerHTML = log
+      .slice(0, 4)
+      .map((l) => `<li>${l}</li>`)
+      .join('');
+  }
+
+  // ---- Follow-up ----
+  function stepFollow(dt: number): void {
+    if (!follow || !outcome) return;
+    const f = follow;
+    f.t += dt;
+    const a = herd.animals[f.animalId] as Animal;
+    const eye = valley.eye;
+    if (f.phase === 'running') {
+      const travelled = Math.hypot(a.x - f.site.x, a.z - f.site.z);
+      if (travelled < outcome.run) {
+        const sp = outcome.wounded ? 3.5 : 8;
+        a.x += Math.cos(a.heading) * sp * dt;
+        a.z += Math.sin(a.heading) * sp * dt;
+        a.heading += (rng.next() - 0.5) * 0.15;
+        trackMove(f, a.x, a.z);
+      } else {
+        a.activity = 'bed';
+        f.phase = outcome.wounded ? 'bedded' : 'down';
+      }
+    }
+    if (tooEarly(f, eye)) {
+      // Followed too soon: it gets up and goes on.
+      f.pushed++;
+      f.phase = 'running';
+      a.activity = 'flee';
+      outcome = { ...outcome, run: Math.hypot(a.x - f.site.x, a.z - f.site.z) + 150 };
+      a.heading = Math.atan2(a.z - eye.z, a.x - eye.x);
+      log.unshift('It got up and went on: you followed too soon.');
+      renderLog();
+      emit({ kind: 'pushed', animal: a });
+    }
+    // Trail sign shows near the player (all of it once the dog is on it).
+    const showR = f.dog ? 1e9 : 25;
+    let n = 0;
+    for (const p of f.trail) {
+      if (n >= 400 || Math.hypot(p.x - eye.x, p.z - eye.z) > showR) continue;
+      trailGroup.setMatrixAt(n++, tm.makeTranslation(p.x, terrain.heightAt(p.x, p.z) + 0.03, p.z));
+    }
+    trailGroup.count = n;
+    trailGroup.instanceMatrix.needsUpdate = true;
+    const near = Math.hypot(eye.x - a.x, eye.z - a.z) < 25;
+    let text = '';
+    const toSite = Math.hypot(eye.x - f.site.x, eye.z - f.site.z);
+    const wait = Math.max(0, WAIT_S - f.t);
+    if (f.phase === 'none') text = toSite < 8 ? (f.inspected ? strikeSign(f.zone) : 'At the strike site: press E to inspect.') : 'Check the shot: walk to the orange marker where it stood (E to inspect).';
+    else if (f.phase === 'recovered') text = 'Recovered. Well done: a clean, finished job.';
+    else if (near && f.phase === 'down') text = 'Found it down. Press E to recover and tag it.';
+    else if (near && f.phase === 'bedded') text = 'Found it, still alive. Finish it with a close, careful shot.';
+    else if (!f.inspected) text = toSite < 8 ? 'At the strike site: press E to inspect.' : `Mark where it stood (orange marker)${outcome.wounded && wait > 0 ? `, and wait ${Math.ceil(wait)} s before following` : ''}. Then inspect the strike site (E).`;
+    else text = `${strikeSign(f.zone)} Follow the sign (dark marks), or press G for the tracking dog.${outcome.wounded && wait > 0 ? ` Wait ${Math.ceil(wait)} s first.` : ''}`;
+    $('hunt-follow').textContent = text;
+  }
+
+  function inspect(): void {
+    const eye = valley.eye;
+    if (follow) {
+      const a = herd.animals[follow.animalId] as Animal;
+      if (Math.hypot(eye.x - follow.site.x, eye.z - follow.site.z) < 8 && !follow.inspected) {
+        follow.inspected = true;
+        emit({ kind: 'inspected', zone: follow.zone });
+        return;
+      }
+      if (follow.phase === 'down' && Math.hypot(eye.x - a.x, eye.z - a.z) < 25) {
+        follow.phase = 'recovered';
+        a.activity = 'bed';
+        emit({ kind: 'recovered', animal: a, zone: follow.zone });
+        log.unshift('Recovered, tagged and checked.');
+        renderLog();
+        return;
+      }
+    }
+    // Reading sign near a group's ground.
+    for (const s of signs) {
+      if (Math.hypot(eye.x - s.x, eye.z - s.z) < 6) {
+        const g = herd.groups[s.group];
+        if (!g) continue;
+        const lead = herd.animals[g.members[0] as number] as Animal;
+        const dir = compass(lead.x - s.x, lead.z - s.z);
+        log.unshift(`Fresh ${g.species === 'deer' ? 'slots and pellets' : 'rooting and tracks'}: ${g.members.length > 1 ? `a group of about ${g.members.length}` : 'a lone animal'}, the freshest toward the ${dir}.`);
+        renderLog();
+        s.read = true;
+        return;
+      }
+    }
+  }
+
+  function act(a: Action): void {
+    if (a === 'stance') {
+      const next = STANCES[(STANCES.indexOf(body.stance) + 1) % STANCES.length] ?? 'standing';
+      body = setPosition(body, next, SUPPORTS[next][SUPPORTS[next].length - 1] ?? 'none');
+    } else if (a === 'support') {
+      const list = SUPPORTS[body.stance];
+      body = setPosition(body, body.stance, list[(list.indexOf(body.support) + 1) % list.length] ?? 'none');
+    } else if (a === 'shift') held.shift = true;
+    else if (a === 'dialUp') dial.elev = Math.round((dial.elev + 0.1) * 10) / 10;
+    else if (a === 'dialDown') dial.elev = Math.round((dial.elev - 0.1) * 10) / 10;
+    else if (a === 'dialLeft') dial.wind = Math.round((dial.wind - 0.1) * 10) / 10;
+    else if (a === 'dialRight') dial.wind = Math.round((dial.wind + 0.1) * 10) / 10;
+    else if (a === 'dialZero') dial.elev = dial.wind = 0;
+    valley.setEyeHeight(EYE[body.stance]);
+    $('range-dial').textContent = `Dial ${dial.elev.toFixed(1)} up · ${dial.wind.toFixed(1)} right (mrad)`;
+  }
+
+  function binoculars(on: boolean): void {
+    binos = on;
+    $('valley').classList.toggle('bino', on);
+    valley.setScope(on, on ? 7 : undefined);
+  }
+
+  const listeners: Array<() => void> = [];
+  const on = (el: EventTarget, type: string, fn: (e: Event) => void) => {
+    el.addEventListener(type, fn);
+    listeners.push(() => el.removeEventListener(type, fn));
+  };
+  on(window, 'keydown', (e) => {
+    const k = (e as KeyboardEvent).code;
+    if (k === 'KeyB') return binoculars(!binos);
+    if (k === 'KeyQ') return void (held.scent = true);
+    if (k === 'KeyE') return inspect();
+    if (k === 'KeyG' && follow && follow.phase !== 'none' && !follow.dog) {
+      follow.dog = true;
+      log.unshift('The tracking dog is on the line: follow it along the trail.');
+      renderLog();
+      emit({ kind: 'dog' });
+      return;
+    }
+    const a = actionFor(k, keys);
+    if (!a || a === 'scope') return;
+    e.preventDefault();
+    if (a === 'breath') held.breath = true;
+    else act(a);
+  });
+  on(window, 'keyup', (e) => {
+    const k = (e as KeyboardEvent).code;
+    if (k === 'KeyQ') held.scent = false;
+    if (actionFor(k, keys) === 'breath') held.breath = false;
+  });
+  const wake = () => sound.wake();
+  on(window, 'pointerdown', wake);
+  on($('t-breath'), 'pointerdown', (e) => {
+    e.preventDefault();
+    held.breath = true;
+  });
+  for (const t of ['pointerup', 'pointerleave', 'pointercancel']) on($('t-breath'), t, () => (held.breath = false));
+  on($('t-pos'), 'click', () => act('stance'));
+  on($('t-sup'), 'click', () => act('support'));
+  act('dialZero');
+
+  let lastEye = valley.eye;
+  const api = {
+    trigger(down: boolean): void {
+      if (down) {
+        triggerDown = true;
+        trig.down = true;
+        return;
+      }
+      triggerDown = false;
+      if (trig.down) {
+        const br = squeeze(trig, 0, { down: false, aimMotion: 0 });
+        if (br && !binos) void fire(br);
+      }
+    },
+    frame(dt: number): void {
+      clock += dt;
+      const look = valley.takeLookDelta();
+      const out = stepBody(body, dt, { holdBreath: held.breath, aimMove: look, shiftBody: held.shift });
+      held.shift = false;
+      const br = squeeze(trig, dt, { down: triggerDown, aimMotion: Math.hypot(look.x, look.y) });
+      if (br && !binos) void fire(br);
+      const rc = recoilOffset(clock - recoil.start, recoil.kick, recoil.settle);
+      const swayK = binos ? 0.25 : 1; // binoculars: no rifle wobble, only the hands
+      valley.viewOffset.yaw = steady ? 0 : (-out.sway.x / 1000) * swayK - rc.right / 1000;
+      valley.viewOffset.pitch = steady ? 0 : (out.sway.y / 1000) * swayK + rc.up / 1000;
+      $('tunnel').style.opacity = String(out.tunnel);
+      $('range-body').textContent = `${body.stance[0]?.toUpperCase()}${body.stance.slice(1)}${body.support !== 'none' ? `, ${body.support}` : ''} · pulse ${Math.round(body.pulse)}`;
+      const bar = $('range-breath');
+      bar.style.setProperty('--phase', String(body.breath));
+      bar.classList.toggle('pause', out.pause);
+      bar.hidden = o.assist === 'purist';
+      // Scent cone on the ground, downwind of you (Q).
+      const eye = valley.eye;
+      cone.visible = held.scent;
+      if (held.scent) {
+        const w = valley.wind.at(eye, valley.windTime);
+        cone.position.set(eye.x, terrain.heightAt(eye.x, eye.z) + 0.5, eye.z);
+        cone.rotation.y = -Math.atan2(w.z, w.x);
+      }
+      // Birds flush when you hurry past: an alarm the animals hear.
+      const speed = Math.hypot(eye.x - lastEye.x, eye.z - lastEye.z) / Math.max(dt, 1e-3);
+      lastEye = eye;
+      if (speed > 4 && clock - birdsAt > 25 && rng.next() < dt * 0.4) {
+        birdsAt = clock;
+        birds.position.set(eye.x + 30, terrain.heightAt(eye.x + 30, eye.z) + 2, eye.z + 10);
+        birds.visible = true;
+        field.noise(birds.position.x, birds.position.z, 0.15);
+        log.unshift('Birds flushed, scolding: everything nearby heard it.');
+        renderLog();
+      }
+      if (birds.visible) {
+        const age = clock - birdsAt;
+        birds.children.forEach((b, i) => b.position.set(Math.cos(i * 1.7) * age * 4, age * (3 + i * 0.3), Math.sin(i * 1.7) * age * 4));
+        if (age > 6) birds.visible = false;
+      }
+      // Walking past sign reads it for you.
+      for (const s of signs) if (!s.read && Math.hypot(eye.x - s.x, eye.z - s.z) < 3) inspect();
+      stepFollow(dt);
+      renderCheck();
+    },
+    get follow() {
+      return follow;
+    },
+    /** How much of a silhouette the player shows (for the animals' sight). */
+    get posture(): number {
+      return { standing: 1, kneeling: 0.6, sitting: 0.5, prone: 0.25 }[body.stance];
+    },
+    get check() {
+      return lastCheck;
+    },
+    events,
+    setSteady(v: boolean): void {
+      steady = v;
+      if (v) {
+        valley.viewOffset.yaw = valley.viewOffset.pitch = 0;
+        recoil = { start: -10, kick: 0, settle: 1 };
+      }
+    },
+    /** Debug and tests: aim at an animal's vitals and fire a clean break (optionally ignoring ground in the way). */
+    fireAt(id: number, ignoreGround = false): { hit: string | null; zone: Zone | 'miss'; los: boolean } | null {
+      const a = herd.animals[id];
+      if (!a) return null;
+      const b = bodyOf(a, terrain.heightAt(a.x, a.z));
+      const p: Vec3 = { x: b.c.x + b.f.x * b.l * 0.35, y: b.c.y - b.h * 0.1, z: b.c.z + b.f.z * b.l * 0.35 };
+      valley.aimAt(p.x, p.y, p.z);
+      valley.viewOffset.yaw = valley.viewOffset.pitch = 0;
+      recoil = { start: -10, kick: 0, settle: 1 };
+      return fire({ error: { x: 0, y: 0 }, jerk: 0, motion: 0 }, ignoreGround);
+    },
+    inspect,
+    dispose(): void {
+      listeners.forEach((f) => f());
+      for (const g of [signGroup, cone, trailGroup, siteMarker, birds]) valley.remove(g);
+      sound.dispose();
+      $('valley').classList.remove('range', 'hunt', 'bino');
+      $('range-hud').hidden = true;
+      $('hunt-check').textContent = '';
+      $('hunt-follow').textContent = '';
+      $('range-log').innerHTML = '';
+      valley.viewOffset.yaw = valley.viewOffset.pitch = 0;
+      (window as Window & { __ridgewatchHunt?: unknown }).__ridgewatchHunt = undefined;
+    },
+  };
+  let steady = false;
+  (window as Window & { __ridgewatchHunt?: unknown }).__ridgewatchHunt = api;
+  return api;
+}
