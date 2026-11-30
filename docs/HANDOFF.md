@@ -61,6 +61,8 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/sim/lessons.ts` | Part 1.7: `LESSONS` 1–4 (zero with a knocked-off scope, positions, trigger, wind) on `LessonRun` (steps complete from `ShotFact`s and the range state) |
 | Academy in the range | `RangeOptions.lesson`: setup (calm or steady crosswind via `rangeScene`, `zeroError`, starting position), a fact per landed shot, `#lesson` panel, `onLessonDone`; menu panel `#academy-list`; installed window goes fullscreen on entry |
 | Save v4 | `academy` (completed lesson ids); migration 3 → 4 tested |
+| `src/sim/heightmap.ts`, `tools/bake-district.ts`, `src/sim/district.ts`, `src/game/district.ts` | Part 2.1: baked 16-bit heightmaps (`npm run bake`, run by prebuild/predev into `public/districts/`, gitignored), `heightmapTerrain` (bilinear, same `Terrain` interface), `PINE_RIDGE`, `loadDistrict` (fetch, fall back to the seeded ground) |
+| `src/render/sky.ts` | Gradient sky dome with sun glow, lake plane, dawn mist sprites in hollows; terrain detail noise shader in `terrain.ts`; far-tree impostors in `Trees` (crossed triangles beyond 500 m, scaled by the camera's fov) |
 | `src/render/flags.ts` | Range wind flags, each reading the field at its own place every frame |
 | Wind in the scene | `Valley.wind` (a gentle default, or the range's day) and `windTime`; the grass samples a 32×32 wind texture refreshed at 10 Hz around its focus (`Grass.setWind`); range shots fly through `wind.at(p, windTime + t)`; `?calm` in the address gives still air for tests |
 | `src/render/targets.ts`, `src/render/reticle.ts` | Paper, steel and silhouette targets with holes, ring-and-swing and dust; true-mil reticle SVG |

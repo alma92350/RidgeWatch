@@ -116,7 +116,21 @@ function chunkGeometry(t: Terrain, x0: number, z0: number, segs: number): { geo:
 export class TerrainView {
   readonly group = new THREE.Group();
   private readonly chunks: Chunk[] = [];
-  private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private readonly material = TerrainView.detailMaterial();
+
+  /** Vertex colours broken up by two scales of world-space noise, so slopes read as ground, not flat paint. */
+  private static detailMaterial(): THREE.MeshLambertMaterial {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'varying vec3 vWorldP;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = `varying vec3 vWorldP;
+        float hashP(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noiseP(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hashP(i), hashP(i + vec2(1.0, 0.0)), f.x), mix(hashP(i + vec2(0.0, 1.0)), hashP(i + vec2(1.0, 1.0)), f.x), f.y); }
+        ${sh.fragmentShader}`.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.86 + 0.18 * noiseP(vWorldP.xz * 0.11) + 0.1 * noiseP(vWorldP.xz * 0.9) - 0.05;');
+    };
+    return m;
+  }
   /** Number of chunks shown at each level in the last update (for the debug overlay). */
   readonly levels = [0, 0, 0, 0];
 

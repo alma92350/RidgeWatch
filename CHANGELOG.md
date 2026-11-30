@@ -2,6 +2,16 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.12.0 — 2026-11-30
+
+Phase 2, part 2.1: Pine Ridge.
+
+- The test valley is now **Pine Ridge**, the first of Alder Reach's four districts, loaded from a baked heightmap (made the same way on every build, and saved for offline play).
+- **Sky**: a gradient from the horizon up, with the sun's glow; the distance fades into it.
+- **Water**: a lake lies in the lowest ground.
+- **Mist** lies in the hollows at dawn and drifts with the wind.
+- The ground has a finer, broken texture, and far trees are drawn as simpler shapes, so a wider view costs less.
+
 ## 0.11.0 — 2026-11-29
 
 Phase 1, part 1.7: the Academy, and polish for the installed app. With this, all of Phase 1 is built.
