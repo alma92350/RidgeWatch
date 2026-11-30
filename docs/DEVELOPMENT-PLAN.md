@@ -220,6 +220,8 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 | 2.7 | 0.18.0 | **Contract mode**: a deer or boar contract from a simple plan, with briefing, result screen and conduct report; contract saves | RW-07 (partial) | A full contract on PC and phone, 8–15 minutes |
 | 2.8 | 0.19.0 | Polish pass: audio ambience by time of day, the "moment after", shot replay after recovery, the five-minute rule tuned | RW-45 | Pacing targets met in playtest |
 
+**Delivery (2026-11-30):** the eight parts ship as five pull requests: 2.1 (0.12.0), 2.2 + 2.3 (0.13.0), 2.4 + 2.5 (0.14.0), 2.6 + 2.7 (0.15.0), 2.8 (0.16.0). Phase 3 starts at 0.17.0.
+
 **Gate 2 (vertical slice):** testers play one full contract on PC and on a phone, and **6 of 8 start another one unprompted**. The readability gate passes, and pacing targets are met. A **legal and content check** covers names, shapes and the depiction of animals.
 
 **Risks retired:** "the valley is empty or confusing", "follow-up is a chore", animals that cannot be read.

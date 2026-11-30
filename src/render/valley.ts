@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeTerrain, raycastTerrain, type Terrain, type Vec3 } from '../sim/terrain';
 import { makeWind, windGrid, type WindField } from '../sim/wind';
 import { reticleSvg, unitsPerMrad } from './reticle';
+import { makeSky, makeWater, Mist } from './sky';
 import { markSpacing } from '../sim/optics';
 import { Grass, Trees } from './foliage';
 import { DEFAULT_GOVERNOR, FrameGovernor } from './governor';
@@ -42,6 +43,8 @@ export interface ValleyOptions {
   wind?: WindField;
   /** Key held for the scope (remappable; default Z). */
   scopeKey?: string;
+  /** Lake level (m), or none. */
+  water?: number | null;
 }
 
 export interface ValleyStats {
@@ -96,6 +99,7 @@ export class Valley {
   private reticleShift = { x: 0, y: 0 };
   private unitsPerTrueMrad = 1;
   readonly wind: WindField;
+  private mist: Mist | null = null;
   /** Seconds since the scene started: the clock the wind (and shots) run on. */
   windTime = 0;
   private windAt = -1;
@@ -119,6 +123,7 @@ export class Valley {
     const sun = new THREE.DirectionalLight(dawn ? 0xffc48a : 0xfff0d0, dawn ? 1.7 : 1.8);
     sun.position.set(dawn ? -0.85 : -0.6, dawn ? 0.2 : 0.45, dawn ? -0.3 : -0.4);
     this.scene.add(sun);
+    this.scene.add(makeSky(sky.clone(), new THREE.Color(dawn ? 0x7d93ad : 0x5f86b4), sun.position, this.spec.viewDistance + 100));
 
     this.terrain = opts.terrain ?? makeTerrain(opts.seed);
     this.terrainView = new TerrainView(this.terrain, this.spec.terrainFinest);
@@ -127,6 +132,11 @@ export class Valley {
     this.scene.add(this.trees.group);
     this.grass = new Grass(this.terrain, this.spec.grass, this.spec.grassRadius, opts.seed, opts.keepOut);
     this.wind = opts.wind ?? makeWind(opts.seed, this.terrain, { speed: 3, toward: 1.2, gustiness: 0.5, hour: 14 });
+    if (opts.water != null) this.scene.add(makeWater(opts.water, this.terrain.size));
+    if (dawn) {
+      this.mist = new Mist(this.terrain, opts.seed);
+      this.scene.add(this.mist.group);
+    }
     this.scene.add(this.grass.mesh);
 
     if (opts.start) {
@@ -471,6 +481,10 @@ export class Valley {
     this.grass.setFocus(focus.x, focus.z);
     this.grass.uniforms.uTime.value += dt;
     this.windTime += dt;
+    if (this.mist) {
+      const w = this.wind.at({ x: p.x, y: p.y + 20, z: p.z }, this.windTime);
+      this.mist.update(dt, w);
+    }
     // The wind texture around the grass, refreshed 10 times a second from the same field the bullets read.
     if (this.windTime - this.windAt >= 0.1) {
       this.windAt = this.windTime;

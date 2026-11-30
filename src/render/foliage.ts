@@ -27,7 +27,9 @@ function coloured(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry 
  */
 export class Trees {
   readonly group = new THREE.Group();
-  private readonly cells: Array<{ mesh: THREE.InstancedMesh; box: THREE.Box3; items: Array<{ x: number; y: number; z: number; s: number }> }> = [];
+  private readonly cells: Array<{ mesh: THREE.InstancedMesh; far: THREE.InstancedMesh; box: THREE.Box3; items: Array<{ x: number; y: number; z: number; s: number }> }> = [];
+  /** Beyond this, a cell draws crossed-quad impostors instead of cones (part 2.1). */
+  farDistance = 500;
   private readonly frustum = new THREE.Frustum();
   private readonly viewProj = new THREE.Matrix4();
   drawn = 0;
@@ -37,6 +39,11 @@ export class Trees {
     const trunk = coloured(new THREE.CylinderGeometry(0.22, 0.3, 2.2, 5).translate(0, 1.1, 0), 0x4a3a2a);
     const geo = mergeGeometries([crown, trunk]);
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    // Impostor: two crossed triangles in the crown's colour, a fraction of the cone's triangles.
+    const tri = new THREE.BufferGeometry();
+    tri.setAttribute('position', new THREE.Float32BufferAttribute([-2.4, 2, 0, 2.4, 2, 0, 0, 10, 0, 0, 2, -2.4, 0, 2, 2.4, 0, 10, 0, -0.25, 0, 0, 0.25, 0, 0, 0, 2.2, 0], 3));
+    tri.computeVertexNormals();
+    const farGeo = coloured(tri, 0x2c4529);
     const rng = Rng.stream(seed, 'terrain');
     const half = terrain.size / 2 - 20;
     const per = Math.ceil(terrain.size / cellM);
@@ -76,8 +83,13 @@ export class Trees {
       box.min.y -= 2;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
-      this.cells.push({ mesh, box, items });
-      this.group.add(mesh);
+      const far = new THREE.InstancedMesh(farGeo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), list.length);
+      list.forEach((m, i) => far.setMatrixAt(i, m));
+      far.instanceMatrix.needsUpdate = true;
+      far.computeBoundingSphere();
+      far.visible = false;
+      this.cells.push({ mesh, far, box, items });
+      this.group.add(mesh, far);
     }
   }
 
@@ -114,6 +126,9 @@ export class Trees {
         saved.push([c.mesh, i, m]);
         c.mesh.setMatrixAt(i, zero);
         c.mesh.instanceMatrix.needsUpdate = true;
+        c.far.setMatrixAt(i, zero);
+        c.far.instanceMatrix.needsUpdate = true;
+        saved.push([c.far, i, m.clone()]);
       });
     }
     return () => {
@@ -131,8 +146,13 @@ export class Trees {
     this.frustum.setFromProjectionMatrix(this.viewProj);
     this.drawn = 0;
     for (const c of this.cells) {
-      c.mesh.visible = c.box.distanceToPoint(camera.position) < maxDist && this.frustum.intersectsBox(c.box);
-      if (c.mesh.visible) this.drawn++;
+      const d = c.box.distanceToPoint(camera.position);
+      const show = d < maxDist && this.frustum.intersectsBox(c.box);
+      // Through a scope (narrow fov), keep full trees further out: they are big on screen.
+      const far = d > this.farDistance * (60 / Math.max(1, camera.fov));
+      c.mesh.visible = show && !far;
+      c.far.visible = show && far;
+      if (show) this.drawn++;
     }
   }
 }

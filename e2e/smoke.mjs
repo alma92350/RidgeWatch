@@ -135,7 +135,7 @@ for (const [name, ctxOpts] of [
   // The trigger (part 1.4): a held squeeze then release fires; a stab is logged as a jerk.
   const n0 = await page.evaluate(() => window.__ridgewatchRange.shots.length);
   await page.evaluate(() => { window.__ridgewatchRange.aim('paper-100'); window.__ridgewatchRange.trigger(true); });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(900);
   await page.evaluate(() => window.__ridgewatchRange.trigger(false));
   await page.waitForFunction((n) => window.__ridgewatchRange.shots.length > n, n0, { timeout: 15000 }).catch(() => {});
   check((await page.evaluate(() => window.__ridgewatchRange.shots[0]?.jerk)) === 0, `${name}: a held squeeze breaks clean`);
@@ -164,7 +164,8 @@ for (const [name, ctxOpts] of [
   await page.evaluate(() => { window.__ridgewatchRange.setSteady(true); window.__ridgewatchDebug.setScope(true, 16); });
   for (let i = 0; i < 3; i++) {
     await page.evaluate(() => { window.__ridgewatchRange.aim('paper-100'); window.__ridgewatchRange.trigger(true); });
-    await page.waitForTimeout(300);
+    // Hold long enough in game time (frames are slow in this emulated browser; each counts at most 0.1 s).
+    await page.waitForTimeout(900);
     await page.evaluate(() => window.__ridgewatchRange.trigger(false));
     await page.waitForTimeout(400);
   }

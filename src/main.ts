@@ -72,7 +72,10 @@ async function enterValley(test: boolean): Promise<void> {
   $('menu').hidden = true;
   $('valley').hidden = false;
   await new Promise((r) => requestAnimationFrame(r)); // let the overlay lay out before sizing the canvas
-  const v = new Valley($<HTMLCanvasElement>('view'), { tier: save.settings.quality, seed: 1, onExit: leaveValley, lighting: test ? 'dawn' : 'day', locked: test });
+  // Pine Ridge from its baked heightmap (part 2.1); the readability test keeps the same ground.
+  const [{ loadDistrict }, { PINE_RIDGE }] = await Promise.all([import('./game/district'), import('./sim/district')]);
+  const terrain = await loadDistrict(PINE_RIDGE);
+  const v = new Valley($<HTMLCanvasElement>('view'), { tier: save.settings.quality, seed: PINE_RIDGE.seed, terrain, water: PINE_RIDGE.lake, onExit: leaveValley, lighting: test ? 'dawn' : 'day', locked: test });
   valley = v;
   inContract = true;
   $('valley-loading').hidden = true;
