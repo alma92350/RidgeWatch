@@ -162,3 +162,20 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 @media (max-width: 700px) { #contract-bar { top: auto; bottom: 150px; } }
 #report-shots label { display: flex; gap: 10px; align-items: center; margin: 0; }
 #report-shots input { width: 20px; height: 20px; flex: none; margin: 0; }
+
+/* Shot replay (part 2.8, RW-45) */
+#replay { position: absolute; inset: 0; overflow: auto; background: #0d120ffa; color: #fff; padding: max(16px, env(safe-area-inset-top)) 16px 24px; z-index: 6; }
+#replay > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+#replay h2 { margin: 0 auto 8px; }
+.replay-plot { display: block; width: 100%; height: auto; background: #ffffff08; border-radius: 8px; margin-bottom: 8px; }
+.replay-plot .los { stroke: #ffffff55; stroke-dasharray: 4 4; }
+.replay-plot .third { stroke: #ffffff22; }
+.replay-plot .flight { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.replay-plot .end { fill: var(--accent); }
+.replay-plot .lbl, .replay-plot .wind text { fill: #fffc; font-size: 12px; }
+.replay-plot .wind line { stroke: #8fc7ff; stroke-width: 2; }
+.replay-plot .wind circle { fill: #8fc7ff; }
+.replay-table { width: 100%; border-collapse: collapse; margin: 6px auto 12px; }
+.replay-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 8px 4px 0; }
+.replay-table td { padding: 4px 0; }
+#replay-open { font-weight: 700; }

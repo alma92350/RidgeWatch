@@ -2,6 +2,15 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.16.0 — 2026-11-30
+
+Phase 2, part 2.8: the polish pass. Phase 2 is complete.
+
+- **Shot replay** (after a recovery, R or the button): the flight from the side against your line of sight and from above with the crosswind in each third, the drop, the hold you used against the ideal hold, where the bullet struck against your aim, and grades for the trigger and the timing (in the natural pause, mid-breath, held breath, held too long). Lines and numbers only.
+- **The moment after:** the shot is followed by two seconds of stillness before you see and read what the animal did.
+- **The valley sounds alive:** a wind bed that rises with the wind, birdsong at first light and before dusk, crickets at night, and your heartbeat when the pulse is up. It all quietens when you settle behind the scope or hold your breath. Groups that flee call the alarm: a deer's bark, a boar's woof, heard late from far away.
+- **The five-minute rule** is now a test: from the start lookout, something worth glassing shows within five minutes in 19 of 20 contract herds.
+
 ## 0.15.0 — 2026-11-30
 
 Phase 2, parts 2.6 and 2.7: contracts and conduct.
