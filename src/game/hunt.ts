@@ -27,6 +27,10 @@ export interface HuntEvent {
   animal?: Animal;
   zone?: Zone | 'miss';
   check?: Check;
+  /** Trigger jerk at the break (shots only). */
+  jerk?: number;
+  /** A finishing shot on the animal being followed. */
+  finish?: boolean;
   t: number;
 }
 
@@ -109,13 +113,15 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   valley.add(birds);
 
   // ---- Aiming at animals, the clean-shot check ----
+  /** A wounded animal found bedded can be finished with a second shot. */
+  const finishable = (a: Animal): boolean => !!follow && follow.phase === 'bedded' && follow.animalId === a.id;
   function aimedAnimal(): Animal | null {
     const eye = valley.eye;
     const aim = valley.aimDir();
     let best: Animal | null = null;
     let bestAng = 0.02;
     for (const a of herd.animals) {
-      if (a.activity === 'bed' && !a.alive) continue;
+      if (a.activity === 'bed' && !a.alive && !finishable(a)) continue;
       const g = terrain.heightAt(a.x, a.z);
       const b = bodyOf(a, g);
       const d = { x: b.c.x - eye.x, y: b.c.y - eye.y, z: b.c.z - eye.z };
@@ -132,6 +138,16 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
 
   let lastCheck: Check | null = null;
   let checkAt = -1;
+  /** The animal in the rifle scope and since when: held there 3 s and let go without a shot is a shot passed up. */
+  let watched: { a: Animal; since: number; check: Check } | null = null;
+  const passedIds = new Set<number>();
+  function letGo(): void {
+    if (watched && clock - watched.since >= 3 && !passedIds.has(watched.a.id) && watched.a.alive) {
+      passedIds.add(watched.a.id);
+      emit({ kind: 'passed', animal: watched.a, check: watched.check });
+    }
+    watched = null;
+  }
   function renderCheck(): void {
     if (clock - checkAt < 0.25) return;
     checkAt = clock;
@@ -139,16 +155,21 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     if (!valley.scoped || binos) {
       el.textContent = '';
       lastCheck = null;
+      letGo();
       return;
     }
     const a = aimedAnimal();
     if (!a) {
       el.textContent = '';
       lastCheck = null;
+      letGo();
       return;
     }
+    if (watched && watched.a !== a) letGo();
     const c = cleanShotCheck({ eye: valley.eye, target: a, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour });
     lastCheck = c;
+    if (!watched) watched = { a, since: clock, check: c };
+    else watched.check = c;
     const name = `${a.species === 'deer' ? 'Deer' : 'Boar'}, ${a.age === 'young' ? 'young' : a.sex === 'f' ? 'female' : 'male'}`;
     const shown = o.assist === 'purist' ? c.issues.filter((i) => i.includes('backstop') || i.includes('skyline')) : c.issues;
     el.className = c.ok ? 'ok' : c.violation ? 'bad' : 'warn';
@@ -161,7 +182,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     const aim = valley.aimDir();
     const target = aimedAnimal();
     const check = target ? cleanShotCheck({ eye, target, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour }) : null;
-    const bodies = herd.animals.filter((a) => !(a.activity === 'bed' && !a.alive)).map((a) => ({ a, b: bodyOf(a, terrain.heightAt(a.x, a.z)) }));
+    const bodies = herd.animals.filter((a) => !(a.activity === 'bed' && !a.alive) || finishable(a)).map((a) => ({ a, b: bodyOf(a, terrain.heightAt(a.x, a.z)) }));
     const result = fireShot({
       origin: boreOrigin(eye, aim, rifle),
       dir: boreFrom(aim, zero + dial.elev + br.error.y, dial.wind + br.error.x),
@@ -186,11 +207,20 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     const hitAnimal = result.hit && result.hit !== 'ground' ? herd.animals[Number(result.hit)] : undefined;
     const zone: Zone | 'miss' = hitAnimal && result.impact ? zoneOf(bodyOf(hitAnimal, terrain.heightAt(hitAnimal.x, hitAnimal.z)), result.impact) : 'miss';
     const struck = hitAnimal ?? target;
+    if (hitAnimal && follow && finishable(hitAnimal) && zone !== 'graze') {
+      // The finishing shot: the follow-up goes on, now to recover it.
+      emit({ kind: 'shot', animal: hitAnimal, zone, check: check ?? undefined, jerk: br.jerk, finish: true });
+      follow.phase = 'down';
+      log.unshift('Finished it. Walk up and recover it (E).');
+      renderLog();
+      return { hit: result.hit, zone, los: true };
+    }
     if (result.impact) {
       const dist = Math.hypot(result.impact.x - eye.x, result.impact.z - eye.z);
       sound.impact(hitAnimal ? 'paper' : 'ground', result.time + dist / 343, dist);
     }
-    emit({ kind: 'shot', animal: struck ?? undefined, zone, check: check ?? undefined });
+    emit({ kind: 'shot', animal: struck ?? undefined, zone, check: check ?? undefined, jerk: br.jerk });
+    watched = null;
     if (struck) {
       outcome = outcomeOf(zone, () => rng.next());
       follow = startFollow(struck, zone);
@@ -454,6 +484,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       return fire({ error: { x: 0, y: 0 }, jerk: 0, motion: 0 }, ignoreGround);
     },
     inspect,
+    /** Animals watched in the scope and let go without a shot. */
+    get passed(): number {
+      return passedIds.size;
+    },
     dispose(): void {
       listeners.forEach((f) => f());
       for (const g of [signGroup, cone, trailGroup, siteMarker, birds]) valley.remove(g);

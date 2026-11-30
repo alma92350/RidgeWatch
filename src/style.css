@@ -137,3 +137,28 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #valley.hunt #range-card-wrap, #valley.hunt #range-book-wrap, #valley.hunt .dial-pad, #valley.hunt #range-focus, #valley.hunt #range-zones, #valley.hunt #range-wind { display: none !important; }
 #valley.bino #reticle { display: none !important; }
 #valley.hunt #range-log { list-style: none; padding-left: 8px; }
+
+/* Contracts (parts 2.6–2.7) */
+#briefing { margin-top: 12px; border-top: 1px solid #ffffff22; padding-top: 8px; }
+#briefing h3 { margin: 4px 0; color: var(--accent); }
+#briefing ul { margin: 4px 0 8px; padding-left: 20px; }
+#briefing .rules li { color: var(--muted); }
+.contract-list { padding-left: 20px; margin: 10px 0 0; color: var(--muted); font-size: 0.9rem; }
+.contract-list:empty { display: none; }
+.contract-list b { color: var(--accent); }
+#contract-bar { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: #000b; color: #fff; border-radius: 10px; padding: 6px 12px; font-size: 0.85rem; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; }
+#contract-title { font-weight: 800; color: var(--accent); }
+#contract-end { padding: 4px 10px; font-size: 0.85rem; }
+#contract-result { position: absolute; inset: 0; overflow: auto; background: var(--bg); padding: max(20px, env(safe-area-inset-top)) 16px 24px; z-index: 5; }
+#contract-result > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+#report-shots, #report-lines { list-style: none; padding: 0; }
+#report-shots li { padding: 6px 0; border-bottom: 1px solid #ffffff14; }
+#report-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid #ffffff10; }
+#report-lines .plus { color: #6fbf73; }
+#report-lines .minus { color: #e0533a; }
+#report-grade { font-size: 1.2rem; font-weight: 800; }
+#report-grade.ok { color: #6fbf73; }
+#report-grade.bad { color: #e0533a; }
+@media (max-width: 700px) { #contract-bar { top: auto; bottom: 150px; } }
+#report-shots label { display: flex; gap: 10px; align-items: center; margin: 0; }
+#report-shots input { width: 20px; height: 20px; flex: none; margin: 0; }

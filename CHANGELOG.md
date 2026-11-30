@@ -2,6 +2,17 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.15.0 — 2026-11-30
+
+Phase 2, parts 2.6 and 2.7: contracts and conduct.
+
+- **Take a contract** (menu, Hunt Pine Ridge): a briefing from the cull plan, either thinning the deer (one animal: a young of the year, a yearling, or an adult female without a fawn at foot) or the boar in the meadows (up to two young or yearlings). The briefing lists the protected animals: prime males, the lead sow, any sow with striped young, any female with young at foot. Take the young first, or neither.
+- **The day in the field**: a bar shows the order, what you have taken and the time left (15 minutes). "End the day" whenever you like.
+- **The report**: every shot is listed. You may untick one to leave it out, but the warden's record shows it anyway. An honest miss costs little; a hidden one costs a lot.
+- **Conduct**: each line of the result says what you did well or badly: clean-shot checks, trigger control, every shot checked at the strike site, follow-up done without pushing, clean kills, right class, protected animals respected, no orphaned young, groups put to flight. **Passing up a shot that isn't right scores as well as a clean cull**, and a blank day with a good look at the valley is a good day. Graded A to E; any violation caps the grade at D.
+- **Finishing shot**: a wounded animal found bedded can now be finished with a second, close shot, then recovered.
+- Your last contracts are listed under the hunt panel. Saves move to version 5 (old saves load as before).
+
 ## 0.14.0 — 2026-11-30
 
 Phase 2, parts 2.4 and 2.5: the hunt.
