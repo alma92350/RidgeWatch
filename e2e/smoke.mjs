@@ -82,6 +82,9 @@ for (const [name, ctxOpts] of [
   await page.waitForFunction(() => window.__ridgewatchStats?.() != null, null, { timeout: 30000 }).catch(() => {});
   const vs = await page.evaluate(() => window.__ridgewatchStats?.());
   check(!!vs && vs.calls > 0 && vs.triangles > 0, `${name}: valley renders (${vs?.calls} draw calls, ${Math.round((vs?.triangles ?? 0) / 1000)}k triangles)`);
+  // The herd (parts 2.2–2.3) lives in Pine Ridge.
+  await page.waitForFunction(() => window.__ridgewatchField?.herd?.animals?.length > 0, null, { timeout: 15000 }).catch(() => {});
+  check((await page.evaluate(() => window.__ridgewatchField?.herd?.animals?.length ?? 0)) >= 10, `${name}: Pine Ridge has a herd`);
   if (name === 'desktop') await page.keyboard.down('KeyZ');
   else await page.tap('#t-scope');
   await page.waitForTimeout(400);

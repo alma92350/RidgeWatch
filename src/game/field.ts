@@ -1,0 +1,62 @@
+import { HerdView } from '../render/herd';
+import type { Valley } from '../render/valley';
+import { spawnHerd, stepHerd, type Herd, type SpawnPlan, type Stimulus } from '../sim/animal';
+
+/**
+ * The field (plan parts 2.2–2.3): Pine Ridge with a living herd. The herd steps at 10 Hz from what the player
+ * does (position, speed, posture, footsteps, scope glint, shots); the view draws it every frame.
+ * Contract mode (part 2.7) builds on this.
+ */
+export interface FieldApi {
+  frame(dt: number): void;
+  herd: Herd;
+  /** Queue a sound the animals can hear this step (a shot: loudness 1). */
+  noise(x: number, z: number, loudness: number): void;
+  focus(i: number): void;
+  dispose(): void;
+}
+
+export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hour: number; lake: number | null; posture?: () => number }): FieldApi {
+  const start = valley.eye;
+  const herd = spawnHerd(o.seed, valley.terrainModel, start, o.plan, o.hour, o.lake);
+  // Grazers live in clearings: each group's home becomes a meadow (trees hidden around it).
+  const restoreTrees = herd.groups.map((g) => valley.treeField.clearNear(g.home.x, g.home.z, g.members.length > 1 ? 55 : 30));
+  const view = new HerdView(herd);
+  valley.add(view.group);
+  valley.lensOnly.push(view.group);
+  let acc = 0;
+  let last = valley.eye;
+  const noises: Stimulus['noises'] = [];
+  const api: FieldApi = {
+    herd,
+    noise(x, z, loudness) {
+      noises.push({ x, z, loudness });
+    },
+    frame(dt) {
+      acc += dt;
+      if (acc >= 0.1) {
+        const eye = valley.eye;
+        const speed = Math.hypot(eye.x - last.x, eye.z - last.z) / acc;
+        if (speed > 1) noises.push({ x: eye.x, z: eye.z, loudness: speed > 5 ? 0.08 : 0.025 });
+        stepHerd(herd, acc, { eye, speed, posture: o.posture ? o.posture() : 1, glint: valley.glint, noises: noises.splice(0) }, valley.terrainModel, valley.wind);
+        last = eye;
+        acc = 0;
+        const n = (s: string) => herd.animals.filter((a) => a.state === s).length;
+        valley.extraStats = `animals ${herd.animals.length} (${view.drawCalls} calls) · unaware ${n('unaware')} · curious ${n('curious')} · alert ${n('alert')} · fleeing ${n('spooked') + n('panic')}`;
+      }
+      view.update(herd, valley.terrainModel.heightAt, valley.windTime);
+    },
+    /** Debug: points the view at a group's lead animal. */
+    focus(i: number) {
+      const g = herd.groups[i];
+      const a = g ? herd.animals[g.members[0] as number] : undefined;
+      if (a) valley.aimAt(a.x, valley.terrainModel.heightAt(a.x, a.z) + 0.8, a.z);
+    },
+    dispose() {
+      restoreTrees.forEach((f) => f());
+      valley.remove(view.group);
+    },
+  };
+  (window as Window & { __ridgewatchField?: unknown }).__ridgewatchField = api;
+  return api;
+}

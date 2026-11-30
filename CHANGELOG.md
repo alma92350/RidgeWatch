@@ -2,6 +2,20 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.13.0 — 2026-11-30
+
+Phase 2, parts 2.2 and 2.3: the valley comes alive.
+
+- **Pine Ridge has a herd**: groups of deer led by an old doe with a sentinel that keeps watch, boar sounders led by a lead sow, and lone males, each group in its own clearing.
+- **They live by the clock**: deer graze at dawn and dusk and lie down at midday; boar root at night and lie up by day.
+- **They notice you** the way real animals would, each in its own way:
+  - **sight**: movement first, then your outline (standing shows more than crouching), and the flash of your scope when the sun is behind you;
+  - **sound**: footsteps nearby (running is loud), and shots that carry across the valley;
+  - **scent**: your smell drifts downwind; boar have the best noses.
+- Five states: unaware, curious (head up), alert (stares at you), spooked (runs) and panic. When one runs, the whole group runs, away from you, and settles somewhere new.
+- Approach slowly and low with the wind in your face and you can get close; walk in upright with the wind at your back and they will be gone.
+- The animals are still simple shapes (a whole herd is drawn cheaply). The stats corner shows how many are calm, curious, alert or fleeing.
+
 ## 0.12.0 — 2026-11-30
 
 Phase 2, part 2.1: Pine Ridge.
