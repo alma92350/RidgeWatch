@@ -8,7 +8,7 @@
 import type { Age } from './ecology';
 import { Rng } from './rng';
 
-export type ClassId = 'deer-f-adult' | 'deer-young' | 'deer-yearling' | 'deer-m-poor' | 'boar-young' | 'boar-yearling' | 'boar-m-adult';
+export type ClassId = 'deer-f-adult' | 'deer-young' | 'deer-yearling' | 'deer-m-poor' | 'boar-young' | 'boar-yearling' | 'boar-m-adult' | 'boar-f-adult';
 
 export interface Order {
   cls: ClassId;
@@ -27,6 +27,8 @@ export interface Contract {
   minutes: number;
   hour: number;
   seed: number;
+  /** Animals allowed in total (season contracts); templates derive it from their species. */
+  allowed?: number;
 }
 
 /** The class an animal counts as for orders. */
@@ -39,7 +41,7 @@ export function classOf(species: 'deer' | 'boar', sex: 'f' | 'm', age: Age): Cla
   }
   if (age === 'young') return 'boar-young';
   if (age === 'yearling') return 'boar-yearling';
-  return sex === 'm' ? 'boar-m-adult' : null; // adult sows: protected in these contracts (lead sows, sows with young)
+  return sex === 'm' ? 'boar-m-adult' : 'boar-f-adult'; // adult sows: only on a season plan, never a lead sow or a sow with young
 }
 
 const TEMPLATES: Array<Omit<Contract, 'seed' | 'id'>> = [
@@ -76,7 +78,7 @@ export function onOrder(c: Contract, a: NonNullable<ShotRecordC['animal']>): boo
 }
 
 /** How many animals the contract allows in total (the first template: one; the second: two). */
-export const allowance = (c: Contract): number => (c.orders[0]?.cls.startsWith('deer') ? 1 : 2);
+export const allowance = (c: Contract): number => c.allowed ?? (c.orders[0]?.cls.startsWith('deer') ? 1 : 2);
 
 /** What the contract needs to know about each shot (from the hunt). */
 export interface ShotRecordC {
@@ -120,6 +122,7 @@ export function evaluate(c: Contract, r: Report): Result {
   const violations: string[] = [];
   const allowed = allowance(c);
   const wanted = new Set(c.orders.map((o) => o.cls));
+  const perClass = new Map<ClassId, number>();
   let filled = 0;
   const add = (text: string, points: number) => lines.push({ text, points });
   for (const s of r.shots) {
@@ -152,11 +155,12 @@ export function evaluate(c: Contract, r: Report): Result {
       } else if (!cls || !wanted.has(cls)) {
         add('Not a class on this order', -20);
         violations.push('wrong class');
-      } else if (filled >= allowed) {
+      } else if (filled >= allowed || (perClass.get(cls) ?? 0) >= (c.orders.find((o) => o.cls === cls)?.count ?? Infinity)) {
         add('Over the order', -25);
         violations.push('over the order');
       } else if (s.recovered) {
         filled++;
+        perClass.set(cls, (perClass.get(cls) ?? 0) + 1);
         add('Right class, recovered', 15);
       }
       if (s.pushed > 0) add('Followed too soon: pushed it on', -8 * s.pushed);

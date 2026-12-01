@@ -2,6 +2,7 @@ import type { SaveData } from '../core/save';
 import { MAX_CONTRACTS } from '../core/save';
 import type { Animal } from '../sim/animal';
 import { allowance, evaluate, onOrder, type Contract, type Result, type ShotRecordC } from '../sim/contract';
+import type { Outcome } from '../sim/season';
 import type { FieldApi } from './field';
 import type { runHunt } from './hunt';
 
@@ -21,7 +22,21 @@ export function snapshot(a: Animal, field: FieldApi): NonNullable<ShotRecordC['a
 
 const describe = (a: ShotRecordC['animal']): string => (a ? `${a.species === 'deer' ? 'deer' : 'boar'}, ${a.age === 'young' ? 'young of the year' : `${a.age} ${a.sex === 'f' ? 'female' : 'male'}`}` : 'no animal');
 
-export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: SaveData, o: { persist(): void; onMenu(): void }) {
+/**
+ * Reconciliation input (ADR-04): every animal hit leaves the district, recovered or lost (a lost wounded
+ * animal still counts against the plan); the conduct report's violations are the rule breaks.
+ */
+export function outcomeOf(records: ShotRecordC[], result: Result, alarms: number): Outcome {
+  const removed = records
+    .filter((r) => r.animal && r.zone !== 'miss' && r.zone !== 'graze')
+    .map((r) => {
+      const a = r.animal as NonNullable<ShotRecordC['animal']>;
+      return { species: a.species, sex: a.sex, age: a.age, lead: a.species === 'boar' && a.sex === 'f' && a.role === 'lead' && a.age !== 'young' };
+    });
+  return { removed, breaks: result.violations.length, shots: records.length, alarms };
+}
+
+export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: SaveData, o: { persist(): void; onMenu(): void; onResult?: (r: Result, outcome: Outcome) => void }) {
   const records: ShotRecordC[] = [];
   let current: ShotRecordC | null = null;
   let seen = 0;
@@ -99,6 +114,7 @@ export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: Save
     $('report-lines').innerHTML = result.lines.map((l) => `<li><span>${l.text}</span><b class="${l.points >= 0 ? 'plus' : 'minus'}">${l.points >= 0 ? '+' : ''}${l.points}</b></li>`).join('');
     save.contracts.unshift({ id: c.id, title: c.title, at: new Date().toISOString(), grade: result.grade, score: result.score, filled: result.filled, allowed: result.allowed, violations: [...new Set(result.violations)] });
     save.contracts.length = Math.min(save.contracts.length, MAX_CONTRACTS);
+    o.onResult?.(result, outcomeOf(records, result, alarms));
     o.persist();
     return result;
   }

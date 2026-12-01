@@ -1,4 +1,5 @@
 import { normalizeBook, type DataBook } from '../sim/databook';
+import { normalizeSeason, type SeasonState } from '../sim/season';
 import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
 
 /**
@@ -6,7 +7,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -28,6 +29,8 @@ export interface SaveData {
   academy: string[];
   /** Contracts finished, newest first, at most 30 (v5). */
   contracts: ContractRecord[];
+  /** Season mode in Pine Ridge: the district, the plan, the season so far and its history (v6). */
+  season: SeasonState | null;
 }
 
 export interface ContractRecord {
@@ -54,6 +57,7 @@ export function newSave(now: Date = new Date()): SaveData {
     dataBook: {},
     academy: [],
     contracts: [],
+    season: null,
   };
 }
 
@@ -83,6 +87,10 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
   // v4 -> v5 (0.15.0): contracts finished.
   4: (d) => {
     if (!Array.isArray(d.contracts)) d.contracts = [];
+  },
+  // v5 -> v6 (0.18.0): season mode.
+  5: (d) => {
+    if (!('season' in d)) d.season = null;
   },
 };
 
@@ -150,6 +158,7 @@ function normalize(d: AnyRecord): SaveData {
     dataBook: normalizeBook(d.dataBook),
     academy: Array.isArray(d.academy) ? [...new Set(d.academy.filter((a): a is string => typeof a === 'string' && /^[a-z]{1,20}$/.test(a)))] : [],
     contracts: cleanContracts(d.contracts),
+    season: normalizeSeason(d.season),
   };
 }
 

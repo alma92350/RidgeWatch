@@ -1,6 +1,6 @@
 # Handoff: Ridgewatch development
 
-Last updated: 2026-12-01. Version 0.17.0 (phone layout): **Phases 0, 1 and 2 are built** (Phase 0: 0.1.0–0.4.0; Phase 1, the shot: 0.5.0–0.11.0, #2–#8; Phase 2, the living valley: 0.12.0–0.16.0, #9–#13). **Gates 0, 1 and 2 wait on people and devices** (section 3). Design: PRD v0.2, development plan v1, expert review.
+Last updated: 2026-12-01. Version 0.18.0 (Phase 3 under way: season mode and the cull plan board): **Phases 0, 1 and 2 are built** (Phase 0: 0.1.0–0.4.0; Phase 1, the shot: 0.5.0–0.11.0, #2–#8; Phase 2, the living valley: 0.12.0–0.16.0, #9–#13). **Gates 0, 1 and 2 wait on people and devices** (section 3). Design: PRD v0.2, development plan v1, expert review.
 Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement IDs RW-xx) and `docs/DEVELOPMENT-PLAN.md` (architecture, phases, gates).
 
 ## 1. Where the project stands
@@ -61,6 +61,7 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/sim/lessons.ts` | Part 1.7: `LESSONS` 1–4 (zero with a knocked-off scope, positions, trigger, wind) on `LessonRun` (steps complete from `ShotFact`s and the range state) |
 | Academy in the range | `RangeOptions.lesson`: setup (calm or steady crosswind via `rangeScene`, `zeroError`, starting position), a fact per landed shot, `#lesson` panel, `onLessonDone`; menu panel `#academy-list`; installed window goes fullscreen on entry |
 | Save v4 | `academy` (completed lesson ids); migration 3 → 4 tested |
+| Save v6 | `season` (SeasonState or null); migration 5 → 6 tested |
 | Save v5 | `contracts` (finished contracts, newest first, at most 30, cleaned on load); migration 4 → 5 tested |
 | `src/sim/heightmap.ts`, `tools/bake-district.ts`, `src/sim/district.ts`, `src/game/district.ts` | Part 2.1: baked 16-bit heightmaps (`npm run bake`, run by prebuild/predev into `public/districts/`, gitignored), `heightmapTerrain` (bilinear, same `Terrain` interface), `PINE_RIDGE`, `loadDistrict` (fetch, fall back to the seeded ground) |
 | `src/render/sky.ts` | Gradient sky dome with sun glow, lake plane, dawn mist sprites in hollows; terrain detail noise shader in `terrain.ts`; far-tree impostors in `Trees` (crossed triangles beyond 500 m, scaled by the camera's fov) |
@@ -71,6 +72,9 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/sim/contract.ts` | Parts 2.6–2.7: `Contract` (orders, rules, minutes, hour, seed), `makeContract(seed, n)` from two templates, `classOf`, `onOrder` (class on the order and not protected), `allowance`, `evaluate(contract, {shots, passed, alarms})` → conduct lines, score, grade A–E, violations |
 | `src/game/contract.ts` | Contract mode in the field: reads the hunt's events into shot records, counts justified passes and groups put to flight, the contract bar (order, time, End the day), the report (untick to leave a shot out) and the result; saves a `ContractRecord`; debug `window.__ridgewatchContract` (`records`, `end()`, `submit()`, `result`) |
 | Touch UI (0.17.0) | `index.html` `#touch-ui`: absolute thumb clusters (FIRE/Scope/Breath/zoom/Binos right, Walk/⋯ left), `#t-tray` (POS, SUP, FOC, BOOK, Scent), `#t-context` (Inspect/Recover/Read sign from `contextAction()` in `game/hunt.ts`, Dog, Replay). CSS classes on `#valley`: `range`, `hunt`, `scoped` (set by `Valley.setScoped`), `bino`; button classes `range-only`, `hunt-only`, `target-only`, `scoped-only`. Smoke `layoutCheck` guards overlaps and coverage on phones |
+| `src/sim/season.ts` | Parts 3.1–3.2: `SeasonState` (district, plan, taken, lead sows, breaks, outings, pressure, history), `newSeasonState` (opens in autumn), board rules (`closedPeriod`, `protectedClass`, `cells`, `adjustPlan`, `validateHarvest`), `forecast`, reconciliation (`scenePlan`, `reconcile`, `standing`, `remaining`, ADR-04), `othersTake` (85% of what is left), `endSeason`, `seasonContract`, `normalizeSeason` |
+| `src/sim/seasonjob.ts`, `src/workers/season.worker.ts`, `src/game/seasonclient.ts` | ADR-05: `runJob` (forecast, end) in a Worker with a main-thread fallback |
+| `src/ui/board.ts` | The season board: health and cause, plan table with steppers, forecast, outings, end of season and short report |
 | `src/sim/replay.ts` | Part 2.8 (RW-45): `teachShot` re-flies the shot (clean and as broken) and returns the side and top traces, crosswind thirds, drop, hold used against the ideal hold, impact against the aim, trigger and timing grades |
 | `src/ui/replay.ts` | `renderReplay`: the two SVG plots with wind arrows, and the table; no animal, no wound |
 | `src/ui/sound.ts` (2.8) | `ambience(dt, {hour, wind, duck, pulse})`: wind bed, birds at dawn and dusk, crickets at night, heartbeat over 95 bpm, ducked by the scope and a held breath; `alarm(species, distance)`: bark or woof, delayed by distance |

@@ -16,9 +16,10 @@ export interface FieldApi {
   dispose(): void;
 }
 
-export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hour: number; lake: number | null; posture?: () => number }): FieldApi {
+export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hour: number; lake: number | null; posture?: () => number; wariness?: number }): FieldApi {
   const start = valley.eye;
   const herd = spawnHerd(o.seed, valley.terrainModel, start, o.plan, o.hour, o.lake);
+  herd.wariness = o.wariness ?? 1;
   // Grazers live in clearings: each group's home becomes a meadow (trees hidden around it).
   const restoreTrees = herd.groups.map((g) => valley.treeField.clearNear(g.home.x, g.home.z, g.members.length > 1 ? 55 : 30));
   const view = new HerdView(herd);

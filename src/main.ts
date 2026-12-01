@@ -7,6 +7,8 @@ import { watchForUpdates } from './ui/updater';
 import { defaultTier, type Tier } from './render/tiers';
 import { ACTION_LIST, ACTIONS, bindings, keyName, rebind } from './ui/controls';
 import { allowance, makeContract, type Contract } from './sim/contract';
+import { newSeasonState, reconcile, scenePlan, seasonContract, type SeasonState } from './sim/season';
+import type { SpawnPlan } from './sim/animal';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -64,6 +66,10 @@ function leaveValley(): void {
   $('valley').hidden = true;
   $('menu').hidden = false;
   renderMenu();
+  if (backToBoard) {
+    backToBoard = false;
+    void showBoard();
+  }
 }
 
 async function enterValley(test: boolean): Promise<void> {
@@ -151,7 +157,7 @@ async function enterRange(lessonId?: string): Promise<void> {
 $('range-btn').addEventListener('click', () => void enterRange());
 
 // The hunt (parts 2.4–2.5): Pine Ridge at dawn with the herd and the rifle.
-async function enterHunt(contract?: Contract): Promise<void> {
+async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; wariness: number }): Promise<void> {
   $('valley-loading').hidden = false;
   const [{ Valley }, { loadDistrict }, { PINE_RIDGE }, { runField }, hunt, contracts] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/hunt'), import('./game/contract')]);
   const terrain = await loadDistrict(PINE_RIDGE);
@@ -182,10 +188,22 @@ async function enterHunt(contract?: Contract): Promise<void> {
   valley = v;
   inContract = true;
   const seed = contract ? contract.seed : Date.now() % 1_000_003;
-  field = runField(v, { seed, plan: { deerGroups: 3, boarGroups: 2, solitary: 2 }, hour: contract?.hour ?? 6.5, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1 });
+  field = runField(v, { seed, plan: season?.plan ?? { deerGroups: 3, boarGroups: 2, solitary: 2 }, hour: contract?.hour ?? 6.5, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness });
   h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys });
-  if (contract) k = contracts.runContract(contract, field, h, save, { persist: () => void store.write(save), onMenu: leaveValley });
+  if (contract)
+    k = contracts.runContract(contract, field, h, save, {
+      persist: () => void store.write(save),
+      onMenu: leaveValley,
+      // Season outings book what happened against the counts (ADR-04).
+      onResult: season ? (_r, outcome) => save.season && (save.season = reconcile(save.season, outcome).state) : undefined,
+    });
+  if (season) backToBoard = true;
   endQuiz = () => {
+    // Leaving a season outing early still books it: the day ends and the report goes in as it stands.
+    if (season && k && !k.result) {
+      k.end();
+      k.submit();
+    }
     k?.dispose();
     h?.dispose();
     field?.dispose();
@@ -194,6 +212,57 @@ async function enterHunt(contract?: Contract): Promise<void> {
   v.start();
 }
 $('hunt-btn').addEventListener('click', () => void enterHunt());
+
+// Season mode (parts 3.1–3.2): the board, outings from the plan, the season's end in the Worker.
+let backToBoard = false;
+async function showBoard(): Promise<void> {
+  const board = await import('./ui/board');
+  board.wireBoard();
+  if (!save.season) {
+    save.season = newSeasonState(Date.now() % 1_000_003);
+    store.write(save);
+  }
+  board.openBoard({
+    get: () => save.season as SeasonState,
+    set: (s) => {
+      save.season = s;
+      store.write(save);
+    },
+    goOut: () => {
+      const s = save.season;
+      if (!s) return;
+      const c = seasonContract(s);
+      const sc = scenePlan(s);
+      $('board').hidden = true;
+      void enterHunt(c, sc);
+    },
+    close: () => renderMenu(),
+  });
+}
+$('season-open').addEventListener('click', () => void showBoard());
+$('season-new').addEventListener('click', () => {
+  const b = $<HTMLButtonElement>('season-new');
+  if (b.dataset.sure !== '1') {
+    b.dataset.sure = '1';
+    b.textContent = 'Sure? This replaces your valley';
+    return;
+  }
+  b.dataset.sure = '';
+  b.textContent = 'Start a new valley';
+  save.season = newSeasonState(Date.now() % 1_000_003);
+  store.write(save);
+  void showBoard();
+});
+function renderSeasonPanel(): void {
+  const s = save.season;
+  $('season-new').hidden = !s;
+  $('season-open').textContent = s ? 'Open the season board' : 'Start season mode';
+  if (s) {
+    const last = s.history.at(-1);
+    const names: Record<string, string> = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' };
+    $('season-summary').textContent = `${names[last?.season ?? 'autumn']}, year ${last?.year ?? 1} · Health ${last?.health ?? '–'} (${last?.rank ?? ''}) · outings ${s.outings} of 3${s.district.suspended ? ' · licence suspended' : ''}`;
+  }
+}
 
 // Contracts (part 2.7): a briefing from the plan, then the day in the field, then the report.
 let briefed: Contract | null = null;
@@ -288,6 +357,7 @@ $('read-btn').addEventListener('click', () => void enterValley(true));
 
 function renderMenu(): void {
   renderContracts();
+  renderSeasonPanel();
   $('version').textContent = `v${APP_VERSION}`;
   $('standalone').textContent = isStandalone() ? 'installed app' : 'in the browser';
 

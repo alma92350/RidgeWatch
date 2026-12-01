@@ -47,6 +47,8 @@ export interface Harvest {
   /** Of the boar adult females removed, how many were lead sows (protected; breaks sounders). */
   leadSows?: number;
   wolves?: number;
+  /** Other rule breaks recorded in the field this season (over the plan, closed period, unsafe shots). */
+  breaks?: number;
 }
 
 export const DEER_K = 300;
@@ -147,6 +149,7 @@ export function stepSeason(prev: District, harvest: Harvest = {}): District {
   }
   // Adult females with dependent young (spring and summer) are protected.
   if ((season === 'spring' || season === 'summer') && (harvest.deer?.f?.[2] ?? 0) > 0) broken++;
+  broken += Math.max(0, Math.round(harvest.breaks ?? 0));
   if (d.t % 4 === 0) d.violations = 0;
   d.violations += broken;
   if (d.violations >= 3 && !d.suspended) {

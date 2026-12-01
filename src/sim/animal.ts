@@ -51,6 +51,8 @@ export interface Herd {
   animals: Animal[];
   groups: Group[];
   rng: number;
+  /** Hunting pressure in this district (part 3.1): 1 = undisturbed; higher notices faster. */
+  wariness?: number;
 }
 
 /** What the animals can sense of the player this step. */
@@ -148,7 +150,9 @@ export function spawnHerd(seed: number, terrain: Terrain, near: { x: number; z: 
   };
   for (let i = 0; i < plan.deerGroups; i++) groups.push(makeGroup(groups.length, 'deer', spot(), 4 + Math.floor(rng.next() * 4), rng, animals));
   for (let i = 0; i < plan.boarGroups; i++) groups.push(makeGroup(groups.length, 'boar', spot(), 4 + Math.floor(rng.next() * 4), rng, animals));
-  for (let i = 0; i < plan.solitary; i++) groups.push(makeSolitary(groups.length, i % 2 === 0 ? 'boar' : 'deer', spot(), rng, animals, i % 3 === 2 ? 'old' : 'adult'));
+  // Lone males alternate boar and deer; a district with none of one species gets none of it (part 3.1).
+  const loneOf = (i: number): 'deer' | 'boar' => (plan.boarGroups === 0 && plan.deerGroups > 0 ? 'deer' : plan.deerGroups === 0 && plan.boarGroups > 0 ? 'boar' : i % 2 === 0 ? 'boar' : 'deer');
+  for (let i = 0; i < plan.solitary; i++) groups.push(makeSolitary(groups.length, loneOf(i), spot(), rng, animals, i % 3 === 2 ? 'old' : 'adult'));
   return { t: 0, hour, animals, groups, rng: rng.state };
 }
 
@@ -204,6 +208,7 @@ export function stepHerd(h: Herd, dt: number, s: Stimulus, terrain: Terrain, win
       const reach = 30 + n.loudness * 1500;
       if (d < reach) gain += sense.hearing * n.loudness * (1 - d / reach) * (n.loudness >= 0.5 ? 1.6 : 2.5);
     }
+    gain *= h.wariness ?? 1;
     if (gain > 0.004) a.threat = { x: s.eye.x, z: s.eye.z };
     if (g.alarm > 0) gain = Math.max(gain, dt * 0.9);
     // A leaky score: faint, distant hints settle below the thresholds; only a strong or growing signal crosses them.
