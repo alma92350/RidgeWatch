@@ -389,6 +389,38 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     valley.setScope(on, on ? 7 : undefined);
   }
 
+  function callDog(): void {
+    if (!follow || follow.phase === 'none' || follow.phase === 'recovered' || follow.dog) return;
+    follow.dog = true;
+    log.unshift('The tracking dog is on the line: follow it along the trail.');
+    renderLog();
+    emit({ kind: 'dog' });
+  }
+
+  /** What E would do here and now (the touch context button shows it), or null. */
+  function contextAction(): string | null {
+    const eye = valley.eye;
+    if (follow) {
+      const a = herd.animals[follow.animalId] as Animal;
+      if (!follow.inspected && Math.hypot(eye.x - follow.site.x, eye.z - follow.site.z) < 8) return 'Inspect';
+      if (follow.phase === 'down' && Math.hypot(eye.x - a.x, eye.z - a.z) < 25) return 'Recover';
+    }
+    for (const sgn of signs) if (!sgn.read && Math.hypot(eye.x - sgn.x, eye.z - sgn.z) < 6) return 'Read sign';
+    return null;
+  }
+  let contextAt = -1;
+  function renderContext(): void {
+    if (clock - contextAt < 0.25) return;
+    contextAt = clock;
+    const label = contextAction();
+    const act = $('t-act');
+    act.hidden = !label;
+    if (label) act.textContent = label;
+    $('t-dog').hidden = !follow || follow.phase === 'none' || follow.phase === 'recovered' || follow.dog;
+    $('t-replay').hidden = !teach || follow?.phase !== 'recovered';
+    $('t-scent').classList.toggle('on', held.scent);
+  }
+
   function toggleReplay(open = !replayOpen): void {
     const el = $('replay');
     if (open && (!teach || follow?.phase !== 'recovered')) return;
@@ -413,13 +445,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     if (k === 'KeyE') return inspect();
     if (k === 'KeyR') return toggleReplay();
     if (k === 'Escape' && replayOpen) return toggleReplay(false);
-    if (k === 'KeyG' && follow && follow.phase !== 'none' && !follow.dog) {
-      follow.dog = true;
-      log.unshift('The tracking dog is on the line: follow it along the trail.');
-      renderLog();
-      emit({ kind: 'dog' });
-      return;
-    }
+    if (k === 'KeyG') return callDog();
     const a = actionFor(k, keys);
     if (!a || a === 'scope') return;
     e.preventDefault();
@@ -439,6 +465,11 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   });
   for (const t of ['pointerup', 'pointerleave', 'pointercancel']) on($('t-breath'), t, () => (held.breath = false));
   on($('replay-open'), 'click', () => toggleReplay(true));
+  on($('t-replay'), 'click', () => toggleReplay(true));
+  on($('t-act'), 'click', () => inspect());
+  on($('t-dog'), 'click', () => callDog());
+  on($('t-bino'), 'click', () => binoculars(!binos));
+  on($('t-scent'), 'click', () => (held.scent = !held.scent));
   on($('t-pos'), 'click', () => act('stance'));
   on($('t-sup'), 'click', () => act('support'));
   act('dialZero');
@@ -523,6 +554,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       for (const s of signs) if (!s.read && Math.hypot(eye.x - s.x, eye.z - s.z) < 3) inspect();
       stepFollow(dt);
       renderCheck();
+      renderContext();
     },
     get follow() {
       return follow;
@@ -577,6 +609,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       $('hunt-follow').textContent = '';
       $('replay').hidden = true;
       $('replay-open').hidden = true;
+      for (const id of ['t-act', 't-dog', 't-replay']) $(id).hidden = true;
       $('range-log').innerHTML = '';
       valley.viewOffset.yaw = valley.viewOffset.pitch = 0;
       (window as Window & { __ridgewatchHunt?: unknown }).__ridgewatchHunt = undefined;

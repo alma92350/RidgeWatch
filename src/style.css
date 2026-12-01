@@ -40,11 +40,8 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 #valley-top .ghost { background: #0009; }
 #mag { color: #fff; background: #0009; border-radius: 6px; padding: 4px 8px; font-variant-numeric: tabular-nums; }
 #stats { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); margin: 0; padding: 8px 10px; background: #000a; color: #d8f0d0; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; border-radius: 8px; white-space: pre; cursor: pointer; }
-#touch-ui { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: none; gap: 10px; }
-#touch-ui button { min-width: 64px; min-height: 64px; background: #000a; border-color: #fff4; border-radius: 14px; font-size: 1.1rem; }
 #hint { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; color: #fffc; background: #0008; padding: 4px 10px; border-radius: 6px; font-size: 0.8rem; white-space: nowrap; }
 @media (pointer: coarse) {
-  #touch-ui { display: flex; }
   #hint { display: none; }
 }
 
@@ -82,7 +79,6 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #range-flash { position: absolute; inset: 0; pointer-events: none; background: #fff; opacity: 0; }
 #range-flash.on { animation: muzzle 0.12s ease-out; }
 @keyframes muzzle { from { opacity: 0.18; } to { opacity: 0; } }
-#t-fire { min-width: 84px !important; min-height: 84px !important; font-weight: 800; background: #8a2a1ecc !important; }
 @media (pointer: fine) { .dial-pad { display: none; } }
 @media (max-height: 480px) { #range-hud { top: 50px; font-size: 0.75rem; } #range-log li:nth-child(n+4) { display: none; } }
 
@@ -97,9 +93,6 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #range-breath i { position: absolute; top: 0; bottom: 0; width: 6px; left: calc(var(--phase, 0) * 100% - 3px); background: #fff; border-radius: 3px; }
 #range-breath::after { content: ''; position: absolute; top: 0; bottom: 0; left: 78%; right: 0; background: #e8d9a055; }
 #range-breath.pause::after { background: #e8d9a0; }
-.range-only { display: none; }
-#valley.range .range-only { display: block; }
-#touch-ui { flex-wrap: wrap; justify-content: flex-end; max-width: 60vw; }
 
 /* Optics and data book (part 1.5) */
 #mirage { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) skewX(var(--lean, 0deg)); border-radius: 50%; pointer-events: none; opacity: 0; mix-blend-mode: screen; background: repeating-linear-gradient(90deg, #ffffff10 0 2px, transparent 2px 7px, #ffffff08 7px 9px, transparent 9px 15px); transition: opacity 0.3s; }
@@ -146,7 +139,7 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 .contract-list { padding-left: 20px; margin: 10px 0 0; color: var(--muted); font-size: 0.9rem; }
 .contract-list:empty { display: none; }
 .contract-list b { color: var(--accent); }
-#contract-bar { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: #000b; color: #fff; border-radius: 10px; padding: 6px 12px; font-size: 0.85rem; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; }
+#contract-bar { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: #000b; color: #fff; border-radius: 10px; padding: 6px 12px; font-size: 0.85rem; max-width: calc(100vw - 24px); flex-wrap: nowrap; justify-content: center; white-space: nowrap; }
 #contract-title { font-weight: 800; color: var(--accent); }
 #contract-end { padding: 4px 10px; font-size: 0.85rem; }
 #contract-result { position: absolute; inset: 0; overflow: auto; background: var(--bg); padding: max(20px, env(safe-area-inset-top)) 16px 24px; z-index: 5; }
@@ -159,7 +152,6 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #report-grade { font-size: 1.2rem; font-weight: 800; }
 #report-grade.ok { color: #6fbf73; }
 #report-grade.bad { color: #e0533a; }
-@media (max-width: 700px) { #contract-bar { top: auto; bottom: 150px; } }
 #report-shots label { display: flex; gap: 10px; align-items: center; margin: 0; }
 #report-shots input { width: 20px; height: 20px; flex: none; margin: 0; }
 
@@ -179,3 +171,57 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 .replay-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 8px 4px 0; }
 .replay-table td { padding: 4px 0; }
 #replay-open { font-weight: 700; }
+
+/* Touch controls (0.17.0): thumb clusters, secondary actions in a tray, context buttons only when they apply. */
+#touch-ui { position: absolute; inset: 0; pointer-events: none; display: none; --gap: 10px; --r: max(12px, env(safe-area-inset-right)); --l: max(12px, env(safe-area-inset-left)); --b: max(12px, env(safe-area-inset-bottom)); }
+@media (pointer: coarse) { #touch-ui { display: block; } }
+#touch-ui button { position: absolute; pointer-events: auto; min-width: 0; min-height: 0; width: 56px; height: 56px; padding: 0; background: #0009; border: 1px solid #fff4; border-radius: 16px; color: #fff; font-size: 0.95rem; font-weight: 600; }
+#touch-ui button[hidden], #touch-ui .range-only, #touch-ui .hunt-only, #touch-ui .target-only, #touch-ui .scoped-only { display: none; }
+#valley.range #touch-ui .range-only:not([hidden]), #valley.hunt #touch-ui .hunt-only:not([hidden]) { display: block; }
+#valley.range:not(.hunt) #touch-ui .target-only { display: block; }
+#valley:not(.scoped) #touch-ui .scoped-only { display: none !important; }
+#valley.bino #t-breath { display: none !important; }
+/* Right thumb: FIRE in the corner, Scope above it, Breath beside it, zoom and binoculars around. */
+#t-fire { right: var(--r); bottom: var(--b); width: 84px !important; height: 84px !important; border-radius: 50% !important; font-weight: 800 !important; font-size: 1.05rem !important; background: #8a2a1ecc !important; }
+#t-scope { right: calc(var(--r) + 14px); bottom: calc(var(--b) + 84px + var(--gap)); }
+#t-breath { right: calc(var(--r) + 84px + var(--gap)); bottom: var(--b); }
+#t-bino { right: calc(var(--r) + 14px); bottom: calc(var(--b) + 84px + 56px + var(--gap) * 2); }
+#t-zin, #t-zout { width: 44px !important; height: 44px !important; border-radius: 50% !important; font-size: 1.3rem !important; }
+#t-zin { right: calc(var(--r) + 84px + var(--gap)); bottom: calc(var(--b) + 84px + var(--gap) + 6px); }
+#t-zout { right: calc(var(--r) + 84px + 44px + var(--gap) * 2); bottom: calc(var(--b) + 84px + var(--gap) + 6px); }
+/* Left thumb: Walk, and the tray of less used actions. */
+#t-walk { left: var(--l); bottom: var(--b); width: 64px !important; height: 64px !important; border-radius: 50% !important; }
+#t-more { left: var(--l); bottom: calc(var(--b) + 64px + var(--gap)); width: 44px !important; height: 44px !important; border-radius: 50% !important; font-size: 1.3rem !important; }
+#valley:not(.range) #t-more { display: none; }
+#t-tray { position: absolute; left: calc(var(--l) + 44px + var(--gap)); bottom: calc(var(--b) + 64px + var(--gap)); display: flex; gap: 8px; pointer-events: auto; }
+#t-tray[hidden] { display: none; }
+#t-tray button { position: static !important; width: auto !important; min-width: 52px !important; height: 44px !important; padding: 0 10px !important; }
+/* Context: what you can do here and now. */
+#t-context { position: absolute; left: calc(var(--l) + 64px + var(--gap)); bottom: var(--b); display: flex; gap: 8px; pointer-events: none; }
+#t-context button { position: static !important; width: auto !important; height: 48px !important; padding: 0 14px !important; background: #2c3a22e6 !important; border-color: var(--accent) !important; color: #fff; }
+#t-context button:not([hidden]) { pointer-events: auto; }
+
+/* Phones: a lighter HUD. Only what helps the next decision stays on screen. */
+@media (pointer: coarse) {
+  #range-rifle, #replay-open { display: none !important; }
+  #valley.hunt #range-dial { display: none !important; }
+  #range-hud { gap: 4px; font-size: 0.78rem; width: min(260px, 42vw); min-width: 0; }
+  #range-hud > * { padding: 4px 7px; }
+  #range-log li:nth-child(n+3) { display: none; }
+  #contract-bar { gap: 8px; padding: 4px 6px 4px 10px; font-size: 0.8rem; flex-wrap: nowrap; top: max(8px, env(safe-area-inset-top)); left: auto; right: max(10px, env(safe-area-inset-right)); transform: none; bottom: auto; }
+  #contract-title { display: none; }
+  #contract-order .labels { display: none; }
+  #contract-end { padding: 4px 8px; min-height: 32px; }
+}
+@media (pointer: coarse) and (max-width: 600px) { #range-hud { width: min(240px, 58vw); } }
+#valley.scoped #touch-ui .scoped-only:not(.range-only):not([hidden]) { display: block; }
+@media (pointer: coarse) and (max-width: 600px) {
+  #range-hud .dial-pad { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 156px); }
+  #range-hud #range-wind { display: none; }
+}
+@media (pointer: coarse) {
+  #valley.range:not(.hunt) #t-more { bottom: var(--b); }
+  #valley.range:not(.hunt) #t-tray { bottom: var(--b); }
+  #range-hud #range-wind { display: none; }
+  #range-hud { max-height: calc(100% - 150px); overflow: hidden; }
+}

@@ -145,16 +145,26 @@
       </div>
       <pre id="stats"></pre>
       <div id="touch-ui">
-        <button id="t-zout" aria-label="Zoom out">−</button>
-        <button id="t-zin" aria-label="Zoom in">+</button>
-        <button id="t-scope">Scope</button>
         <button id="t-walk">Walk</button>
-        <button id="t-pos" class="range-only">POS</button>
-        <button id="t-sup" class="range-only">SUP</button>
-        <button id="t-breath" class="range-only">BREATH</button>
-        <button id="t-foc-in" class="range-only">FOC−</button>
-        <button id="t-foc-out" class="range-only">FOC+</button>
-        <button id="t-book" class="range-only">BOOK</button>
+        <button id="t-more" aria-label="More actions" aria-expanded="false">⋯</button>
+        <div id="t-tray" hidden>
+          <button id="t-pos" class="range-only">POS</button>
+          <button id="t-sup" class="range-only">SUP</button>
+          <button id="t-foc-in" class="target-only">FOC−</button>
+          <button id="t-foc-out" class="target-only">FOC+</button>
+          <button id="t-book" class="target-only">BOOK</button>
+          <button id="t-scent" class="hunt-only">Scent</button>
+        </div>
+        <div id="t-context">
+          <button id="t-act" hidden></button>
+          <button id="t-dog" hidden>Dog</button>
+          <button id="t-replay" hidden>Replay</button>
+        </div>
+        <button id="t-zout" class="scoped-only" aria-label="Zoom out">−</button>
+        <button id="t-zin" class="scoped-only" aria-label="Zoom in">+</button>
+        <button id="t-bino" class="hunt-only">Binos</button>
+        <button id="t-scope">Scope</button>
+        <button id="t-breath" class="range-only scoped-only">Breath</button>
         <button id="t-fire" class="fire" hidden>FIRE</button>
       </div>
       <div id="quiz" hidden>

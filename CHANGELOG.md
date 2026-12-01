@@ -2,6 +2,18 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.17.0 — 2026-12-01
+
+A clear screen on phones.
+
+- **Touch controls rebuilt around your thumbs:** a large round FIRE in the right corner, Scope above it, and Breath and zoom only while you look through the scope. In the hunt, Binos sits above Scope. Walk is on the left.
+- **Less used actions** (position, support, focus, data book, scent) are in a tray behind the **⋯** button.
+- **Context buttons** show only when they apply: Inspect at the strike site, Recover beside a downed animal, Read sign over fresh sign, Dog during a follow-up, Replay after a recovery. Phone players can now do everything the keyboard can.
+- **The hunt no longer shows range-only buttons** (focus, data book).
+- **Lighter HUD on phones:** no rifle name line, no dial line in the hunt, one wind line, the last two log messages. The contract bar is one small line in the top corner ("Taken 0 of 1 · 14:58 · End the day").
+- In portrait, the range's dial pad moves below the scope instead of over it.
+- The smoke test now checks, in landscape and portrait, that no button overlaps another or the HUD, and that the buttons cover under 14% of the screen (6–8 buttons, 5–7%).
+
 ## 0.16.0 — 2026-11-30
 
 Phase 2, part 2.8: the polish pass. Phase 2 is complete.

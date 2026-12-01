@@ -182,6 +182,8 @@ export class Valley {
   dispose(): void {
     cancelAnimationFrame(this.raf);
     this.cleanup.forEach((f) => f());
+    $('t-tray').hidden = true;
+    document.getElementById('valley')?.classList.remove('scoped');
     if (document.pointerLockElement) document.exitPointerLock();
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -318,6 +320,7 @@ export class Valley {
     this.scope.active = on;
     // toggleAttribute, not .hidden: the reticle is an SVG element, which has no `hidden` property.
     for (const id of ['reticle', 'scope-mask', 'mag']) document.getElementById(id)?.toggleAttribute('hidden', !on);
+    document.getElementById('valley')?.classList.toggle('scoped', on);
     this.layoutScope();
   }
 
@@ -434,6 +437,11 @@ export class Valley {
     hold('t-walk', (v) => (this.walkTouch = v));
     hold('t-fire', (v) => this.opts.onPrimary?.(v));
     on($('t-scope'), 'click', () => this.setScoped(!this.scope.active));
+    on($('t-more'), 'click', () => {
+      const tray = $('t-tray');
+      tray.hidden = !tray.hidden;
+      $('t-more').setAttribute('aria-expanded', String(!tray.hidden));
+    });
     on($('t-zin'), 'click', () => {
       this.scope.zoom(2);
       this.layoutScope();
