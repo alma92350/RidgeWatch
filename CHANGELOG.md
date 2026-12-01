@@ -2,6 +2,21 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.19.0 — 2026-12-01
+
+Phase 3, parts 3.3 and 3.4: the census as an estimate, and the season report.
+
+- **The census is an estimate.** The board shows deer and boar as a number with a **95% band**, the wolf pack, and the **browse-impact plots** (the early warning: they move before the counts do).
+  - Methods: dawn and night transects (always), last season's cull returns (free after a real cull), **dung counts** (good for deer) and **camera traps** (the best count of boar).
+  - Better methods narrow the band.
+  - Pay for next season's methods from the Conservancy **funds**: a grant each season, less 15 per rule break.
+- **The season report** when you end a season:
+  - **Why it changed:** each part of the Health Index that moved, by how many points, in words with the numbers. For example: "+8 Deer at 134% → 103% of what the habitat can carry: closer to the target band".
+  - **What was done:** your takes, the other hunters', rule breaks, fines, funds.
+  - **The valley over time:** a small map of the valley's four zones (north woods, meadows, ridge, lake shore) for each season, shaded from healthy to browsed or rooted, plus charts of the Health Index, the deer and boar census bands, and the browse plots.
+- The board also shows how the deer estimate and the browse plots have moved over the seasons.
+- Saves move to version 7 (old saves and valleys load as before).
+
 ## 0.18.0 — 2026-12-01
 
 Phase 3, parts 3.1 and 3.2: season mode and the cull plan board.

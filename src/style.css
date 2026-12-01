@@ -254,3 +254,33 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #contract-title { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; }
 #contract-order { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; }
 #contract-end { flex: none; }
+
+/* Census and season report (parts 3.3–3.4) */
+.census-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+@media (max-width: 640px) { .census-wrap { grid-template-columns: 1fr; } }
+#board-census { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#board-census th { text-align: left; color: var(--muted); font-weight: 600; padding: 3px 12px 3px 0; }
+#board-census .band { color: var(--muted); font-size: 0.85rem; }
+#board-census .over { color: #e8c25a; }
+#board-methods .check { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin: 6px 0; }
+#board-methods .check input { width: 20px; height: 20px; min-height: 0; flex: none; }
+#board-methods small { color: var(--muted); width: 100%; padding-left: 28px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin: 8px 0; }
+.chart { margin: 0; background: #ffffff08; border-radius: 10px; padding: 6px 8px; }
+.chart figcaption { font-size: 0.8rem; color: var(--muted); }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2.2; }
+.chart .band { fill: #e8d9a033; }
+.chart .dot { fill: var(--accent); }
+.chart .axis { stroke: #ffffff33; }
+.chart .limit { stroke: #e8c25a; stroke-dasharray: 4 3; }
+.chart .lbl { fill: #fff9; font-size: 9px; }
+.causes { list-style: none; padding: 0; }
+.causes li { padding: 4px 0; border-bottom: 1px solid #ffffff10; }
+.causes b { display: inline-block; min-width: 2.4em; }
+.causes .plus { color: #6fbf73; } .causes .minus { color: #e0533a; }
+.vmap { display: flex; gap: 6px; flex-wrap: wrap; }
+.vmap .tile { margin: 0; text-align: center; }
+.vmap svg { width: 64px; height: 64px; border-radius: 8px; display: block; }
+.vmap figcaption { font-size: 0.75rem; color: var(--muted); }
+#board-report h4 { margin: 14px 0 4px; color: var(--accent); }

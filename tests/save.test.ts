@@ -17,8 +17,8 @@ class MemoryStore implements KeyValueStore {
 describe('saves', () => {
   it('starts at the current version with the standard assist tier', () => {
     const s = newSave();
-    expect(SAVE_VERSION).toBe(6);
-    expect(s.version).toBe(6);
+    expect(SAVE_VERSION).toBe(7);
+    expect(s.version).toBe(7);
     expect(s.settings.assist).toBe('standard');
   });
 
@@ -75,7 +75,7 @@ describe('saves', () => {
     const v1 = { version: 1, createdAt: '2026-11-29T00:00:00.000Z', profile: { name: 'Alder' }, settings: { assist: 'purist', quality: 'low', reducedMotion: true, sound: false }, stats: { sessions: 4, lastExportAt: null } };
     const r = deserialize(JSON.stringify(v1));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(6);
+    expect(r.save.version).toBe(7);
     expect(r.save.profile.name).toBe('Alder');
     expect(r.save.academy).toEqual([]);
     expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false });
@@ -97,7 +97,7 @@ describe('saves', () => {
     const v4 = { version: 4, academy: ['zero', 'trigger'], settings: { assist: 'purist' } };
     const r = deserialize(JSON.stringify(v4));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(6);
+    expect(r.save.version).toBe(7);
     expect(r.save.academy).toEqual(['zero', 'trigger']);
     expect(r.save.contracts).toEqual([]);
     const good = { id: 'c1-0', title: 'Pine Ridge: thin the deer', at: '2026-11-30T06:00:00.000Z', grade: 'B', score: 78, filled: 1, allowed: 1, violations: [] };
@@ -110,13 +110,31 @@ describe('saves', () => {
     const v5 = { version: 5, contracts: [{ id: 'c1-0', title: 'T', at: '', grade: 'A', score: 90, filled: 1, allowed: 1, violations: [] }] };
     const r = deserialize(JSON.stringify(v5));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(6);
+    expect(r.save.version).toBe(7);
     expect(r.save.contracts.length).toBe(1);
     expect(r.save.season).toBeNull();
     const s = newSave();
     s.season = newSeasonState(3);
     const back = deserialize(serialize(s));
     expect(back.ok && back.save.season).toEqual(s.season);
+  });
+
+  it('migrates a v6 season to v7: keeps the district, plan and takes; adds methods, funds, tools and census bands', async () => {
+    const { newSeasonState } = await import('../src/sim/season');
+    const s = newSeasonState(4);
+    // A v6 season had none of the v7 fields.
+    const v6season: Record<string, unknown> = JSON.parse(JSON.stringify(s));
+    for (const k of ['methods', 'census', 'funds', 'tools']) delete v6season[k];
+    v6season.history = (v6season.history as Array<Record<string, unknown>>).map(({ deerEst, boarEst, impactPlot, funds, ...rest }) => (void [deerEst, boarEst, impactPlot, funds], rest));
+    const r = deserialize(JSON.stringify({ version: 6, season: v6season }));
+    if (!r.ok || !r.save.season) throw new Error('should load');
+    expect(r.save.version).toBe(7);
+    expect(r.save.season.district).toEqual(s.district);
+    expect(r.save.season.plan).toEqual(s.plan);
+    expect(r.save.season.methods).toEqual([]);
+    expect(r.save.season.funds).toBe(100);
+    expect(r.save.season.tools.collared).toEqual({ deer: 0, boar: 0 });
+    expect(r.save.season.census.deer.hi).toBeGreaterThan(0);
   });
 
   it('keeps a valid data book and drops malformed rows', () => {

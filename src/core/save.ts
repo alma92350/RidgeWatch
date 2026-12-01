@@ -7,7 +7,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -91,6 +91,16 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
   // v5 -> v6 (0.18.0): season mode.
   5: (d) => {
     if (!('season' in d)) d.season = null;
+  },
+  // v6 -> v7 (0.19.0): the season gains census methods, funds and the toolbox's state; history records gain
+  // the census bands. Missing fields take their defaults in normalizeSeason (no methods, 100 funds, no tools).
+  6: (d) => {
+    const s = d.season;
+    if (s && typeof s === 'object') {
+      const r = s as AnyRecord;
+      if (!Array.isArray(r.methods)) r.methods = [];
+      if (typeof r.funds !== 'number') r.funds = 100;
+    }
   },
 };
 
