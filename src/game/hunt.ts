@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { RIFLES, type RifleSpec } from '../content/gear';
+import { RIFLES, WREN, type RifleSpec } from '../content/gear';
+import { DART_RANGE, dartOutcome, DOSES, PURPOSE_LABEL, type DartOutcome, type Dose, type Purpose } from '../sim/tools';
 import type { AssistTier } from '../core/save';
 import { EYE, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body as ShooterBody } from '../body/shooter';
 import { newTrigger, recoilFactor, recoilOffset, squeeze, type Break } from '../body/trigger';
@@ -26,7 +27,7 @@ import type { FieldApi } from './field';
 export const HUNT_HINT = 'Click to look · W A S D walk · right mouse or Z: scope · B: binoculars · Q: scent · hold left mouse, release to fire · Shift: breath · C/X: stance/support · E: inspect · G: dog · R: replay';
 
 export interface HuntEvent {
-  kind: 'shot' | 'recovered' | 'lost' | 'inspected' | 'dog' | 'pushed' | 'passed';
+  kind: 'shot' | 'recovered' | 'lost' | 'inspected' | 'dog' | 'pushed' | 'passed' | 'darted';
   animal?: Animal;
   zone?: Zone | 'miss';
   check?: Check;
@@ -34,6 +35,8 @@ export interface HuntEvent {
   jerk?: number;
   /** A finishing shot on the animal being followed. */
   finish?: boolean;
+  /** What a dart did, once the sedated animal was reached (Wren outings). */
+  dart?: DartOutcome;
   t: number;
 }
 
@@ -43,17 +46,22 @@ export interface HuntOptions {
   sound?: boolean;
   keys?: Record<string, string>;
   onEvent?: (e: HuntEvent) => void;
+  /** A Wren outing (part 3.5): darts instead of bullets, for this purpose; `warm` raises the relocation risk. */
+  dart?: { purpose: Purpose; warm: boolean };
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 const compass = (dx: number, dz: number) => ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][Math.round(((Math.atan2(dz, dx) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
 
 export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
-  const rifle = RIFLES[o.rifle];
+  const dartMode = o.dart ?? null;
+  const rifle = dartMode ? WREN : RIFLES[o.rifle];
+  let dose: Dose = 'M';
+  const maxRange = dartMode ? DART_RANGE : undefined;
   const terrain = valley.terrainModel;
   const herd = field.herd;
   const keys = bindings(o.keys);
-  const zero = zeroAngle(rifle, 100);
+  const zero = zeroAngle(rifle, dartMode ? 30 : 100);
   const dial = { elev: 0, wind: 0 };
   const rng = Rng.stream(herd.rng + 11, 'cases');
   let body: ShooterBody = setPosition(newBody(herd.rng, 'standing', 'none'), 'standing', 'none');
@@ -85,7 +93,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
 
   $('valley').classList.add('range', 'hunt');
   $('range-hud').hidden = false;
-  $('range-rifle').textContent = `${rifle.name} · Pine Ridge`;
+  const rifleLine = () => ($('range-rifle').textContent = dartMode ? `Wren dart rifle · ${PURPOSE_LABEL[dartMode.purpose]} · dose ${dose}` : `${rifle.name} · Pine Ridge`);
+  rifleLine();
+  $('valley').classList.toggle('dart', !!dartMode);
+  $('t-dose').textContent = `Dose ${dose}`;
 
   // ---- Field sign, scent cone, birds (part 2.4) ----
   const signGroup = new THREE.Group();
@@ -177,7 +188,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       return;
     }
     if (watched && watched.a !== a) letGo();
-    const c = cleanShotCheck({ eye: valley.eye, target: a, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour });
+    const c = cleanShotCheck({ eye: valley.eye, target: a, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour, maxRange });
     lastCheck = c;
     if (!watched) watched = { a, since: clock, check: c };
     else watched.check = c;
@@ -192,7 +203,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     const eye = valley.eye;
     const aim = valley.aimDir();
     const target = aimedAnimal();
-    const check = target ? cleanShotCheck({ eye, target, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour }) : null;
+    const check = target ? cleanShotCheck({ eye, target, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour, maxRange }) : null;
     const bodies = herd.animals.filter((a) => !(a.activity === 'bed' && !a.alive) || finishable(a)).map((a) => ({ a, b: bodyOf(a, terrain.heightAt(a.x, a.z)) }));
     const result = fireShot({
       origin: boreOrigin(eye, aim, rifle),
@@ -212,9 +223,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     });
     const f = recoilFactor(body.stance, body.support);
     recoil = { start: clock, kick: rifle.recoil.kick * f.kick, settle: rifle.recoil.settle * f.settle };
-    sound.shot();
+    if (dartMode) sound.impact('paper', 0, 20);
+    else sound.shot();
     haptic(35);
-    field.noise(eye.x, eye.z, 1);
+    field.noise(eye.x, eye.z, dartMode ? 0.2 : 1);
     const hitAnimal = result.hit && result.hit !== 'ground' ? herd.animals[Number(result.hit)] : undefined;
     const zone: Zone | 'miss' = hitAnimal && result.impact ? zoneOf(bodyOf(hitAnimal, terrain.heightAt(hitAnimal.x, hitAnimal.z)), result.impact) : 'miss';
     const struck = hitAnimal ?? target;
@@ -249,6 +261,25 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     }
     emit({ kind: 'shot', animal: struck ?? undefined, zone, check: check ?? undefined, jerk: br.jerk });
     watched = null;
+    if (struck && dartMode) {
+      // A dart: a body hit sedates the animal after a short trot; a miss or a graze only startles it.
+      if (zone === 'miss' || zone === 'graze') {
+        pending.push({ at: clock + 2, text: `The dart ${zone === 'miss' ? 'missed' : 'glanced off'}: the ${struck.species} startled.` });
+        return { hit: result.hit, zone, los: !!target };
+      }
+      outcome = { zone: 'vitals', run: 40 + rng.next() * 40, down: 8, wounded: false, reaction: 'flinched at the dart and trotted off' };
+      follow = startFollow(struck, 'vitals');
+      follow.inspected = true;
+      siteMarker.position.set(struck.x, terrain.heightAt(struck.x, struck.z), struck.z);
+      siteMarker.visible = true;
+      trailGroup.count = 0;
+      struck.alive = false;
+      struck.activity = 'flee';
+      struck.heading = Math.atan2(struck.z - eye.z, struck.x - eye.x) + (rng.next() - 0.5) * 1.2;
+      teach = shotTeach;
+      pending.push({ at: clock + 2, text: `The ${struck.species} ${outcome.reaction}. Give the drug a minute, then walk up quietly.` });
+      return { hit: result.hit, zone, los: true };
+    }
     if (struck) {
       outcome = outcomeOf(zone, () => rng.next());
       follow = startFollow(struck, zone);
@@ -341,6 +372,22 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
         emit({ kind: 'inspected', zone: follow.zone });
         return;
       }
+      if (follow.phase === 'down' && Math.hypot(eye.x - a.x, eye.z - a.z) < 25 && dartMode) {
+        // Working on a sedated animal: the dose, the purpose and the day decide what happens.
+        const out = dartOutcome({ purpose: dartMode.purpose, animal: a, dose, warm: dartMode.warm, roll: rng.next() });
+        follow.phase = 'recovered';
+        emit({ kind: 'darted', animal: a, dart: out });
+        if (out.result === 'relocated') a.activity = 'bed';
+        else {
+          // Released: it gets up and goes back to its group.
+          a.alive = true;
+          a.activity = 'walk';
+          a.awareness = 0.6;
+        }
+        log.unshift(out.text);
+        renderLog();
+        return;
+      }
       if (follow.phase === 'down' && Math.hypot(eye.x - a.x, eye.z - a.z) < 25) {
         follow.phase = 'recovered';
         a.activity = 'bed';
@@ -352,18 +399,19 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       }
     }
     // Reading sign near a group's ground.
-    for (const s of signs) {
-      if (Math.hypot(eye.x - s.x, eye.z - s.z) < 6) {
-        const g = herd.groups[s.group];
-        if (!g) continue;
-        const lead = herd.animals[g.members[0] as number] as Animal;
-        const dir = compass(lead.x - s.x, lead.z - s.z);
-        log.unshift(`Fresh ${g.species === 'deer' ? 'slots and pellets' : 'rooting and tracks'}: ${g.members.length > 1 ? `a group of about ${g.members.length}` : 'a lone animal'}, the freshest toward the ${dir}.`);
-        renderLog();
-        s.read = true;
-        return;
-      }
-    }
+    for (const s of signs) if (Math.hypot(eye.x - s.x, eye.z - s.z) < 6 && readSign(s)) return;
+  }
+
+  /** Reads one patch of sign. Only reading: walking over sign never inspects a strike site or recovers. */
+  function readSign(s: (typeof signs)[number]): boolean {
+    const g = herd.groups[s.group];
+    if (!g) return false;
+    const lead = herd.animals[g.members[0] as number] as Animal;
+    const dir = compass(lead.x - s.x, lead.z - s.z);
+    log.unshift(`Fresh ${g.species === 'deer' ? 'slots and pellets' : 'rooting and tracks'}: ${g.members.length > 1 ? `a group of about ${g.members.length}` : 'a lone animal'}, the freshest toward the ${dir}.`);
+    renderLog();
+    s.read = true;
+    return true;
   }
 
   function act(a: Action): void {
@@ -389,6 +437,12 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     valley.setScope(on, on ? 7 : undefined);
   }
 
+  function cycleDose(): void {
+    dose = DOSES[(DOSES.indexOf(dose) + 1) % DOSES.length] ?? 'M';
+    rifleLine();
+    $('t-dose').textContent = `Dose ${dose}`;
+  }
+
   function callDog(): void {
     if (!follow || follow.phase === 'none' || follow.phase === 'recovered' || follow.dog) return;
     follow.dog = true;
@@ -403,7 +457,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     if (follow) {
       const a = herd.animals[follow.animalId] as Animal;
       if (!follow.inspected && Math.hypot(eye.x - follow.site.x, eye.z - follow.site.z) < 8) return 'Inspect';
-      if (follow.phase === 'down' && Math.hypot(eye.x - a.x, eye.z - a.z) < 25) return 'Recover';
+      if (follow.phase === 'down' && Math.hypot(eye.x - a.x, eye.z - a.z) < 25) return dartMode ? 'Work on it' : 'Recover';
     }
     for (const sgn of signs) if (!sgn.read && Math.hypot(eye.x - sgn.x, eye.z - sgn.z) < 6) return 'Read sign';
     return null;
@@ -444,6 +498,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     if (k === 'KeyQ') return void (held.scent = true);
     if (k === 'KeyE') return inspect();
     if (k === 'KeyR') return toggleReplay();
+    if (k === 'KeyV' && dartMode) return cycleDose();
     if (k === 'Escape' && replayOpen) return toggleReplay(false);
     if (k === 'KeyG') return callDog();
     const a = actionFor(k, keys);
@@ -470,6 +525,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   on($('t-dog'), 'click', () => callDog());
   on($('t-bino'), 'click', () => binoculars(!binos));
   on($('t-scent'), 'click', () => (held.scent = !held.scent));
+  on($('t-dose'), 'click', () => cycleDose());
   on($('t-pos'), 'click', () => act('stance'));
   on($('t-sup'), 'click', () => act('support'));
   act('dialZero');
@@ -551,7 +607,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
         groupAlarm[i] = g.alarm;
       });
       // Walking past sign reads it for you.
-      for (const s of signs) if (!s.read && Math.hypot(eye.x - s.x, eye.z - s.z) < 3) inspect();
+      for (const s of signs) if (!s.read && Math.hypot(eye.x - s.x, eye.z - s.z) < 3) readSign(s);
       stepFollow(dt);
       renderCheck();
       renderContext();
@@ -589,9 +645,17 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     /** Debug and tests: the clean-shot check on an animal from where the player stands now. */
     checkFor(id: number): Check | null {
       const a = herd.animals[id];
-      return a ? cleanShotCheck({ eye: valley.eye, target: a, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour }) : null;
+      return a ? cleanShotCheck({ eye: valley.eye, target: a, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour, maxRange }) : null;
     },
     replay: toggleReplay,
+    /** Debug and tests: the dose for the next dart. */
+    setDose(d: Dose): void {
+      dose = d;
+      rifleLine();
+    },
+    get dose() {
+      return dose;
+    },
     get replayOpen() {
       return replayOpen;
     },
@@ -603,7 +667,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       listeners.forEach((f) => f());
       for (const g of [signGroup, cone, trailGroup, siteMarker, birds]) valley.remove(g);
       sound.dispose();
-      $('valley').classList.remove('range', 'hunt', 'bino');
+      $('valley').classList.remove('range', 'hunt', 'bino', 'dart');
       $('range-hud').hidden = true;
       $('hunt-check').textContent = '';
       $('hunt-follow').textContent = '';

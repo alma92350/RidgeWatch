@@ -5,6 +5,8 @@ import { proposePlan, seasonOf } from '../sim/ecology';
 import { runSeasonJob } from '../game/seasonclient';
 import { METHODS, type Method } from '../sim/census';
 import { chart, reportHtml } from './report';
+import { canUseTool, toolContract } from '../sim/season';
+import { TOOL_COST, type Purpose } from '../sim/tools';
 
 /**
  * The season board (plan part 3.2; PRD "The cull plan"): the valley's health and its cause, the cull plan by
@@ -18,7 +20,7 @@ export const seasonName = (s: SeasonState): string => `${SEASON[seasonOf(s.distr
 export interface BoardHooks {
   get(): SeasonState;
   set(s: SeasonState): void;
-  goOut(): void;
+  goOut(purpose: Purpose | null): void;
   close(): void;
 }
 
@@ -54,9 +56,14 @@ export function renderBoard(): void {
       ? 'The plan is set for this season once you have gone out.'
       : `The Conservancy proposes ${planTotal(planOf(proposePlan(d)))} animals; your plan has ${planTotal(s.plan)}. Your outings are your share; other licensed hunters carry out about ${Math.round(OTHERS_FILL * 100)}% of the rest at the season's end. Numbers are controlled through females and young.`;
   const go = $<HTMLButtonElement>('board-go');
-  go.disabled = !canGoOut(s);
-  const c = seasonContract(s);
-  go.textContent = canGoOut(s) ? `Go out (${s.outings + 1} of ${OUTINGS})${c.allowed ? '' : ': watch only'}` : d.suspended ? 'Licence suspended' : 'No outings left';
+  const toolSel = $<HTMLSelectElement>('board-tool');
+  for (const opt of Array.from(toolSel.options)) if (opt.value !== 'rifle') opt.disabled = !canUseTool(s, opt.value as Purpose);
+  if (toolSel.selectedOptions[0]?.disabled) toolSel.value = 'rifle';
+  const purpose = toolSel.value === 'rifle' ? null : (toolSel.value as Purpose);
+  go.disabled = !canGoOut(s) || (purpose !== null && !canUseTool(s, purpose));
+  const c = purpose ? toolContract(s, purpose) : seasonContract(s);
+  go.textContent = !canGoOut(s) ? (d.suspended ? 'Licence suspended' : 'No outings left') : purpose ? `Go out with the Wren (${s.outings + 1} of ${OUTINGS})` : `Go out (${s.outings + 1} of ${OUTINGS})${c.allowed ? '' : ': watch only'}`;
+  toolSel.title = purpose ? `Each animal worked costs ${TOOL_COST[purpose]}; funds ${s.funds}` : '';
   $<HTMLButtonElement>('board-reset').hidden = !editable;
   void renderForecast(s);
 }
@@ -153,7 +160,11 @@ export function wireBoard(): void {
     renderBoard();
   });
   $('board-end').addEventListener('click', () => void onEnd());
-  $('board-go').addEventListener('click', () => hooks?.goOut());
+  $('board-go').addEventListener('click', () => {
+    const v = $<HTMLSelectElement>('board-tool').value;
+    hooks?.goOut(v === 'rifle' ? null : (v as Purpose));
+  });
+  $('board-tool').addEventListener('change', () => renderBoard());
   $('board-close').addEventListener('click', closeBoard);
   $('board-reset').addEventListener('click', () => {
     if (!hooks) return;

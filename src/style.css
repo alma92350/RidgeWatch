@@ -284,3 +284,20 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 .vmap svg { width: 64px; height: 64px; border-radius: 8px; display: block; }
 .vmap figcaption { font-size: 0.75rem; color: var(--muted); }
 #board-report h4 { margin: 14px 0 4px; color: var(--accent); }
+
+/* The Wren dart rifle (part 3.5) */
+#touch-ui .dart-only { display: none; }
+#valley.dart #touch-ui .dart-only:not([hidden]) { display: block; }
+
+/* Academy card lessons and valley transfer (part 3.6) */
+#card { position: fixed; inset: 0; background: var(--bg); overflow: auto; z-index: 20; padding: max(20px, env(safe-area-inset-top)) 16px 24px; }
+.card-box { max-width: 640px; margin: 0 auto; }
+#card-step { font-size: 1.1rem; line-height: 1.5; min-height: 6em; }
+#card-quiz button { display: block; width: 100%; text-align: left; margin: 8px 0; }
+#card-quiz button.right { border-color: #6fbf73; background: #6fbf7322; }
+#card-quiz button.wrong { border-color: #e0533a; background: #e0533a22; }
+#card-quiz .why { color: var(--muted); }
+#move-qr { background: #fff; padding: 8px; border-radius: 8px; image-rendering: pixelated; display: block; margin: 8px 0; }
+#move-input { width: min(100%, 28em); }
+.alert { border-left: 4px solid #e8c25a; padding-left: 10px; }
+#move-status { overflow-wrap: anywhere; word-break: break-all; }

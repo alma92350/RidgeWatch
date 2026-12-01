@@ -49,6 +49,10 @@ export interface Harvest {
   wolves?: number;
   /** Other rule breaks recorded in the field this season (over the plan, closed period, unsafe shots). */
   breaks?: number;
+  /** Adult deer females under fertility control this season (part 3.5): they bear no young. */
+  fertility?: number;
+  /** Animals lost with no record (poaching; Phase 4 cases): removed like a harvest, but nobody books them. */
+  unrecorded?: { deer?: Partial<Herd>; boar?: Partial<Herd> };
 }
 
 export const DEER_K = 300;
@@ -138,6 +142,8 @@ export function stepSeason(prev: District, harvest: Harvest = {}): District {
   // Harvest and the rules it breaks.
   applyHarvest(d.deer, harvest.deer);
   applyHarvest(d.boar, harvest.boar);
+  applyHarvest(d.deer, harvest.unrecorded?.deer);
+  applyHarvest(d.boar, harvest.unrecorded?.boar);
   const lead = Math.min(harvest.leadSows ?? 0, leadSows(prev));
   const wolvesShot = Math.min(d.wolves, Math.max(0, Math.round(harvest.wolves ?? 0)));
   d.wolves -= wolvesShot;
@@ -167,7 +173,7 @@ export function stepSeason(prev: District, harvest: Harvest = {}): District {
   // Births.
   if (season === 'spring') {
     // Up to 1.3 young per adult female in good condition (twins are common in the game's deer).
-    const adults = d.deer.f[2] + d.deer.f[3];
+    const adults = Math.max(0, d.deer.f[2] + d.deer.f[3] - Math.max(0, Math.round(harvest.fertility ?? 0)));
     const young = binom(rng, adults, Math.min(1, 1.3 * condition)) + binom(rng, adults, Math.max(0, 1.3 * condition - 1)) + binom(rng, d.deer.f[1], 0.35 * condition);
     const fy = binom(rng, young, 0.5);
     d.deer.f[0] += fy;

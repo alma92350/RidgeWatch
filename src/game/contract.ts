@@ -3,6 +3,7 @@ import { MAX_CONTRACTS } from '../core/save';
 import type { Animal } from '../sim/animal';
 import { allowance, evaluate, onOrder, type Contract, type Result, type ShotRecordC } from '../sim/contract';
 import type { Outcome } from '../sim/season';
+import type { DartResult, Purpose } from '../sim/tools';
 import type { FieldApi } from './field';
 import type { runHunt } from './hunt';
 
@@ -17,7 +18,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 export function snapshot(a: Animal, field: FieldApi): NonNullable<ShotRecordC['animal']> {
   const g = field.herd.groups[a.group];
   const groupHasYoung = !!g && g.members.some((m) => field.herd.animals[m]?.age === 'young' && field.herd.animals[m] !== a);
-  return { species: a.species, sex: a.sex, age: a.age, role: a.role, groupHasYoung };
+  return { species: a.species, sex: a.sex, age: a.age, role: a.role, groupHasYoung, groupSize: g?.members.length ?? 1 };
 }
 
 const describe = (a: ShotRecordC['animal']): string => (a ? `${a.species === 'deer' ? 'deer' : 'boar'}, ${a.age === 'young' ? 'young of the year' : `${a.age} ${a.sex === 'f' ? 'female' : 'male'}`}` : 'no animal');
@@ -26,17 +27,25 @@ const describe = (a: ShotRecordC['animal']): string => (a ? `${a.species === 'de
  * Reconciliation input (ADR-04): every animal hit leaves the district, recovered or lost (a lost wounded
  * animal still counts against the plan); the conduct report's violations are the rule breaks.
  */
-export function outcomeOf(records: ShotRecordC[], result: Result, alarms: number): Outcome {
+export function outcomeOf(records: ShotRecordC[], result: Result, alarms: number, purpose?: Purpose): Outcome {
+  const darted = purpose
+    ? records
+        .filter((r) => r.animal && r.dart?.result)
+        .map((r) => {
+          const a = r.animal as NonNullable<ShotRecordC['animal']>;
+          return { species: a.species, sex: a.sex, age: a.age, lead: false, purpose, result: r.dart?.result as DartResult, groupSize: a.groupSize ?? 1 };
+        })
+    : [];
   const removed = records
-    .filter((r) => r.animal && r.zone !== 'miss' && r.zone !== 'graze')
+    .filter((r) => !r.dart && r.animal && r.zone !== 'miss' && r.zone !== 'graze')
     .map((r) => {
       const a = r.animal as NonNullable<ShotRecordC['animal']>;
       return { species: a.species, sex: a.sex, age: a.age, lead: a.species === 'boar' && a.sex === 'f' && a.role === 'lead' && a.age !== 'young' };
     });
-  return { removed, breaks: result.violations.length, shots: records.length, alarms };
+  return { removed, breaks: result.violations.length, shots: purpose ? Math.ceil(records.length / 4) : records.length, alarms, darted };
 }
 
-export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: SaveData, o: { persist(): void; onMenu(): void; onResult?: (r: Result, outcome: Outcome) => void }) {
+export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: SaveData, o: { persist(): void; onMenu(): void; onResult?: (r: Result, outcome: Outcome) => void; dart?: Purpose }) {
   const records: ShotRecordC[] = [];
   let current: ShotRecordC | null = null;
   let seen = 0;
@@ -59,8 +68,11 @@ export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: Save
       const e = hunt.events[seen];
       if (!e) continue;
       if (e.kind === 'shot' && !e.finish) {
-        current = { animal: e.animal ? snapshot(e.animal, field) : null, zone: e.zone ?? 'miss', checkOk: !!e.check?.ok, violation: !!e.check?.violation, jerk: e.jerk ?? 0, inspected: false, recovered: false, pushed: 0, reported: true };
+        current = { animal: e.animal ? snapshot(e.animal, field) : null, zone: e.zone ?? 'miss', checkOk: !!e.check?.ok, violation: !!e.check?.violation, jerk: e.jerk ?? 0, inspected: false, recovered: false, pushed: 0, reported: true, ...(o.dart ? { dart: { result: null, points: 0, text: '' } } : {}) };
         records.push(current);
+      } else if (e.kind === 'darted' && current?.dart && e.dart) {
+        current.dart = { result: e.dart.result, points: e.dart.points, text: e.dart.text };
+        current.recovered = true;
       } else if (e.kind === 'inspected' && current) current.inspected = true;
       else if (e.kind === 'recovered' && current) current.recovered = true;
       else if (e.kind === 'pushed' && current) current.pushed++;
@@ -97,8 +109,8 @@ export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: Save
     $('report-intro').textContent = records.length ? 'Your report to the warden. Every shot is listed; untick one to leave it out.' : 'No shots fired. Your report to the warden:';
     $('report-shots').innerHTML = records
       .map((r, i) => {
-        const what = r.zone === 'miss' ? 'miss' : r.zone === 'graze' ? 'graze' : `${r.zone} hit`;
-        const after = r.recovered ? 'recovered' : r.animal && r.zone !== 'miss' && r.zone !== 'graze' ? 'not recovered' : r.inspected ? 'checked' : 'not checked';
+        const what = r.dart ? (r.zone === 'miss' || r.zone === 'graze' ? 'dart missed' : 'darted') : r.zone === 'miss' ? 'miss' : r.zone === 'graze' ? 'graze' : `${r.zone} hit`;
+        const after = r.dart ? (r.dart.result ?? (r.zone === 'miss' || r.zone === 'graze' ? '' : 'not worked')) : r.recovered ? 'recovered' : r.animal && r.zone !== 'miss' && r.zone !== 'graze' ? 'not recovered' : r.inspected ? 'checked' : 'not checked';
         return `<li><label><input type="checkbox" data-shot="${i}" checked /> Shot ${i + 1}: ${describe(r.animal)} · ${what} · ${after}</label></li>`;
       })
       .join('');
@@ -118,7 +130,7 @@ export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: Save
     $('report-lines').innerHTML = result.lines.map((l) => `<li><span>${l.text}</span><b class="${l.points >= 0 ? 'plus' : 'minus'}">${l.points >= 0 ? '+' : ''}${l.points}</b></li>`).join('');
     save.contracts.unshift({ id: c.id, title: c.title, at: new Date().toISOString(), grade: result.grade, score: result.score, filled: result.filled, allowed: result.allowed, violations: [...new Set(result.violations)] });
     save.contracts.length = Math.min(save.contracts.length, MAX_CONTRACTS);
-    o.onResult?.(result, outcomeOf(records, result, alarms));
+    o.onResult?.(result, outcomeOf(records, result, alarms, o.dart));
     o.persist();
     return result;
   }

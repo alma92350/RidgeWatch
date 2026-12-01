@@ -7,7 +7,9 @@ import { watchForUpdates } from './ui/updater';
 import { defaultTier, type Tier } from './render/tiers';
 import { ACTION_LIST, ACTIONS, bindings, keyName, rebind } from './ui/controls';
 import { allowance, makeContract, type Contract } from './sim/contract';
-import { newSeasonState, reconcile, scenePlan, seasonContract, type SeasonState } from './sim/season';
+import { newSeasonState, reconcile, scenePlan, seasonContract, toolContract, type SeasonState } from './sim/season';
+import { isWarm, type Purpose } from './sim/tools';
+import { seasonOf } from './sim/ecology';
 import type { SpawnPlan } from './sim/animal';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -157,7 +159,7 @@ async function enterRange(lessonId?: string): Promise<void> {
 $('range-btn').addEventListener('click', () => void enterRange());
 
 // The hunt (parts 2.4–2.5): Pine Ridge at dawn with the herd and the rifle.
-async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; wariness: number }): Promise<void> {
+async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; wariness: number; dart?: { purpose: Purpose; warm: boolean } }): Promise<void> {
   $('valley-loading').hidden = false;
   const [{ Valley }, { loadDistrict }, { PINE_RIDGE }, { runField }, hunt, contracts] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/hunt'), import('./game/contract')]);
   const terrain = await loadDistrict(PINE_RIDGE);
@@ -189,13 +191,14 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   inContract = true;
   const seed = contract ? contract.seed : Date.now() % 1_000_003;
   field = runField(v, { seed, plan: season?.plan ?? { deerGroups: 3, boarGroups: 2, solitary: 2 }, hour: contract?.hour ?? 6.5, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness });
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys });
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart });
   if (contract)
     k = contracts.runContract(contract, field, h, save, {
       persist: () => void store.write(save),
       onMenu: leaveValley,
       // Season outings book what happened against the counts (ADR-04).
       onResult: season ? (_r, outcome) => save.season && (save.season = reconcile(save.season, outcome).state) : undefined,
+      dart: season?.dart?.purpose,
     });
   if (season) backToBoard = true;
   endQuiz = () => {
@@ -228,13 +231,13 @@ async function showBoard(): Promise<void> {
       save.season = s;
       store.write(save);
     },
-    goOut: () => {
+    goOut: (purpose) => {
       const s = save.season;
       if (!s) return;
-      const c = seasonContract(s);
+      const c = purpose ? toolContract(s, purpose) : seasonContract(s);
       const sc = scenePlan(s);
       $('board').hidden = true;
-      void enterHunt(c, sc);
+      void enterHunt(c, { ...sc, dart: purpose ? { purpose, warm: isWarm(seasonOf(s.district), c.hour) } : undefined });
     },
     close: () => renderMenu(),
   });
@@ -294,13 +297,113 @@ function renderContracts(): void {
 
 // Academy (part 1.7): lessons 1–4, each starts the range with its own setup.
 async function renderAcademy(): Promise<void> {
-  const { LESSONS } = await import('./sim/lessons');
-  $('academy-list').innerHTML = LESSONS.map((l) => `<button data-lesson="${l.id}"><span>${l.title}<small>${l.summary}</small></span>${save.academy.includes(l.id) ? '<span class="done">✓</span>' : ''}</button>`).join('');
+  const [{ LESSONS }, { CARD_LESSONS }] = await Promise.all([import('./sim/lessons'), import('./content/cardlessons')]);
+  const done = (id: string) => (save.academy.includes(id) ? '<span class="done">✓</span>' : '');
+  $('academy-list').innerHTML =
+    LESSONS.map((l) => `<button data-lesson="${l.id}"><span>${l.title}<small>${l.summary}</small></span>${done(l.id)}</button>`).join('') +
+    CARD_LESSONS.map((l) => `<button data-card="${l.id}"><span>${l.title}<small>${l.summary}</small></span>${done(l.id)}</button>`).join('');
 }
 $('academy-list').addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-lesson]');
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-lesson],[data-card]');
   if (b?.dataset.lesson) void enterRange(b.dataset.lesson);
+  else if (b?.dataset.card) void openCard(b.dataset.card);
 });
+
+// Card lessons (part 3.6): a few cards, then one question; a right answer completes the lesson.
+async function openCard(id: string): Promise<void> {
+  const { CARD_LESSONS } = await import('./content/cardlessons');
+  const l = CARD_LESSONS.find((x) => x.id === id);
+  if (!l) return;
+  let step = 0;
+  const show = () => {
+    $('card-title').textContent = l.title;
+    const quiz = step >= l.steps.length;
+    $('card-step').textContent = quiz ? l.quiz.q : (l.steps[step] ?? '');
+    $('card-progress').textContent = quiz ? 'One question' : `${step + 1} of ${l.steps.length}`;
+    $('card-next').hidden = quiz;
+    const qz = $('card-quiz');
+    qz.hidden = !quiz;
+    if (quiz) qz.innerHTML = l.quiz.options.map((o, i) => `<button data-a="${i}">${o}</button>`).join('') + '<p class="why" hidden></p>';
+  };
+  $('card').hidden = false;
+  $('menu').hidden = true;
+  show();
+  $('card-next').onclick = () => {
+    step++;
+    show();
+  };
+  $('card-quiz').onclick = (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-a]');
+    if (!b) return;
+    const right = Number(b.dataset.a) === l.quiz.correct;
+    b.classList.add(right ? 'right' : 'wrong');
+    const why = $('card-quiz').querySelector<HTMLElement>('.why');
+    if (why) {
+      why.hidden = false;
+      why.textContent = right ? `Right. ${l.quiz.why}` : 'Not quite: read the cards again, or try another answer.';
+    }
+    if (right && !save.academy.includes(l.id)) {
+      save.academy.push(l.id);
+      store.write(save);
+      void renderAcademy();
+    }
+  };
+}
+$('card-close').addEventListener('click', () => {
+  $('card').hidden = true;
+  $('menu').hidden = false;
+});
+
+// Move a valley (part 3.6): the season as a QR code and link; bring one in from a link or code.
+async function openMove(): Promise<void> {
+  const [{ default: qrcode }, vc] = await Promise.all([import('qrcode-generator'), import('./core/valleycode')]);
+  const panel = $('move-panel');
+  panel.hidden = false;
+  panel.scrollIntoView({ block: 'start' });
+  const s = save.season;
+  $('move-qr').hidden = !s;
+  $('move-copy').hidden = !s;
+  $('move-status').textContent = s ? '' : 'No valley yet on this device: start season mode, or bring one here.';
+  if (s) {
+    const link = vc.valleyLink(location.href, await vc.valleyToCode(s));
+    const q = qrcode(0, 'L');
+    q.addData(link);
+    q.make();
+    $<HTMLImageElement>('move-qr').src = q.createDataURL(3, 8);
+    $('move-copy').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(link);
+        $('move-status').textContent = 'Link copied.';
+      } catch {
+        $('move-status').textContent = link;
+      }
+    };
+  }
+}
+async function importValley(text: string): Promise<void> {
+  const vc = await import('./core/valleycode');
+  const code = vc.valleyCodeFromText(text);
+  const v = code ? await vc.codeToValley(code) : null;
+  if (!v) {
+    $('move-status').textContent = 'That is not a valley code, or it was cut short.';
+    return;
+  }
+  save.season = v;
+  store.write(save);
+  $('move-status').textContent = 'Valley brought here.';
+  renderMenu();
+}
+$('season-move').addEventListener('click', () => void openMove());
+$('move-close').addEventListener('click', () => ($('move-panel').hidden = true));
+$('move-import').addEventListener('click', () => void importValley($<HTMLInputElement>('move-input').value));
+if (location.hash.includes('valley=')) {
+  // A valley link was opened here: offer it (it replaces this device's valley only when the player confirms).
+  void openMove().then(() => {
+    $<HTMLInputElement>('move-input').value = location.href;
+    $('move-status').textContent = 'A valley was shared with you: press "Bring it here" to replace the valley on this device.';
+    history.replaceState(null, '', location.pathname + location.search);
+  });
+}
 void renderAcademy();
 window.addEventListener('appinstalled', () => void requestPersistentStorage());
 

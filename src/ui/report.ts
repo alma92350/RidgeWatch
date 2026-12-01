@@ -57,6 +57,15 @@ export function valleyMap(rows: SeasonRecord[]): string {
   return `<div class="vmap">${rows.slice(-8).map(tile).join('')}</div><p class="note vmap-key">North woods (top) · meadows · ridge (bottom left) · lake shore. Green is healthy; brown is browsed or rooted.</p>`;
 }
 
+function toolsLine(before: SeasonState, after: SeasonState): string {
+  const moved = planTotal(before.moved);
+  const parts: string[] = [];
+  if (moved) parts.push(`${moved} deer relocated`);
+  if (before.tools.fertility.treated) parts.push(`${before.tools.fertility.treated} females under fertility control (${after.tools.fertility.seasons} season${after.tools.fertility.seasons === 1 ? '' : 's'} left)`);
+  if (before.tools.collared.deer + before.tools.collared.boar) parts.push(`${before.tools.collared.deer} deer and ${before.tools.collared.boar} boar in collared groups`);
+  return parts.length ? `<p>Toolbox: ${parts.join('; ')}.</p>` : '';
+}
+
 export function reportHtml(before: SeasonState, after: SeasonState): string {
   const h0 = health(before.district);
   const h1 = health(after.district);
@@ -74,6 +83,8 @@ export function reportHtml(before: SeasonState, after: SeasonState): string {
     ${lines.length ? `<ul class="causes">${lines.map((l) => `<li><b class="${l.points >= 0 ? 'plus' : 'minus'}">${l.points > 0 ? '+' : ''}${l.points || ''}</b> ${l.text}</li>`).join('')}</ul>` : '<p>Little changed: the valley held steady.</p>'}
     <h4>What was done</h4>
     <p>You took ${yours} in ${before.outings} outing${before.outings === 1 ? '' : 's'}; other licensed hunters took ${others}: ${rec.taken} of the ${planTotal(before.plan)} on the plan. ${fined ? `${fined} rule break${fined === 1 ? '' : 's'}: fined ${fined * 15}.` : 'No rule breaks.'}${after.district.suspended ? ' <b>Your licence is suspended for a year.</b>' : ''} Funds now ${after.funds}.</p>
+    ${toolsLine(before, after)}
+    ${rec.missing > 0 ? `<p class="alert"><b>Collared groups: ${rec.missing} animal${rec.missing === 1 ? '' : 's'} missing</b> with no cull, predator, disease or habitat cause on record. Someone may be taking animals unseen.</p>` : ''}
     <h4>The valley over time</h4>
     ${valleyMap(rows)}
     <div class="charts">

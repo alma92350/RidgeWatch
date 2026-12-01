@@ -1,6 +1,6 @@
 # Handoff: Ridgewatch development
 
-Last updated: 2026-12-01. Version 0.19.0 (Phase 3 under way: season mode, cull plan board, census, season report): **Phases 0, 1 and 2 are built** (Phase 0: 0.1.0–0.4.0; Phase 1, the shot: 0.5.0–0.11.0, #2–#8; Phase 2, the living valley: 0.12.0–0.16.0, #9–#13). **Gates 0, 1 and 2 wait on people and devices** (section 3). Design: PRD v0.2, development plan v1, expert review.
+Last updated: 2026-12-01. Version 0.20.0: **Phases 0–3 are built** (Phase 3, seasons and management: 0.18.0–0.20.0, #15–#17; 0.17.0 was a phone layout pass, #14). **Gates 0–3 wait on people and devices** (section 3). **Phases 0, 1 and 2 are built** (Phase 0: 0.1.0–0.4.0; Phase 1, the shot: 0.5.0–0.11.0, #2–#8; Phase 2, the living valley: 0.12.0–0.16.0, #9–#13). **Gates 0, 1 and 2 wait on people and devices** (section 3). Design: PRD v0.2, development plan v1, expert review.
 Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement IDs RW-xx) and `docs/DEVELOPMENT-PLAN.md` (architecture, phases, gates).
 
 ## 1. Where the project stands
@@ -61,6 +61,7 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/sim/lessons.ts` | Part 1.7: `LESSONS` 1–4 (zero with a knocked-off scope, positions, trigger, wind) on `LessonRun` (steps complete from `ShotFact`s and the range state) |
 | Academy in the range | `RangeOptions.lesson`: setup (calm or steady crosswind via `rangeScene`, `zeroError`, starting position), a fact per landed shot, `#lesson` panel, `onLessonDone`; menu panel `#academy-list`; installed window goes fullscreen on entry |
 | Save v4 | `academy` (completed lesson ids); migration 3 → 4 tested |
+| Save v8 | season `moved` (relocated this season), history `missing`; migration 7 → 8 tested |
 | Save v7 | season `methods`, `census`, `funds`, `tools` (collars, fertility, relocated); history records gain census bands and funds; migration 6 → 7 tested |
 | Save v6 | `season` (SeasonState or null); migration 5 → 6 tested |
 | Save v5 | `contracts` (finished contracts, newest first, at most 30, cleaned on load); migration 4 → 5 tested |
@@ -78,6 +79,10 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/ui/board.ts` | The season board: health and cause, plan table with steppers, forecast, outings, end of season and short report |
 | `src/sim/census.ts` | Part 3.3: `METHODS` (transect, returns, dung, camera: cost, log-error spread per species), `estimate` (inverse-variance combination in log space, 95% band, collars shrink the spread), `activeMethods`, `methodsCost`, `takeCensus` (seeded by district and season; browse plots with a small error) |
 | `src/sim/report.ts`, `src/ui/report.ts` | Part 3.4: `causeLines` (points per Health part, in words with numbers; sum ≈ the index change), `zoneShades` (four zones for the map); `chart`, `valleyMap`, `reportHtml` |
+| `src/sim/tools.ts` | Part 3.5: `Purpose` (relocate, fertility, collar), `TOOL_COST`, `DART_RANGE` 40 m, `rightDose`, `isWarm`, `dartOutcome` (dose, invasive refusal, overheating, purpose), `missingFromCollars` |
+| Wren in the hunt | `HuntOptions.dart`: the `WREN` spec (`content/gear.ts`), 30 m zero, 40 m check limit, quiet shot, sedation follow-up, "Work on it" (E) → `darted` event; V / tray Dose cycles the dose; `setDose` for tests. Contract records carry `dart`, and `evaluate` scores darts and never counts them as a cull; `outcomeOf(…, purpose)` lists `darted` for `reconcile` (funds, moved, collars, fertility) |
+| `src/core/valleycode.ts` | Part 3.6: `valleyToCode` (season without the census, last eight seasons), `codeToValley` (through `normalizeSeason`), `valleyLink` (`#valley=`), `valleyCodeFromText`; QR via `qrcode-generator` (as in Sixth Sky) |
+| `src/content/cardlessons.ts` | Academy lessons 5–6 on the board (cards + one question) |
 | `src/sim/replay.ts` | Part 2.8 (RW-45): `teachShot` re-flies the shot (clean and as broken) and returns the side and top traces, crosswind thirds, drop, hold used against the ideal hold, impact against the aim, trigger and timing grades |
 | `src/ui/replay.ts` | `renderReplay`: the two SVG plots with wind arrows, and the table; no animal, no wound |
 | `src/ui/sound.ts` (2.8) | `ambience(dt, {hour, wind, duck, pulse})`: wind bed, birds at dawn and dusk, crickets at night, heartbeat over 95 bpm, ducked by the scope and a held breath; `alarm(species, distance)`: bark or woof, delayed by distance |
@@ -114,7 +119,16 @@ Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwrigh
    - Contracts come from two templates; Phase 3 makes them from the valley's cull plan (`sim/ecology.ts`).
    - Ambience is synthesised and simple (wind bed, birds, crickets, heartbeat, alarm calls); a sound pass can come with the Phase 3 weather.
    - Only the first shot on an animal has a replay (a finishing shot does not).
-7. **Then Phase 3** (seasons and management, from 0.17.0), once Gate 2 passes or the owner decides to go on.
+7. **Gate 3 (owner, playtest; comprehension):**
+   - 80% of testers can explain why their valley grew or crashed, from the season report's cause lines.
+   - A full season on a phone in under 45 minutes: three outings of 12 minutes at most, plus the board and the report. Time a real one.
+   - The balance simulations run through the real game code: `tests/season.test.ts` (bots through the board, round trips) and `tests/census.test.ts` (bands contain the truth in at least 90% of seasons).
+   - QR transfer of a valley between two real devices (the smoke test covers two browser contexts).
+8. **Phase 3 follow-ups (code):**
+   - Collared groups are booked as a count per species, not tied to a group in the scene; Phase 4 cases (missing animals) can name the group.
+   - Pressure shifts wariness only; the PRD also wants animals' timing to shift (later feeding under pressure).
+   - Predator tools and habitat tools from the PRD toolbox are not built yet.
+9. **Then Phase 4** (the Quiet Bench cases, from 0.21.0), once Gate 3 passes or the owner decides to go on.
 
 ### Spike A findings (0.2.0, headless, exact draw calls and triangles)
 
