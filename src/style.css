@@ -301,3 +301,8 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #move-input { width: min(100%, 28em); }
 .alert { border-left: 4px solid #e8c25a; padding-left: 10px; }
 #move-status { overflow-wrap: anywhere; word-break: break-all; }
+
+/* The Quiet Bench (Phase 4) */
+.meter { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; }
+.meter i { flex: 1; height: 10px; background: #ffffff14; border-radius: 5px; overflow: hidden; }
+.meter b { display: block; height: 100%; background: linear-gradient(90deg, #6fbf73, #e8c25a 60%, #e0533a); }

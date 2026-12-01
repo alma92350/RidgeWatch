@@ -112,6 +112,7 @@ flowchart LR
 | ADR-03 | Animal data layout: plain typed arrays per species, not an entity-component framework (60 detailed animals; thousands abstract) | Phase 2 |
 | ADR-04 | Scene ↔ district reconciliation contract | Phase 3 |
 | ADR-05 | Ecology runs in a Worker between contracts; one function signature for Worker, Node and tests | Phase 3 |
+| ADR-06 | Person-safety lock on the predicted path (30 m radius, 80 m backstop) and one shared detection model for animals and watchers | Phase 4 |
 | ADR-07 | Shared code with Sixth Sky: copy and diverge (default), or a shared package | Phase 5 review |
 | ADR-08 | Co-op authority: host-authoritative snapshots at 30 Hz; the shooter's own scope runs locally and the shot is confirmed by the host | Phase 6 |
 
@@ -261,6 +262,8 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 | 4.4 | 0.29.0 | Interventions: tag round, safe disabling, rescue, block, signal; handoff scene at a distance | RW-11, RW-41 | Each intervention passes the safety lock |
 | 4.5 | 0.30.0 | `cases.ts` on the `Lesson` engine; evidence board; case opening from field clues and ecology anomalies | RW-11 | Clues and anomalies open cases |
 | 4.6 | 0.31.0 | **Arc 1, The Snare Line** (4 cases) | RW-13 (partial) | Each case passes its scripted completion and failure tests |
+
+**Delivery (2026-12-01):** the six parts ship as three pull requests: 4.1 + 4.2 (0.21.0), 4.3 + 4.4 (0.22.0), 4.5 + 4.6 (0.23.0). Phase 5 starts at 0.24.0.
 
 **Gate 4 (justice):** testers rate "justice felt earned" at 4 of 5, nobody describes the missions as "shooting people", and the safety-lock test passes.
 

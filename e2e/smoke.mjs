@@ -87,12 +87,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 8 && saved.stats.sessions >= 1, `${name}: save written (v8, sessions counted)`);
+  check(saved.version === 9 && saved.stats.sessions >= 1, `${name}: save written (v9, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 8, `${name}: export is a tagged v8 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 9, `${name}: export is a tagged v9 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -436,6 +436,7 @@ for (const [name, ctxOpts] of [
   await page.click('#report-close');
   await page.click('#board-close');
   check(/Health/.test((await page.locator('#season-summary').textContent()) ?? ''), `${name}: the menu summarises the season`);
+  check(/Bench|conduct|contracts/.test((await page.locator('#bench-standing').textContent()) ?? '') && (await page.locator('#bench-exposure').textContent()) === '0', `${name}: the Quiet Bench panel shows the standing and Exposure 0`);
   // Move the valley (part 3.6): a QR code and link; a second browser brings it in.
   await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no clipboard')); });
   await page.click('#season-move');

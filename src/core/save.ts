@@ -1,5 +1,6 @@
 import { normalizeBook, type DataBook } from '../sim/databook';
 import { normalizeSeason, type SeasonState } from '../sim/season';
+import { newBench, normalizeBench, type BenchState } from '../sim/bench';
 import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
 
 /**
@@ -7,7 +8,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -31,6 +32,8 @@ export interface SaveData {
   contracts: ContractRecord[];
   /** Season mode in Pine Ridge: the district, the plan, the season so far and its history (v6). */
   season: SeasonState | null;
+  /** The Quiet Bench: persistent Exposure and case files (v9). */
+  bench: BenchState;
 }
 
 export interface ContractRecord {
@@ -58,6 +61,7 @@ export function newSave(now: Date = new Date()): SaveData {
     academy: [],
     contracts: [],
     season: null,
+    bench: newBench(),
   };
 }
 
@@ -109,6 +113,10 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
       const r = s as AnyRecord;
       if (!r.moved || typeof r.moved !== 'object') r.moved = { deer: { f: [0, 0, 0, 0], m: [0, 0, 0, 0] }, boar: { f: [0, 0, 0, 0], m: [0, 0, 0, 0] } };
     }
+  },
+  // v8 -> v9 (0.21.0): the Quiet Bench (Exposure, case files).
+  8: (d) => {
+    if (!d.bench || typeof d.bench !== 'object') d.bench = { exposure: 0, cases: {} };
   },
 };
 
@@ -177,6 +185,7 @@ function normalize(d: AnyRecord): SaveData {
     academy: Array.isArray(d.academy) ? [...new Set(d.academy.filter((a): a is string => typeof a === 'string' && /^[a-z]{1,20}$/.test(a)))] : [],
     contracts: cleanContracts(d.contracts),
     season: normalizeSeason(d.season),
+    bench: normalizeBench(d.bench),
   };
 }
 
