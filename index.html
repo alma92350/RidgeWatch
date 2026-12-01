@@ -63,6 +63,15 @@
         </div>
       </section>
 
+      <section class="panel" id="season-panel">
+        <h2>Season mode: Pine Ridge</h2>
+        <p id="season-summary">Manage the valley season by season: set the cull plan by sex and age class, go out up to three times, then end the season and see what changed, and why.</p>
+        <div class="row">
+          <button id="season-open" class="primary">Open the season board</button>
+          <button id="season-new" hidden>Start a new valley</button>
+        </div>
+      </section>
+
       <section class="panel" id="hunt-panel">
         <h2>Hunt Pine Ridge</h2>
         <p>Walk the valley at dawn, glass with binoculars, read the sign and the wind, and take a clean shot, or none. After a hit, mark, wait, check the strike site and follow up.</p>
@@ -129,6 +138,21 @@
       <footer><span id="version"></span> · <span id="standalone"></span></footer>
     </main>
 
+    <div id="board" hidden>
+      <div class="board-head"><h2 id="board-title"></h2><button id="board-close">Menu</button></div>
+      <p id="board-health"></p>
+      <p id="board-status" class="note"></p>
+      <div id="board-report" hidden></div>
+      <h3>Cull plan</h3>
+      <table id="board-plan"></table>
+      <p id="board-note" class="note"></p>
+      <div id="board-forecast"></div>
+      <div class="row board-actions">
+        <button id="board-go" class="primary">Go out</button>
+        <button id="board-reset">Use the proposed plan</button>
+        <button id="board-end">End the season</button>
+      </div>
+    </div>
     <div id="valley" hidden>
       <canvas id="view" aria-label="View over the valley"></canvas>
       <div id="scope-mask" hidden></div>

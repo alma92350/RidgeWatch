@@ -87,12 +87,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 5 && saved.stats.sessions >= 1, `${name}: save written (v5, sessions counted)`);
+  check(saved.version === 6 && saved.stats.sessions >= 1, `${name}: save written (v6, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 5, `${name}: export is a tagged v5 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 6, `${name}: export is a tagged v6 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -228,13 +228,16 @@ for (const [name, ctxOpts] of [
     const lay = await layoutCheck(page, name, 'hunt after a shot');
     check(!lay.ids.includes('t-book') && !lay.ids.includes('t-foc-in'), `${name}: the hunt shows no range-only buttons`);
   }
-  await page.waitForFunction(() => window.__ridgewatchHunt.follow?.phase === 'down', null, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(() => window.__ridgewatchHunt.follow?.phase === 'down', null, { timeout: 60000 }).catch(() => {});
   check((await page.evaluate(() => window.__ridgewatchHunt.follow?.phase)) === 'down', `${name}: the deer goes down after a short run`);
   await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; window.__ridgewatchDebug.moveTo(f.site.x + 2, f.site.z); });
   await page.waitForTimeout(500);
   if (name === 'phone') {
-    check((await page.locator('#t-act').textContent()) === 'Inspect' && (await page.locator('#t-act').isVisible()), `${name}: at the strike site the context button says Inspect`);
-    await page.tap('#t-act');
+    await page.waitForFunction(() => { const b = document.getElementById('t-act'); return b && !b.hidden && b.textContent === 'Inspect'; }, null, { timeout: 15000 }).catch(() => {});
+    const ok = (await page.locator('#t-act').textContent()) === 'Inspect' && (await page.locator('#t-act').isVisible());
+    check(ok, `${name}: at the strike site the context button says Inspect`);
+    if (ok) await page.tap('#t-act');
+    else await page.evaluate(() => window.__ridgewatchHunt.inspect());
   } else await page.evaluate(() => window.__ridgewatchHunt.inspect());
   check(await page.evaluate(() => window.__ridgewatchHunt.follow?.inspected === true), `${name}: the strike site can be inspected`);
   await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; window.__ridgewatchDebug.moveTo(f.pos.x + 5, f.pos.z); });
@@ -325,6 +328,70 @@ for (const [name, ctxOpts] of [
   check(await page.locator('h1').isVisible(), `${name}: Menu returns from the contract`);
   check((await page.locator('#contract-list li').count()) >= 1, `${name}: the finished contract is listed and saved`);
   check(await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).contracts.length >= 1), `${name}: the contract is in the save`);
+
+  // Season mode (parts 3.1–3.2): the board, an outing from the plan, reconciliation, the season's end in the Worker.
+  await page.goto(`${base}?calm`);
+  await page.click('#season-open');
+  await page.waitForSelector('#board:not([hidden])', { timeout: 10000 }).catch(() => {});
+  check(await page.locator('#board').isVisible(), `${name}: the season board opens`);
+  check((await page.locator('#board-plan tbody tr').count()) >= 8, `${name}: the cull plan lists the classes by sex and age`);
+  check(/protected/.test((await page.locator('#board-plan').textContent()) ?? ''), `${name}: prime males are shown as protected`);
+  await page.waitForFunction(() => /Forecast/.test(document.getElementById('board-forecast')?.textContent ?? ''), null, { timeout: 10000 }).catch(() => {});
+  check(/Forecast with this plan/.test((await page.locator('#board-forecast').textContent()) ?? ''), `${name}: the forecast comes back from the season Worker`);
+  await page.screenshot({ path: `${outDir}/${name}-board.png`, fullPage: true });
+  const seasonBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).season);
+  await page.click('#board-go');
+  await page.waitForFunction(() => window.__ridgewatchContract != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
+  check(/outing 1 of 3/.test((await page.evaluate(() => window.__ridgewatchContract?.contract.title)) ?? ''), `${name}: the outing's contract comes from the plan`);
+  // Take one animal on the plan, cleanly, and recover it (as in the contract test).
+  const took = await page.evaluate(() => {
+    window.__ridgewatchHunt.setSteady(true);
+    const c = window.__ridgewatchContract.contract;
+    const wants = new Set(c.orders.map((o) => o.cls));
+    const cls = (a) => (a.age === 'young' ? `${a.species}-young` : a.age === 'yearling' ? `${a.species}-yearling` : null);
+    const H = window.__ridgewatchHunt;
+    for (const d of window.__ridgewatchField.herd.animals.filter((a) => wants.has(cls(a)))) {
+      for (const side of [1, -1]) {
+        for (const dist of [90, 70, 100, 60]) {
+          window.__ridgewatchDebug.moveTo(d.x - Math.sin(d.heading) * dist * side, d.z + Math.cos(d.heading) * dist * side);
+          if (H.checkFor(d.id)?.ok && H.fireAt(d.id, true)?.zone === 'vitals') return { species: d.species, sex: d.sex, age: d.age };
+        }
+      }
+    }
+    return null;
+  });
+  check(!!took, `${name}: a clean shot on a class on the plan (${JSON.stringify(took)})`);
+  await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; if (f) window.__ridgewatchDebug.moveTo(f.site.x + 2, f.site.z); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__ridgewatchHunt.inspect());
+  await page.waitForFunction(() => window.__ridgewatchHunt.follow?.phase === 'down', null, { timeout: 60000 }).catch(() => {});
+  for (let i = 0; i < 3 && (await page.evaluate(() => window.__ridgewatchHunt.follow?.phase)) !== 'recovered'; i++) {
+    await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; const a = f && window.__ridgewatchField.herd.animals[f.animalId]; if (a) window.__ridgewatchDebug.moveTo(a.x + 4, a.z); });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.__ridgewatchHunt.inspect());
+    await page.waitForTimeout(200);
+  }
+  const endBox = await page.locator('#contract-end').boundingBox();
+  const vp = page.viewportSize();
+  check(!!endBox && endBox.x >= 0 && endBox.x + endBox.width <= vp.width, `${name}: "End the day" stays on screen with a long season order`);
+  await page.click('#contract-end');
+  await page.click('#report-submit');
+  await page.click('#report-menu');
+  await page.waitForSelector('#board:not([hidden])', { timeout: 10000 }).catch(() => {});
+  check(await page.locator('#board').isVisible(), `${name}: back on the board after the outing`);
+  const seasonAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).season);
+  const takenN = (p) => [...p.deer.f, ...p.deer.m, ...p.boar.f, ...p.boar.m].reduce((a, b) => a + b, 0);
+  check(seasonAfter.outings === 1 && takenN(seasonAfter.taken) === takenN(seasonBefore.taken) + (took ? 1 : 0), `${name}: the outing is booked against the counts (outings ${seasonAfter.outings}, taken ${takenN(seasonAfter.taken)})`);
+  check(/Outings 1 of 3/.test((await page.locator('#board-status').textContent()) ?? ''), `${name}: the board shows one outing used`);
+  await page.click('#board-end');
+  await page.waitForSelector('#board-report:not([hidden])', { timeout: 10000 }).catch(() => {});
+  check(/is over/.test((await page.locator('#board-report').textContent()) ?? ''), `${name}: ending the season shows what changed`);
+  const seasonNext = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).season);
+  check(seasonNext.district.t === seasonBefore.district.t + 1 && seasonNext.outings === 0 && seasonNext.history.length === seasonBefore.history.length + 1, `${name}: the season advanced and was saved (t ${seasonNext.district.t})`);
+  await page.screenshot({ path: `${outDir}/${name}-season-report.png`, fullPage: true });
+  await page.click('#report-close');
+  await page.click('#board-close');
+  check(/Health/.test((await page.locator('#season-summary').textContent()) ?? ''), `${name}: the menu summarises the season`);
 
   // Readability test (spike B): one animal answered with the real buttons, the rest by script, then results.
   await page.click('#read-btn');

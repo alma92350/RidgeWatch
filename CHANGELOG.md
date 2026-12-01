@@ -2,6 +2,25 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.18.0 — 2026-12-01
+
+Phase 3, parts 3.1 and 3.2: season mode and the cull plan board.
+
+- **Season mode: Pine Ridge** (menu): manage the valley season by season. It opens in autumn, when the deer season opens.
+- **The season board:**
+  - the valley's Health and its biggest problem in words;
+  - the Conservancy's cull plan by sex and age class, which you can adjust within limits;
+  - a forecast of the Health Index for your plan (next season and a year out, with a range) and warnings when a plan is too heavy, too light, skews the herd, or lets the boar spread.
+- **The rules on the board:**
+  - prime males are protected and lead sows are never on a plan;
+  - the deer season is closed in spring and summer, while the young are small; boar are open all year;
+  - three rule breaks in a year suspend the licence for a year, and you cannot go out until it lifts.
+- **Outings:** up to three per season. Each is a contract made from what is left on your plan, at most three animals. Every animal hit is booked against the valley's counts, recovered or lost. The conduct report's violations count as rule breaks.
+- **The rest of the plan:** your outings are your share. Other licensed hunters carry out about 85% of the rest when you end the season.
+- **Hunting pressure:** shots and alarms make the animals warier on your next outings. A quiet season lets the valley settle.
+- **Ending the season** runs in a background Worker, so the menu never stalls. A short report says what changed and why; the full season report comes in 0.19.0.
+- Saves move to version 6 (old saves load as before).
+
 ## 0.17.0 — 2026-12-01
 
 A clear screen on phones.

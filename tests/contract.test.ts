@@ -4,10 +4,10 @@ const deer = makeContract(1, 0).orders[0]!.cls.startsWith('deer') ? makeContract
 const shot = (o: Partial<ShotRecordC>): ShotRecordC => ({ animal: { species: 'deer', sex: 'f', age: 'young', role: 'follower', groupHasYoung: true }, zone: 'vitals', checkOk: true, violation: false, jerk: 0, inspected: true, recovered: true, pushed: 0, reported: true, ...o });
 
 describe('conduct and contracts (RW-39, RW-32, RW-07)', () => {
-  it('classes: prime males and adult sows are not on the orders', () => {
+  it('classes: prime males are never a class; adult sows only on a season plan', () => {
     expect(classOf('deer', 'm', 'adult')).toBeNull();
     expect(classOf('deer', 'm', 'old')).toBe('deer-m-poor');
-    expect(classOf('boar', 'f', 'adult')).toBeNull();
+    expect(classOf('boar', 'f', 'adult')).toBe('boar-f-adult'); // on a season plan only; not on the template orders
     expect(classOf('boar', 'f', 'young')).toBe('boar-young');
   });
 
