@@ -87,12 +87,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 6 && saved.stats.sessions >= 1, `${name}: save written (v6, sessions counted)`);
+  check(saved.version === 7 && saved.stats.sessions >= 1, `${name}: save written (v7, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 6, `${name}: export is a tagged v6 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 7, `${name}: export is a tagged v7 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -338,6 +338,10 @@ for (const [name, ctxOpts] of [
   check(/protected/.test((await page.locator('#board-plan').textContent()) ?? ''), `${name}: prime males are shown as protected`);
   await page.waitForFunction(() => /Forecast/.test(document.getElementById('board-forecast')?.textContent ?? ''), null, { timeout: 10000 }).catch(() => {});
   check(/Forecast with this plan/.test((await page.locator('#board-forecast').textContent()) ?? ''), `${name}: the forecast comes back from the season Worker`);
+  // The census (part 3.3): estimates with bands; paying for camera traps is remembered.
+  check(/\(\d+–\d+\)/.test((await page.locator('#board-census').textContent()) ?? ''), `${name}: the census shows estimates with a band`);
+  await page.check('#board-methods input[data-method="camera"]');
+  check(await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).season.methods.includes('camera')), `${name}: camera traps are chosen for next season's census`);
   await page.screenshot({ path: `${outDir}/${name}-board.png`, fullPage: true });
   const seasonBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).season);
   await page.click('#board-go');
@@ -386,6 +390,8 @@ for (const [name, ctxOpts] of [
   await page.click('#board-end');
   await page.waitForSelector('#board-report:not([hidden])', { timeout: 10000 }).catch(() => {});
   check(/is over/.test((await page.locator('#board-report').textContent()) ?? ''), `${name}: ending the season shows what changed`);
+  check(/Why it changed/.test((await page.locator('#board-report').textContent()) ?? '') && (await page.locator('#board-report .chart').count()) === 4 && (await page.locator('#board-report .vmap .tile').count()) >= 2, `${name}: the season report explains the change and shows the valley over time`);
+  check(await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).season.census.deer.methods.includes('camera')), `${name}: next season's census used the camera traps`);
   const seasonNext = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).season);
   check(seasonNext.district.t === seasonBefore.district.t + 1 && seasonNext.outings === 0 && seasonNext.history.length === seasonBefore.history.length + 1, `${name}: the season advanced and was saved (t ${seasonNext.district.t})`);
   await page.screenshot({ path: `${outDir}/${name}-season-report.png`, fullPage: true });

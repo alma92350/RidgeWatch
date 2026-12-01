@@ -3,6 +3,8 @@ import { adjustPlan, canGoOut, cells, cellValue, OTHERS_FILL, OUTINGS, planTotal
 import { planOf } from '../sim/season';
 import { proposePlan, seasonOf } from '../sim/ecology';
 import { runSeasonJob } from '../game/seasonclient';
+import { METHODS, type Method } from '../sim/census';
+import { chart, reportHtml } from './report';
 
 /**
  * The season board (plan part 3.2; PRD "The cull plan"): the valley's health and its cause, the cull plan by
@@ -42,6 +44,7 @@ export function renderBoard(): void {
   $('board-title').textContent = `Pine Ridge · ${seasonName(s)}`;
   $('board-health').innerHTML = `<b class="rank ${h.rank.toLowerCase()}">Health ${h.index} · ${h.rank}</b> <span>${h.cause[0]?.toUpperCase()}${h.cause.slice(1)}.</span>`;
   $('board-status').textContent = `Outings ${s.outings} of ${OUTINGS} · the animals are ${pressureWord(s.pressure)} · ${d.suspended ? `licence suspended until ${SEASON[['spring', 'summer', 'autumn', 'winter'][d.suspendedUntil % 4] ?? 'spring']}, year ${Math.floor(d.suspendedUntil / 4) + 1}` : 'licence valid'} · rule breaks this year ${d.violations}${s.breaks ? ` (+${s.breaks} this season)` : ''}`;
+  renderCensus(s);
   const all = cells(d);
   const group = (sp: 'deer' | 'boar') => `<tr class="sp"><th colspan="4">${sp === 'deer' ? 'Deer' : 'Boar (invasive)'}</th></tr>${all.filter((c) => c.species === sp).map((c) => planRow(c, s, editable)).join('')}`;
   $('board-plan').innerHTML = `<thead><tr><th>Class</th><th>Proposed</th><th>Your plan</th><th>Taken</th></tr></thead><tbody>${group('deer')}${group('boar')}</tbody>`;
@@ -93,20 +96,33 @@ async function onEnd(): Promise<void> {
   renderBoard();
 }
 
-/** A short season report (part 3.4 expands it): what changed and why. */
+/** The season report (part 3.4): what changed, why, what was done, and the valley over time. */
 export function showReport(before: SeasonState, after: SeasonState): void {
-  const h0 = health(before.district);
-  const h1 = health(after.district);
-  const delta = h1.index - h0.index;
-  const rec = after.history.at(-1);
   const el = $('board-report');
   el.hidden = false;
-  el.innerHTML = `<h3>${seasonName(before)} is over</h3>
-    <p class="big">Health ${h0.index} → <b>${h1.index}</b> (${delta >= 0 ? '+' : ''}${delta}) · ${h1.rank}</p>
-    <p>${h1.cause[0]?.toUpperCase()}${h1.cause.slice(1)}.</p>
-    <p>You took ${rec?.yours ?? 0} in ${before.outings} outing${before.outings === 1 ? '' : 's'}; other licensed hunters took ${(rec?.taken ?? 0) - (rec?.yours ?? 0)}: ${rec?.taken ?? 0} of the ${planTotal(before.plan)} on your plan.${(rec?.violations ?? 0) > 0 ? ` Rule breaks: ${rec?.violations}.` : ' No rule breaks.'}${after.district.suspended ? ' Your licence is suspended for a year.' : ''}</p>
-    <button id="report-close" class="primary">On to ${seasonName(after)}</button>`;
+  el.innerHTML = reportHtml(before, after);
+  el.scrollIntoView({ block: 'start' });
   $('report-close').addEventListener('click', () => (el.hidden = true), { once: true });
+}
+
+/** The census as estimates (part 3.3): bands, the browse plots, the methods for next season, the funds. */
+function renderCensus(s: SeasonState): void {
+  const c = s.census;
+  const band = (e: { mid: number; lo: number; hi: number }) => `<b>${e.mid}</b> <span class="band">(${e.lo}–${e.hi})</span>`;
+  const used = c.deer.methods.map((m) => METHODS[m].label.toLowerCase()).join(', ');
+  $('board-census').innerHTML = `<tbody>
+    <tr><th>Deer</th><td>${band(c.deer)}</td></tr>
+    <tr><th>Boar</th><td>${band(c.boar)}</td></tr>
+    <tr><th>Wolves</th><td><b>${c.wolves}</b> <span class="band">(tracked pack)</span></td></tr>
+    <tr><th>Browse plots</th><td><b class="${c.impact > 0.95 ? 'over' : ''}">${c.impact.toFixed(2)}</b> <span class="band">(${c.impactBand[0].toFixed(2)}–${c.impactBand[1].toFixed(2)}; limit 0.95)</span></td></tr>
+    ${s.tools.collared.deer + s.tools.collared.boar > 0 ? `<tr><th>Collared</th><td>${s.tools.collared.deer} deer, ${s.tools.collared.boar} boar</td></tr>` : ''}
+  </tbody>`;
+  $('board-census-note').textContent = `Estimates with a 95% band from: ${used}. Better methods narrow the band.`;
+  $('board-methods').innerHTML = `<p class="note">Next season's census (paid at the season's end) · funds <b>${s.funds}</b></p>${(['dung', 'camera'] as Method[])
+    .map((m) => `<label class="check"><input type="checkbox" data-method="${m}" ${s.methods.includes(m) ? 'checked' : ''} /> ${METHODS[m].label} (${METHODS[m].cost}) <small>${METHODS[m].note}</small></label>`)
+    .join('')}`;
+  const hist = s.history;
+  $('board-trend').innerHTML = hist.length > 1 ? chart('Deer estimate by season', hist, (r) => r.deerEst[1], { band: (r) => [r.deerEst[0], r.deerEst[2]] }) + chart('Browse plots by season', hist, (r) => r.impactPlot, { limit: 0.95 }) : '';
 }
 
 export function openBoard(h: BoardHooks): void {
@@ -128,6 +144,14 @@ export function wireBoard(): void {
   if (wired) return;
   wired = true;
   $('board-plan').addEventListener('click', onPlanClick);
+  $('board-methods').addEventListener('change', (e) => {
+    const el = e.target as HTMLInputElement;
+    if (!hooks || !el.dataset.method) return;
+    const s = hooks.get();
+    const m = el.dataset.method as Method;
+    hooks.set({ ...s, methods: el.checked ? [...new Set([...s.methods, m])] : s.methods.filter((x) => x !== m) });
+    renderBoard();
+  });
   $('board-end').addEventListener('click', () => void onEnd());
   $('board-go').addEventListener('click', () => hooks?.goOut());
   $('board-close').addEventListener('click', closeBoard);
