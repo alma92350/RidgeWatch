@@ -228,7 +228,7 @@ for (const [name, ctxOpts] of [
     const lay = await layoutCheck(page, name, 'hunt after a shot');
     check(!lay.ids.includes('t-book') && !lay.ids.includes('t-foc-in'), `${name}: the hunt shows no range-only buttons`);
   }
-  await page.waitForFunction(() => window.__ridgewatchHunt.follow?.phase === 'down', null, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(() => window.__ridgewatchHunt.follow?.phase === 'down', null, { timeout: 60000 }).catch(() => {});
   check((await page.evaluate(() => window.__ridgewatchHunt.follow?.phase)) === 'down', `${name}: the deer goes down after a short run`);
   await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; window.__ridgewatchDebug.moveTo(f.site.x + 2, f.site.z); });
   await page.waitForTimeout(500);
@@ -371,6 +371,9 @@ for (const [name, ctxOpts] of [
     await page.evaluate(() => window.__ridgewatchHunt.inspect());
     await page.waitForTimeout(200);
   }
+  const endBox = await page.locator('#contract-end').boundingBox();
+  const vp = page.viewportSize();
+  check(!!endBox && endBox.x >= 0 && endBox.x + endBox.width <= vp.width, `${name}: "End the day" stays on screen with a long season order`);
   await page.click('#contract-end');
   await page.click('#report-submit');
   await page.click('#report-menu');

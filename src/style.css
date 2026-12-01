@@ -250,3 +250,7 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #board-report .big { font-size: 1.2rem; }
 .board-actions { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0; }
 @media (max-width: 600px) { #board-plan th, #board-plan td { padding: 5px 4px; font-size: 0.9rem; } .stepper button { min-width: 36px; min-height: 36px; } }
+/* The contract bar never outgrows the screen: long titles and orders are cut with an ellipsis (full text on hover). */
+#contract-title { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; }
+#contract-order { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; }
+#contract-end { flex: none; }

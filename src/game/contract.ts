@@ -51,6 +51,7 @@ export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: Save
 
   $('contract-bar').hidden = false;
   $('contract-title').textContent = c.title;
+  $('contract-title').title = c.title;
   const takenNow = () => records.filter((r) => r.recovered && r.animal && onOrder(c, r.animal)).length;
 
   function consume(): void {
@@ -75,7 +76,10 @@ export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: Save
     const left = Math.max(0, c.minutes * 60 - clock);
     $('contract-time').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
     const order = `Taken ${takenNow()} of ${allowed}<span class="labels"> · ${c.orders.map((x) => x.label).join(', ')}</span>`;
-    if (order !== shownOrder) $('contract-order').innerHTML = shownOrder = order;
+    if (order !== shownOrder) {
+      $('contract-order').innerHTML = shownOrder = order;
+      $('contract-order').title = $('contract-order').textContent ?? '';
+    }
   }
 
   function end(): void {
