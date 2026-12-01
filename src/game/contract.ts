@@ -55,10 +55,12 @@ export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: Save
     }
   }
 
+  let shownOrder = '';
   function render(): void {
     const left = Math.max(0, c.minutes * 60 - clock);
-    $('contract-time').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} left`;
-    $('contract-order').textContent = `Taken ${takenNow()} of ${allowed} · ${c.orders.map((x) => x.label).join(', ')}`;
+    $('contract-time').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+    const order = `Taken ${takenNow()} of ${allowed}<span class="labels"> · ${c.orders.map((x) => x.label).join(', ')}</span>`;
+    if (order !== shownOrder) $('contract-order').innerHTML = shownOrder = order;
   }
 
   function end(): void {

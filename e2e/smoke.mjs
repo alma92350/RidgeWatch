@@ -27,6 +27,29 @@ const check = (ok, msg) => {
   if (!ok) failures++;
 };
 
+/**
+ * Phone layout (0.17.0): visible touch buttons never overlap each other, the contract bar or the HUD panels,
+ * and together they cover a small share of the screen.
+ */
+async function layoutCheck(page, name, where) {
+  const r = await page.evaluate(() => {
+    const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(el).visibility !== 'hidden' ? b : null; };
+    const buttons = [...document.querySelectorAll('#touch-ui button')].map((el) => ({ id: el.id, b: vis(el) })).filter((x) => x.b);
+    const others = [...document.querySelectorAll('#range-hud > *, #contract-bar, #valley-top > *')].map((el) => ({ id: el.id || el.className, b: vis(el) })).filter((x) => x.b);
+    const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const overlaps = [];
+    buttons.forEach((x, i) => {
+      buttons.slice(i + 1).forEach((y) => hit(x.b, y.b) && overlaps.push(`${x.id}/${y.id}`));
+      others.forEach((y) => hit(x.b, y.b) && overlaps.push(`${x.id}/${y.id}`));
+    });
+    const area = buttons.reduce((t, x) => t + x.b.width * x.b.height, 0) / (innerWidth * innerHeight);
+    return { overlaps, area, n: buttons.length, ids: buttons.map((x) => x.id) };
+  });
+  check(r.overlaps.length === 0, `${name}: ${where}: no control overlaps another (${r.overlaps.join(', ') || 'none'})`);
+  check(r.area < 0.14, `${name}: ${where}: ${r.n} touch buttons cover ${(r.area * 100).toFixed(1)}% of the screen (< 14%): ${r.ids.join(' ')}`);
+  return r;
+}
+
 for (const [name, ctxOpts] of [
   ['desktop', { viewport: { width: 1280, height: 720 } }],
   ['phone', { ...devices['Pixel 7'], viewport: { width: 915, height: 412 } }],
@@ -132,7 +155,13 @@ for (const [name, ctxOpts] of [
   // The data book (part 1.5): the 400 m hit wrote a line; N (or BOOK) shows it; it is saved.
   check(await page.evaluate(() => !!window.__ridgewatchRange.book.heron?.rows['400']), `${name}: the hit wrote a data-book line`);
   if (name === 'desktop') await page.keyboard.press('KeyN');
-  else await page.tap('#t-book');
+  else {
+    // Phones: the less used actions live in the tray behind "⋯"; the screen stays clear (0.17.0).
+    check(await page.locator('#t-book').isHidden(), `${name}: BOOK is in the tray, not on screen`);
+    await layoutCheck(page, name, 'range');
+    await page.tap('#t-more');
+    await page.tap('#t-book');
+  }
   check(await page.locator('#range-book-wrap').isVisible(), `${name}: the data book opens`);
   check(await page.evaluate(() => !!JSON.parse(localStorage.getItem('ridgewatch.save')).dataBook.heron?.rows['400']), `${name}: the data book is saved`);
   // The trigger (part 1.4): a held squeeze then release fires; a stab is logged as a jerk.
@@ -150,7 +179,10 @@ for (const [name, ctxOpts] of [
   await page.evaluate(() => window.__ridgewatchRange.setSteady(false));
   const stanceBefore = await page.evaluate(() => window.__ridgewatchRange.body.stance);
   if (name === 'desktop') await page.keyboard.press('KeyC');
-  else await page.tap('#t-pos');
+  else {
+    if (await page.locator('#t-pos').isHidden()) await page.tap('#t-more');
+    await page.tap('#t-pos');
+  }
   const stanceAfter = await page.evaluate(() => window.__ridgewatchRange.body.stance);
   check(stanceBefore !== stanceAfter, `${name}: C / POS changes stance (${stanceBefore} → ${stanceAfter})`);
   check(/pulse \d+/.test((await page.locator('#range-body').textContent()) ?? ''), `${name}: body line shows stance and pulse`);
@@ -191,11 +223,19 @@ for (const [name, ctxOpts] of [
     }
   });
   check((await page.evaluate(() => window.__ridgewatchHunt.follow?.zone)) === 'vitals', `${name}: a shot through the chest is a vitals hit`);
+  if (name === 'phone') {
+    await page.waitForTimeout(300);
+    const lay = await layoutCheck(page, name, 'hunt after a shot');
+    check(!lay.ids.includes('t-book') && !lay.ids.includes('t-foc-in'), `${name}: the hunt shows no range-only buttons`);
+  }
   await page.waitForFunction(() => window.__ridgewatchHunt.follow?.phase === 'down', null, { timeout: 30000 }).catch(() => {});
   check((await page.evaluate(() => window.__ridgewatchHunt.follow?.phase)) === 'down', `${name}: the deer goes down after a short run`);
   await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; window.__ridgewatchDebug.moveTo(f.site.x + 2, f.site.z); });
-  await page.waitForTimeout(300);
-  await page.evaluate(() => window.__ridgewatchHunt.inspect());
+  await page.waitForTimeout(500);
+  if (name === 'phone') {
+    check((await page.locator('#t-act').textContent()) === 'Inspect' && (await page.locator('#t-act').isVisible()), `${name}: at the strike site the context button says Inspect`);
+    await page.tap('#t-act');
+  } else await page.evaluate(() => window.__ridgewatchHunt.inspect());
   check(await page.evaluate(() => window.__ridgewatchHunt.follow?.inspected === true), `${name}: the strike site can be inspected`);
   await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; window.__ridgewatchDebug.moveTo(f.pos.x + 5, f.pos.z); });
   await page.waitForTimeout(300);
@@ -217,6 +257,18 @@ for (const [name, ctxOpts] of [
   await page.click('#briefing-start');
   await page.waitForFunction(() => window.__ridgewatchContract != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
   check(await page.locator('#contract-bar').isVisible(), `${name}: the contract bar shows the order and the time`);
+  if (name === 'phone') {
+    await page.evaluate(() => window.__ridgewatchDebug.setScope(true));
+    await page.waitForTimeout(300);
+    await layoutCheck(page, name, 'contract, scoped');
+    const land = page.viewportSize();
+    await page.setViewportSize({ width: land.height, height: land.width });
+    await page.waitForTimeout(400);
+    await layoutCheck(page, name, 'portrait contract, scoped');
+    await page.setViewportSize(land);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
+  }
   await page.evaluate(() => {
     window.__ridgewatchHunt.setSteady(true);
     const c = window.__ridgewatchContract.contract;
