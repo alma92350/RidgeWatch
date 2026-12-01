@@ -241,7 +241,7 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 | 3.5 | 0.24.0 | Toolbox: relocation, fertility, tag and collar (dart rifle Wren, vet, cost, overheating risk) | RW-10 | Invasive animals cannot be relocated; collars reveal missing animals |
 | 3.6 | 0.25.0 | Season mode end-to-end; Academy lessons on cull plans and how the valley works; save migrations for districts | RW-13 (partial), RW-14, RW-20 | A full season on a phone in under 45 minutes; QR transfer of the valley works |
 
-**Delivery (2026-12-01):** the six parts ship as three pull requests: 3.1 + 3.2 (0.18.0), 3.3 + 3.4 (0.19.0), 3.5 + 3.6 (0.20.0). Phase 4 starts at 0.21.0. (0.17.0 was a phone layout pass.)
+**Delivery (2026-12-01):** the six parts ship as three pull requests: 3.1 + 3.2 (0.18.0), 3.3 + 3.4 (0.19.0), 3.5 + 3.6 (0.20.0). Phase 4 starts at 0.21.0. (0.17.0 was a phone layout pass.) Status: all six parts built (0.18.0–0.20.0); Gate 3 waits on the playtest.
 
 **Gate 3 (comprehension):** 80% of testers can explain why their valley grew or crashed. The balance simulations pass through the real game code, and a season completes on a phone in under 45 minutes.
 

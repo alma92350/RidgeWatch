@@ -69,6 +69,7 @@
         <div class="row">
           <button id="season-open" class="primary">Open the season board</button>
           <button id="season-new" hidden>Start a new valley</button>
+          <button id="season-move">Move a valley</button>
         </div>
       </section>
 
@@ -96,8 +97,18 @@
 
       <section class="panel" id="academy-panel">
         <h2>Academy</h2>
-        <p>Short lessons on the range. Each one sets up the wind and your position, and moves on when you have done it.</p>
+        <p>Short lessons. On the range, each one sets up the wind and your position and moves on when you have done it; on the board, read a few cards and answer one question.</p>
         <div id="academy-list" class="lesson-list"></div>
+      </section>
+
+      <section class="panel" id="move-panel" hidden>
+        <h2>Move this valley</h2>
+        <p>Scan the code with the other device (or copy the link): your valley, its season and history go with it. Nothing passes through a server.</p>
+        <img id="move-qr" alt="QR code for moving this valley" width="260" height="260" />
+        <div class="row"><button id="move-copy">Copy the link</button><button id="move-close">Close</button></div>
+        <p class="note" id="move-status"></p>
+        <h3>Bring a valley here</h3>
+        <div class="row"><input id="move-input" placeholder="Paste a valley link or code" autocomplete="off" /><button id="move-import">Bring it here</button></div>
       </section>
 
       <section class="panel" id="settings-panel">
@@ -138,6 +149,15 @@
       <footer><span id="version"></span> · <span id="standalone"></span></footer>
     </main>
 
+    <div id="card" hidden>
+      <div class="card-box">
+        <h2 id="card-title"></h2>
+        <p id="card-step"></p>
+        <div id="card-quiz" hidden></div>
+        <p id="card-progress" class="note"></p>
+        <div class="row"><button id="card-next" class="primary">Next</button><button id="card-close">Menu</button></div>
+      </div>
+    </div>
     <div id="board" hidden>
       <div class="board-head"><h2 id="board-title"></h2><button id="board-close">Menu</button></div>
       <p id="board-health"></p>
@@ -154,6 +174,12 @@
       <p id="board-note" class="note"></p>
       <div id="board-forecast"></div>
       <div class="row board-actions">
+        <label class="select">Take <select id="board-tool">
+          <option value="rifle">the rifle (cull from the plan)</option>
+          <option value="relocate">the Wren: relocate deer (25 each)</option>
+          <option value="fertility">the Wren: fertility control (8 each)</option>
+          <option value="collar">the Wren: tag and collar (12 each)</option>
+        </select></label>
         <button id="board-go" class="primary">Go out</button>
         <button id="board-reset">Use the proposed plan</button>
         <button id="board-end">End the season</button>
@@ -184,6 +210,7 @@
           <button id="t-foc-out" class="target-only">FOC+</button>
           <button id="t-book" class="target-only">BOOK</button>
           <button id="t-scent" class="hunt-only">Scent</button>
+          <button id="t-dose" class="dart-only">Dose M</button>
         </div>
         <div id="t-context">
           <button id="t-act" hidden></button>

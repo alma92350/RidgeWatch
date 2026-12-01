@@ -24,6 +24,24 @@ export interface RifleSpec {
   weight: number;
 }
 
+/**
+ * The Wren dart rifle (part 3.5): a slow, heavy dart for relocation, fertility control and collaring.
+ * Never lethal; short range only (sim/tools.ts). Uses the same ballistics with its own spec.
+ */
+export const WREN: RifleSpec = {
+  id: 'heron',
+  name: 'Wren',
+  blurb: 'Dart rifle: slow, short range, never lethal. For relocation, fertility control and collars.',
+  muzzleVelocity: 75,
+  dragK: 2.2e-3,
+  sightHeight: 0.05,
+  spinK: 0,
+  windK: 1.2,
+  coldBore: { x: 0, y: 0 },
+  recoil: { kick: 2, settle: 0.3 },
+  weight: 3.0,
+};
+
 export const RIFLES: Record<RifleSpec['id'], RifleSpec> = {
   heron: {
     id: 'heron',

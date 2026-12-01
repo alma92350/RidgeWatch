@@ -2,6 +2,24 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.20.0 — 2026-12-01
+
+Phase 3, parts 3.5 and 3.6: the toolbox, and season mode end to end. Phase 3 is complete.
+
+- **The Wren dart rifle.** On the season board, choose what to take out: the rifle (cull from the plan) or the Wren for one of three jobs:
+  - **Relocate** deer to a district with room for them. A vet attends, and each animal costs 25. On a warm day moving a sedated animal is risky, and the vet may release it. **Boar are invasive and never relocated.**
+  - **Fertility control** for breeding females (8 each). One dart treats one female for about a year, so it counts only in a small group.
+  - **Tag and collar** (12 each). The animal's group is tracked: the census band narrows, and animals that go missing with no recorded cause show up in the season report.
+- **Darting:**
+  - 40 m at most, and never lethal.
+  - Set the dose for the animal's weight with V, or Dose in the touch tray: S for young, M for yearlings and adult females, L for big males and adult boar. Too little and it shakes off the dart; too much and the vet has to reverse it.
+  - Walk up to the sedated animal and work on it (E, or "Work on it" on touch).
+  - Darts are scored in the conduct report and never count as a cull.
+- **Move a valley** (menu, season panel): your valley as a QR code and link, so another device can scan it and bring it in, seasons and all. Nothing passes through a server.
+- **Academy:** two new lessons on the board, "The cull plan" and "How the valley works". Read a few cards, then answer one question.
+- The season report lists the toolbox's work (relocated, under fertility control, collared groups) and any animals the collars show missing.
+- Saves move to version 8 (old saves and valleys load as before).
+
 ## 0.19.0 — 2026-12-01
 
 Phase 3, parts 3.3 and 3.4: the census as an estimate, and the season report.

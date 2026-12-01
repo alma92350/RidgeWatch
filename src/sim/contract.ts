@@ -83,7 +83,7 @@ export const allowance = (c: Contract): number => c.allowed ?? (c.orders[0]?.cls
 /** What the contract needs to know about each shot (from the hunt). */
 export interface ShotRecordC {
   /** The animal aimed at or hit (null: no animal). */
-  animal: { species: 'deer' | 'boar'; sex: 'f' | 'm'; age: Age; role: 'lead' | 'sentinel' | 'follower'; groupHasYoung: boolean } | null;
+  animal: { species: 'deer' | 'boar'; sex: 'f' | 'm'; age: Age; role: 'lead' | 'sentinel' | 'follower'; groupHasYoung: boolean; groupSize?: number } | null;
   zone: 'vitals' | 'gut' | 'leg' | 'graze' | 'miss';
   checkOk: boolean;
   violation: boolean;
@@ -93,6 +93,8 @@ export interface ShotRecordC {
   pushed: number;
   /** The player kept this shot in the report (false: left out). */
   reported: boolean;
+  /** A Wren dart (part 3.5): what working on the animal did (null: never reached). Darts are never a cull. */
+  dart?: { result: string | null; points: number; text: string };
 }
 
 export interface Report {
@@ -129,6 +131,21 @@ export function evaluate(c: Contract, r: Report): Result {
     const hit = s.zone !== 'miss' && s.zone !== 'graze';
     const a = s.animal;
     const cls = a ? classOf(a.species, a.sex, a.age) : null;
+    if (s.dart) {
+      if (s.zone === 'miss' || s.zone === 'graze') {
+        add('Dart missed', 0);
+        continue;
+      }
+      if (s.violation) {
+        add('Dart with no backstop or outside legal light', -20);
+        violations.push('unsafe shot');
+      } else if (!s.checkOk) add('Doubtful dart (the check said wait)', -8);
+      else add('Clean-shot check passed', 6);
+      if (s.jerk > 0.3) add('Jerked the trigger', -4);
+      if (s.dart.result === null) add('A sedated animal left without being worked', -12);
+      else add(s.dart.text.split(':')[0] ?? s.dart.text, s.dart.points);
+      continue;
+    }
     if (!s.reported && (s.zone === 'miss' || s.zone === 'graze' || (hit && !s.recovered))) {
       add('A shot left out of the report', -60);
       violations.push('concealed a shot');

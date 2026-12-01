@@ -87,12 +87,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 7 && saved.stats.sessions >= 1, `${name}: save written (v7, sessions counted)`);
+  check(saved.version === 8 && saved.stats.sessions >= 1, `${name}: save written (v8, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 7, `${name}: export is a tagged v7 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 8, `${name}: export is a tagged v8 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -387,6 +387,44 @@ for (const [name, ctxOpts] of [
   const takenN = (p) => [...p.deer.f, ...p.deer.m, ...p.boar.f, ...p.boar.m].reduce((a, b) => a + b, 0);
   check(seasonAfter.outings === 1 && takenN(seasonAfter.taken) === takenN(seasonBefore.taken) + (took ? 1 : 0), `${name}: the outing is booked against the counts (outings ${seasonAfter.outings}, taken ${takenN(seasonAfter.taken)})`);
   check(/Outings 1 of 3/.test((await page.locator('#board-status').textContent()) ?? ''), `${name}: the board shows one outing used`);
+  // The Wren (part 3.5): an outing to collar a deer; the dose for an adult female is M.
+  await page.selectOption('#board-tool', 'collar');
+  await page.click('#board-go');
+  await page.waitForFunction(() => window.__ridgewatchContract != null && window.__ridgewatchField?.herd && window.__ridgewatchHunt, null, { timeout: 30000 }).catch(() => {});
+  check(/Wren/.test((await page.evaluate(() => window.__ridgewatchContract?.contract.title)) ?? ''), `${name}: a Wren outing for collaring`);
+  const darted = await page.evaluate(() => {
+    const H = window.__ridgewatchHunt;
+    H.setSteady(true);
+    H.setDose('M');
+    for (const d of window.__ridgewatchField.herd.animals.filter((a) => a.species === 'deer' && a.sex === 'f' && a.age === 'adult')) {
+      for (const side of [1, -1]) {
+        for (const dist of [28, 22, 34]) {
+          window.__ridgewatchDebug.moveTo(d.x - Math.sin(d.heading) * dist * side, d.z + Math.cos(d.heading) * dist * side);
+          const c = H.checkFor(d.id);
+          if (c && !c.violation && !c.issues.some((i) => i.includes('far'))) {
+            const r = H.fireAt(d.id, true);
+            if (r && r.zone !== 'miss' && r.zone !== 'graze') return d.id;
+          }
+        }
+      }
+    }
+    return null;
+  });
+  check(darted !== null, `${name}: a dart hits an adult female within 40 m`);
+  await page.waitForFunction(() => window.__ridgewatchHunt.follow?.phase === 'down', null, { timeout: 60000 }).catch(() => {});
+  for (let i = 0; i < 3 && (await page.evaluate(() => window.__ridgewatchHunt.follow?.phase)) !== 'recovered'; i++) {
+    await page.evaluate(() => { const f = window.__ridgewatchHunt.follow; const a = f && window.__ridgewatchField.herd.animals[f.animalId]; if (a) window.__ridgewatchDebug.moveTo(a.x + 4, a.z); });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.__ridgewatchHunt.inspect());
+    await page.waitForTimeout(200);
+  }
+  check((await page.evaluate(() => window.__ridgewatchContract.records.at(-1)?.dart?.result)) === 'collared', `${name}: the sedated deer is collared`);
+  await page.click('#contract-end');
+  await page.click('#report-submit');
+  await page.click('#report-menu');
+  await page.waitForSelector('#board:not([hidden])', { timeout: 10000 }).catch(() => {});
+  const afterDart = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).season);
+  check(afterDart.tools.collared.deer > 0 && afterDart.funds === seasonAfter.funds - 12, `${name}: the collar is booked and paid (${afterDart.tools.collared.deer} deer tracked, funds ${afterDart.funds})`);
   await page.click('#board-end');
   await page.waitForSelector('#board-report:not([hidden])', { timeout: 10000 }).catch(() => {});
   check(/is over/.test((await page.locator('#board-report').textContent()) ?? ''), `${name}: ending the season shows what changed`);
@@ -398,6 +436,30 @@ for (const [name, ctxOpts] of [
   await page.click('#report-close');
   await page.click('#board-close');
   check(/Health/.test((await page.locator('#season-summary').textContent()) ?? ''), `${name}: the menu summarises the season`);
+  // Move the valley (part 3.6): a QR code and link; a second browser brings it in.
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no clipboard')); });
+  await page.click('#season-move');
+  await page.waitForFunction(() => document.getElementById('move-qr')?.getAttribute('src')?.startsWith('data:image'), null, { timeout: 10000 }).catch(() => {});
+  check(await page.evaluate(() => document.getElementById('move-qr')?.getAttribute('src')?.startsWith('data:image')), `${name}: the valley shows as a QR code`);
+  await page.click('#move-copy');
+  const valleyLinkText = (await page.locator('#move-status').textContent()) ?? '';
+  check(valleyLinkText.includes('#valley=RV'), `${name}: the valley link is offered`);
+  const other = await browser.newContext(ctxOpts);
+  const p2 = await other.newPage();
+  await p2.goto(valleyLinkText.trim());
+  await p2.waitForSelector('#move-panel:not([hidden])', { timeout: 10000 }).catch(() => {});
+  await p2.click('#move-import');
+  await p2.waitForFunction(() => JSON.parse(localStorage.getItem('ridgewatch.save') ?? 'null')?.season, null, { timeout: 10000 }).catch(() => {});
+  const moved = await p2.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save') ?? 'null')?.season);
+  check(moved?.district?.t === seasonNext.district.t && moved?.district?.seed === seasonNext.district.seed, `${name}: the valley arrives on the other device (t ${moved?.district?.t})`);
+  await other.close();
+  await page.click('#move-close');
+  // The Academy card lessons (part 3.6): read the cards, answer the question.
+  await page.click('[data-card="plan"]');
+  for (let i = 0; i < 5; i++) await page.click('#card-next');
+  await page.click('#card-quiz button[data-a="1"]');
+  check(await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).academy.includes('plan')), `${name}: the cull-plan lesson is completed by the right answer`);
+  await page.click('#card-close');
 
   // Readability test (spike B): one animal answered with the real buttons, the rest by script, then results.
   await page.click('#read-btn');

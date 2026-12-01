@@ -125,6 +125,8 @@ export interface CheckInput {
   stance: Stance;
   support: Support;
   hour: number;
+  /** A shorter limit than the position allows (the Wren dart rifle: 40 m). */
+  maxRange?: number;
 }
 
 export interface Check {
@@ -150,8 +152,8 @@ export function cleanShotCheck(i: CheckInput): Check {
   const dx = a.x - i.eye.x;
   const dz = a.z - i.eye.z;
   const d = Math.hypot(dx, dz);
-  const max = ethicalRange(i.stance, i.support);
-  if (d > max) issues.push(`too far for this position (${Math.round(d)} m, limit ${max} m)`);
+  const max = Math.min(ethicalRange(i.stance, i.support), i.maxRange ?? Infinity);
+  if (d > max) issues.push(i.maxRange !== undefined && i.maxRange <= max ? `too far for a dart (${Math.round(d)} m, limit ${max} m)` : `too far for this position (${Math.round(d)} m, limit ${max} m)`);
   // Posture: broadside, or quartering slightly. |sin| of the angle between heading and line of sight.
   const side = Math.abs((Math.cos(a.heading) * dz - Math.sin(a.heading) * dx) / (d || 1));
   if (side < 0.6) issues.push('not broadside: wait for it to turn');

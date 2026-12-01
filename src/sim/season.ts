@@ -15,6 +15,7 @@ import type { SpawnPlan } from './animal';
 import type { ClassId, Contract, Order } from './contract';
 import { AGES, health, leadSows, newDistrict, proposePlan, seasonOf, SEASONS, stepSeason, total, deerK, BOAR_K, type Age, type District, type Harvest, type Herd, type Rank, type Season } from './ecology';
 import { activeMethods, methodsCost, takeCensus, type Census, type Method } from './census';
+import { FERTILITY_SEASONS, missingFromCollars, PURPOSE_LABEL, TOOL_COST, type DartResult, type Purpose } from './tools';
 import { Rng } from './rng';
 
 export type Species = 'deer' | 'boar';
@@ -56,6 +57,8 @@ export interface SeasonRecord {
   boarEst: [number, number, number];
   impactPlot: number;
   funds: number;
+  /** Animals that collared groups show missing with no recorded cause (part 3.5). */
+  missing: number;
 }
 
 /** Non-lethal tools (part 3.5): collared animals per species, fertility-treated females, animals relocated. */
@@ -84,11 +87,13 @@ export interface SeasonState {
   census: Census;
   funds: number;
   tools: Tools;
+  /** Animals relocated out of the district this season (part 3.5): they leave, but are not a cull. */
+  moved: Plan;
 }
 
 export const yearOf = (d: District): number => Math.floor(d.t / 4) + 1;
 
-export function record(d: District, taken: number, violations: number, yours = 0, census: Census = takeCensus(d, ['transect']), funds = 0): SeasonRecord {
+export function record(d: District, taken: number, violations: number, yours = 0, census: Census = takeCensus(d, ['transect']), funds = 0, missing = 0): SeasonRecord {
   const h = health(d);
   return {
     t: d.t,
@@ -109,6 +114,7 @@ export function record(d: District, taken: number, violations: number, yours = 0
     boarEst: [census.boar.lo, census.boar.mid, census.boar.hi],
     impactPlot: census.impact,
     funds,
+    missing,
   };
 }
 
@@ -116,7 +122,7 @@ export function record(d: District, taken: number, violations: number, yours = 0
 export function newSeasonState(seed: number): SeasonState {
   const d = stepSeason(stepSeason(newDistrict(seed)));
   const census = takeCensus(d, activeMethods([], 0));
-  return { seed, district: d, plan: adjustPlan(d, planOf(proposePlan(d))).plan, taken: zeroPlan(), leadSowsTaken: 0, breaks: 0, outings: 0, pressure: 0, history: [record(d, 0, 0, 0, census, 100)], methods: [], census, funds: 100, tools: noTools() };
+  return { seed, district: d, plan: adjustPlan(d, planOf(proposePlan(d))).plan, taken: zeroPlan(), leadSowsTaken: 0, breaks: 0, outings: 0, pressure: 0, history: [record(d, 0, 0, 0, census, 100)], methods: [], census, funds: 100, tools: noTools(), moved: zeroPlan() };
 }
 
 // ---- The board's rules: closed periods, protected classes, limits (part 3.2) ----
@@ -266,10 +272,10 @@ export function remaining(s: SeasonState): Plan {
   return r;
 }
 
-/** In the district now, less what the player has taken this season. */
+/** In the district now, less what the player has taken or relocated this season. */
 export function standing(s: SeasonState): Plan {
   const r = zeroPlan();
-  for (const sp of ['deer', 'boar'] as const) for (const sex of ['f', 'm'] as const) for (let i = 0; i < 4; i++) r[sp][sex][i] = Math.max(0, (s.district[sp][sex][i] ?? 0) - (s.taken[sp][sex][i] ?? 0));
+  for (const sp of ['deer', 'boar'] as const) for (const sex of ['f', 'm'] as const) for (let i = 0; i < 4; i++) r[sp][sex][i] = Math.max(0, (s.district[sp][sex][i] ?? 0) - (s.taken[sp][sex][i] ?? 0) - (s.moved[sp][sex][i] ?? 0));
   return r;
 }
 
@@ -299,6 +305,8 @@ export interface Outcome {
   breaks: number;
   shots: number;
   alarms: number;
+  /** Animals worked with the Wren dart rifle (part 3.5). */
+  darted?: Array<Removed & { purpose: Purpose; result: DartResult; groupSize: number }>;
 }
 
 /** Books an outing against the season. Never removes more animals of a class than stand in the district. */
@@ -316,8 +324,27 @@ export function reconcile(s: SeasonState, o: Outcome): { state: SeasonState; mis
     taken[r.species][r.sex][i] = (taken[r.species][r.sex][i] ?? 0) + 1;
     if (r.lead && r.species === 'boar' && r.sex === 'f') lead++;
   }
+  // Darts: every animal reached costs its tool; relocated animals leave; treated and collared ones are booked.
+  const moved: Plan = { deer: herdOf(s.moved.deer), boar: herdOf(s.moved.boar) };
+  const tools: Tools = { collared: { ...s.tools.collared }, fertility: { ...s.tools.fertility }, relocated: s.tools.relocated };
+  let funds = s.funds;
+  for (const d of o.darted ?? []) {
+    if (d.result === 'ran off') continue;
+    funds = Math.max(0, funds - TOOL_COST[d.purpose]);
+    const i = AGES.indexOf(d.age);
+    if (d.result === 'relocated' && d.species === 'deer') {
+      const have = (s.district.deer[d.sex][i] ?? 0) - (taken.deer[d.sex][i] ?? 0) - (moved.deer[d.sex][i] ?? 0);
+      if (have <= 0) {
+        mismatches++;
+        continue;
+      }
+      moved.deer[d.sex][i] = (moved.deer[d.sex][i] ?? 0) + 1;
+      tools.relocated++;
+    } else if (d.result === 'treated') tools.fertility = { treated: tools.fertility.treated + 1, seasons: FERTILITY_SEASONS };
+    else if (d.result === 'collared') tools.collared[d.species] += Math.max(1, d.groupSize);
+  }
   const pressure = clampN(s.pressure + 0.06 * o.shots + 0.03 * o.alarms, 0, 1);
-  return { state: { ...s, taken, leadSowsTaken: lead, breaks: s.breaks + Math.max(0, Math.round(o.breaks)), outings: s.outings + 1, pressure }, mismatches };
+  return { state: { ...s, taken, leadSowsTaken: lead, breaks: s.breaks + Math.max(0, Math.round(o.breaks)), outings: s.outings + 1, pressure, moved, tools, funds }, mismatches };
 }
 
 export const canGoOut = (s: SeasonState): boolean => !s.district.suspended && s.outings < OUTINGS;
@@ -338,13 +365,26 @@ export function othersTake(s: SeasonState): Plan {
   return o;
 }
 
-/** Ends the season: applies the player's takes and the other hunters' through the ecology, records it, proposes the next plan. */
-export function endSeason(s: SeasonState): SeasonState {
+/**
+ * Ends the season: applies the player's takes, the other hunters', relocations and fertility control through
+ * the ecology, records it, proposes the next plan. `unrecorded` are losses nobody booked (poaching, Phase 4
+ * cases): only collared groups reveal them.
+ */
+export function endSeason(s: SeasonState, extra: { unrecorded?: Plan } = {}): SeasonState {
   const breaks = s.breaks + overPlan(s);
   const before = s.district.violations;
   const others = s.district.suspended ? zeroPlan() : othersTake(s);
   const sum = (a: Herd, b: Herd): Herd => ({ f: a.f.map((v, i) => v + (b.f[i] ?? 0)) as Herd['f'], m: a.m.map((v, i) => v + (b.m[i] ?? 0)) as Herd['m'] });
-  const harvest: Harvest = { deer: sum(s.taken.deer, others.deer), boar: sum(s.taken.boar, others.boar), leadSows: s.leadSowsTaken, breaks };
+  const harvest: Harvest = {
+    deer: sum(sum(s.taken.deer, others.deer), s.moved.deer),
+    boar: sum(sum(s.taken.boar, others.boar), s.moved.boar),
+    leadSows: s.leadSowsTaken,
+    breaks,
+    fertility: s.tools.fertility.seasons > 0 ? s.tools.fertility.treated : 0,
+    unrecorded: extra.unrecorded,
+  };
+  const st = standing(s);
+  const missing = extra.unrecorded ? missingFromCollars(total(extra.unrecorded.deer), s.tools.collared.deer, total(st.deer)) + missingFromCollars(total(extra.unrecorded.boar), s.tools.collared.boar, total(st.boar)) : 0;
   const d = stepSeason(s.district, harvest);
   const violations = Math.max(0, d.t % 4 === 1 ? d.violations : d.violations - before);
   const plan = d.suspended ? zeroPlan() : adjustPlan(d, planOf(proposePlan(d))).plan;
@@ -356,7 +396,7 @@ export function endSeason(s: SeasonState): SeasonState {
   // Collared animals: some die or lose collars each season.
   const tools: Tools = { ...s.tools, collared: { deer: Math.floor(s.tools.collared.deer * 0.9), boar: Math.floor(s.tools.collared.boar * 0.8) }, fertility: s.tools.fertility.seasons > 1 ? { treated: s.tools.fertility.treated, seasons: s.tools.fertility.seasons - 1 } : { treated: 0, seasons: 0 } };
   const census = takeCensus(d, activeMethods(methods, takenAll), tools.collared);
-  return { seed: s.seed, district: d, plan, taken: zeroPlan(), leadSowsTaken: 0, breaks: 0, outings: 0, pressure: s.pressure * 0.5, history: [...s.history, record(d, takenAll, violations, planTotal(s.taken), census, funds)].slice(-40), methods, census, funds, tools };
+  return { seed: s.seed, district: d, plan, taken: zeroPlan(), leadSowsTaken: 0, breaks: 0, outings: 0, pressure: s.pressure * 0.5, history: [...s.history, record(d, takenAll, violations, planTotal(s.taken), census, funds, missing)].slice(-40), methods, census, funds, tools, moved: zeroPlan() };
 }
 
 // ---- Contracts from the plan (part 3.2 → field) ----
@@ -402,6 +442,30 @@ export function seasonContract(s: SeasonState): Contract {
     allowed: Math.min(3, left),
   };
 }
+
+/** An outing with the Wren dart rifle: no animals are taken; the purpose decides what the darts do. */
+export function toolContract(s: SeasonState, purpose: Purpose): Contract {
+  const d = s.district;
+  const name = `${SEASON_NAME[seasonOf(d)]}, year ${yearOf(d)}`;
+  const brief: Record<Purpose, string> = {
+    relocate: 'Dart deer for relocation to a district with room for them. The vet attends. Judge each animal’s weight and set the dose. Boar are invasive: never relocated.',
+    fertility: 'Dart breeding females for fertility control. One dart treats one female for about a year: it matters only in a small group.',
+    collar: 'Dart an animal to fit a collar: its group is tracked from now on, the census narrows, and any animal that goes missing will show.',
+  };
+  return {
+    id: `t${s.seed}-${d.t}-${s.outings}`,
+    title: `Pine Ridge · ${name} · Wren: ${PURPOSE_LABEL[purpose].toLowerCase()}`,
+    briefing: `${brief[purpose]} Each animal worked costs ${TOOL_COST[purpose]} from the funds (you have ${s.funds}).`,
+    orders: [],
+    rules: ['The Wren is a dart rifle: 40 m at most, and never lethal.', 'Set the dose for the weight (V, or Dose in the tray): S young, M yearlings and adult females, L big males and adult boar.', 'Walk up to a sedated animal and work on it (E). Never chase one.'],
+    minutes: 12,
+    hour: seasonOf(d) === 'autumn' || seasonOf(d) === 'winter' ? 7.4 : 5.9,
+    seed: (s.seed * 37 + d.t * 11 + s.outings) % 1_000_003,
+    allowed: 0,
+  };
+}
+
+export const canUseTool = (s: SeasonState, purpose: Purpose): boolean => canGoOut(s) && s.funds >= TOOL_COST[purpose];
 
 /** The pressure in words, for the board. */
 export const pressureWord = (p: number): string => (p < 0.15 ? 'calm' : p < 0.4 ? 'wary' : p < 0.7 ? 'very wary' : 'spooked: the valley needs rest');
@@ -464,6 +528,7 @@ export function normalizeSeason(v: unknown): SeasonState | null {
       boarEst: triple(h.boarEst),
       impactPlot: num(h.impactPlot, 0, 10, num(h.impact, 0, 10)),
       funds: int(h.funds, 0, 100000),
+      missing: int(h.missing, 0, 100000),
     };
   });
   const methods = (Array.isArray(s.methods) ? s.methods : []).filter((m): m is Method => m === 'dung' || m === 'camera');
@@ -476,5 +541,5 @@ export function normalizeSeason(v: unknown): SeasonState | null {
   // The census is recomputed from the district (it is seeded by district and season, so nothing is lost).
   const takenLast = history.at(-1)?.taken ?? 0;
   const census = takeCensus(district, activeMethods(methods, takenLast), tools.collared);
-  return { seed: int(s.seed, 0, 2 ** 31), district, plan, taken, leadSowsTaken: int(s.leadSowsTaken, 0, 100), breaks: int(s.breaks, 0, 100), outings: int(s.outings, 0, OUTINGS), pressure: num(s.pressure, 0, 1), history, methods, census, funds: int(s.funds, 0, 100000, 100), tools };
+  return { seed: int(s.seed, 0, 2 ** 31), district, plan, taken, leadSowsTaken: int(s.leadSowsTaken, 0, 100), breaks: int(s.breaks, 0, 100), outings: int(s.outings, 0, OUTINGS), pressure: num(s.pressure, 0, 1), history, methods, census, funds: int(s.funds, 0, 100000, 100), tools, moved: { deer: herd(rec(s.moved).deer), boar: herd(rec(s.moved).boar) } };
 }

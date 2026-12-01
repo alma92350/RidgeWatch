@@ -7,7 +7,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -100,6 +100,14 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
       const r = s as AnyRecord;
       if (!Array.isArray(r.methods)) r.methods = [];
       if (typeof r.funds !== 'number') r.funds = 100;
+    }
+  },
+  // v7 -> v8 (0.20.0): relocated animals this season (`moved`) and collars' missing-animal counts in the history.
+  7: (d) => {
+    const s = d.season;
+    if (s && typeof s === 'object') {
+      const r = s as AnyRecord;
+      if (!r.moved || typeof r.moved !== 'object') r.moved = { deer: { f: [0, 0, 0, 0], m: [0, 0, 0, 0] }, boar: { f: [0, 0, 0, 0], m: [0, 0, 0, 0] } };
     }
   },
 };
