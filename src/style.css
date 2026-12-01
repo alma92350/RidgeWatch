@@ -300,3 +300,4 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #move-qr { background: #fff; padding: 8px; border-radius: 8px; image-rendering: pixelated; display: block; margin: 8px 0; }
 #move-input { width: min(100%, 28em); }
 .alert { border-left: 4px solid #e8c25a; padding-left: 10px; }
+#move-status { overflow-wrap: anywhere; word-break: break-all; }

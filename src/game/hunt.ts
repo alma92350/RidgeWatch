@@ -399,18 +399,19 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       }
     }
     // Reading sign near a group's ground.
-    for (const s of signs) {
-      if (Math.hypot(eye.x - s.x, eye.z - s.z) < 6) {
-        const g = herd.groups[s.group];
-        if (!g) continue;
-        const lead = herd.animals[g.members[0] as number] as Animal;
-        const dir = compass(lead.x - s.x, lead.z - s.z);
-        log.unshift(`Fresh ${g.species === 'deer' ? 'slots and pellets' : 'rooting and tracks'}: ${g.members.length > 1 ? `a group of about ${g.members.length}` : 'a lone animal'}, the freshest toward the ${dir}.`);
-        renderLog();
-        s.read = true;
-        return;
-      }
-    }
+    for (const s of signs) if (Math.hypot(eye.x - s.x, eye.z - s.z) < 6 && readSign(s)) return;
+  }
+
+  /** Reads one patch of sign. Only reading: walking over sign never inspects a strike site or recovers. */
+  function readSign(s: (typeof signs)[number]): boolean {
+    const g = herd.groups[s.group];
+    if (!g) return false;
+    const lead = herd.animals[g.members[0] as number] as Animal;
+    const dir = compass(lead.x - s.x, lead.z - s.z);
+    log.unshift(`Fresh ${g.species === 'deer' ? 'slots and pellets' : 'rooting and tracks'}: ${g.members.length > 1 ? `a group of about ${g.members.length}` : 'a lone animal'}, the freshest toward the ${dir}.`);
+    renderLog();
+    s.read = true;
+    return true;
   }
 
   function act(a: Action): void {
@@ -606,7 +607,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
         groupAlarm[i] = g.alarm;
       });
       // Walking past sign reads it for you.
-      for (const s of signs) if (!s.read && Math.hypot(eye.x - s.x, eye.z - s.z) < 3) inspect();
+      for (const s of signs) if (!s.read && Math.hypot(eye.x - s.x, eye.z - s.z) < 3) readSign(s);
       stepFollow(dt);
       renderCheck();
       renderContext();

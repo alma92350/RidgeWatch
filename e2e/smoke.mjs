@@ -444,6 +444,7 @@ for (const [name, ctxOpts] of [
   await page.click('#move-copy');
   const valleyLinkText = (await page.locator('#move-status').textContent()) ?? '';
   check(valleyLinkText.includes('#valley=RV'), `${name}: the valley link is offered`);
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name}: the long link wraps: the menu never scrolls sideways`);
   const other = await browser.newContext(ctxOpts);
   const p2 = await other.newPage();
   await p2.goto(valleyLinkText.trim());
