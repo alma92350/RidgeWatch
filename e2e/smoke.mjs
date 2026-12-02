@@ -302,13 +302,19 @@ for (const [name, ctxOpts] of [
     const H = window.__ridgewatchHunt;
     let fallback = null;
     for (const d of pick) {
-      for (const side of [1, -1]) {
-        for (const dist of [90, 70, 100, 60]) {
-          window.__ridgewatchDebug.moveTo(d.x - Math.sin(d.heading) * dist * side, d.z + Math.cos(d.heading) * dist * side);
-          const c = H.checkFor(d.id);
-          if (c?.ok) {
-            if (H.fireAt(d.id, true)?.zone === 'vitals') return;
-          } else if (c && !c.violation && !fallback) fallback = { d, x: d.x - Math.sin(d.heading) * dist * side, z: d.z + Math.cos(d.heading) * dist * side };
+      // Broadside first, then other angles off its flank: the herd is random, so look around.
+      for (const turn of [0, 0.35, -0.35, 0.7, -0.7]) {
+        for (const side of [1, -1]) {
+          for (const dist of [90, 70, 100, 60, 50]) {
+            const ang = d.heading + Math.PI / 2 * side + turn;
+            const x = d.x + Math.cos(ang) * dist;
+            const z = d.z + Math.sin(ang) * dist;
+            window.__ridgewatchDebug.moveTo(x, z);
+            const c = H.checkFor(d.id);
+            if (c?.ok) {
+              if (H.fireAt(d.id, true)?.zone === 'vitals') return;
+            } else if (c && !c.violation && !fallback) fallback = { d, x, z };
+          }
         }
       }
     }

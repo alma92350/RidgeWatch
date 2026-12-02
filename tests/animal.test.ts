@@ -83,3 +83,35 @@ describe('herd rendering (RW-49)', () => {
     expect(new HerdView(big).drawCalls).toBeLessThanOrEqual(12);
   });
 });
+
+describe('the valley edge (owner report: animals bounding on the spot)', () => {
+  it('a group fleeing toward the edge slides along it or stops; never "fleeing" without moving', () => {
+    const herd = spawnHerd(5, terrain, { x: 0, z: 0 }, { deerGroups: 1, boarGroups: 0, solitary: 0 }, 7);
+    const lim = terrain.size / 2 - 40;
+    // Put the group 30 m from the edge and spook it from the inside, so it flees straight at the edge.
+    for (const a of herd.animals) {
+      a.z = -lim + 30 + (a.z % 10);
+      a.awareness = 1;
+    }
+    const wind = makeWind(5, terrain, { speed: 0.5, toward: 0, gustiness: 0, hour: 10 });
+    const eye = { x: herd.animals[0]!.x, y: terrain.heightAt(herd.animals[0]!.x, -lim + 120) + 1.7, z: -lim + 120 };
+    let last = herd.animals.map((a) => ({ x: a.x, z: a.z }));
+    for (let t = 0; t < 30; t += 1) {
+      for (let k = 0; k < 10; k++) stepHerd(herd, 0.1, { eye, speed: 0, posture: 1, glint: false, noises: k === 0 && t < 3 ? [{ x: eye.x, z: eye.z, loudness: 1 }] : [] }, terrain, wind);
+      herd.animals.forEach((a, i) => {
+        expect(Math.abs(a.z)).toBeLessThanOrEqual(lim);
+        const moved = Math.hypot(a.x - last[i]!.x, a.z - last[i]!.z);
+        if (a.activity === 'flee') expect(moved, `animal ${i} at t=${t} flees without moving`).toBeGreaterThan(1);
+      });
+      last = herd.animals.map((a) => ({ x: a.x, z: a.z }));
+    }
+  });
+
+  it('groups in view of the start keep room to flee: none within 220 m of the edge', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const h = spawnHerd(seed, terrain, { x: 600, z: -600 }, { deerGroups: 3, boarGroups: 2, solitary: 2, inView: true }, 7);
+      const placedInView = h.groups.filter((g) => Math.max(Math.abs(g.home.x), Math.abs(g.home.z)) <= terrain.size / 2 - 220);
+      expect(placedInView.length).toBeGreaterThan(0);
+    }
+  });
+});

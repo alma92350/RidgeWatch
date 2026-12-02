@@ -2,6 +2,14 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.26.0 — 2026-12-02
+
+Animals bounding on the spot (owner report).
+
+- **Fleeing animals no longer get stuck at the edge of the valley.** A group that bolted toward the edge stopped dead there while still "fleeing": it bounded up and down on the spot, and the scope's check said "moving too fast". Now a fleeing animal that reaches the edge runs along it, whichever way takes it farther from you, and breaks out of a corner along the other edge.
+- **A hit animal stays in the valley.** One that ran toward the edge used to run on out of the valley, so the game said it had gone while the rest of its group stood bounding in front of you. Now it goes down at the edge, where you can follow up and recover it.
+- **Groups settle at least 220 m from the edge,** so a flight has room.
+
 ## 0.25.0 — 2026-12-02
 
 Finding the animals (owner report: "I can't find any animals, even in the practice hunt").
