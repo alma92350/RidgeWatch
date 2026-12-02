@@ -30,3 +30,17 @@ describe('the five-minute rule (plan, experience pacing)', () => {
     expect(ok, `sightings: ${times.join(', ')}`).toBeGreaterThanOrEqual(19);
   });
 });
+
+describe('animals you can find (owner report: "I can\'t find any animals")', () => {
+  it('in view from the start: at least three groups within 650 m with a clear line of sight, in 19 of 20 hunts', () => {
+    let ok = 0;
+    const counts: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const herd = spawnHerd(2000 + i * 53, terrain, start, { deerGroups: 3, boarGroups: 2, solitary: 2, inView: true }, 6.5, PINE_RIDGE.lake);
+      const seen = herd.groups.filter((g) => Math.hypot(g.home.x - eye.x, g.home.z - eye.z) < 650 && lineOfSight(terrain, eye, { x: g.home.x, y: terrain.heightAt(g.home.x, g.home.z) + 1.2, z: g.home.z })).length;
+      counts.push(seen);
+      if (seen >= 3) ok++;
+    }
+    expect(ok, `groups in view: ${counts.join(', ')}`).toBeGreaterThanOrEqual(19);
+  });
+});

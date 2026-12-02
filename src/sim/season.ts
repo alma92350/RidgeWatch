@@ -287,7 +287,7 @@ export function scenePlan(s: SeasonState): { plan: SpawnPlan; wariness: number }
   const deerGroups = nDeer > 0 ? clampN(Math.round(nDeer / 80), 1, 4) : 0;
   const boarGroups = nBoar > 0 ? clampN(Math.round(nBoar / 15), 1, 3) : 0;
   const solitary = nDeer + nBoar > 0 ? 2 : 0;
-  return { plan: { deerGroups, boarGroups, solitary }, wariness: 1 + 1.5 * s.pressure };
+  return { plan: { deerGroups, boarGroups, solitary, inView: true }, wariness: 1 + 1.5 * s.pressure };
 }
 
 export interface Removed {

@@ -58,6 +58,6 @@ export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hou
       valley.remove(view.group);
     },
   };
-  (window as Window & { __ridgewatchField?: unknown }).__ridgewatchField = api;
+  (window as Window & { __ridgewatchField?: unknown }).__ridgewatchField = Object.assign(api, { ground: (x: number, z: number) => valley.terrainModel.heightAt(x, z) });
   return api;
 }
