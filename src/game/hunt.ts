@@ -25,7 +25,8 @@ import type { FieldApi } from './field';
  * at; there is no hit marker. After a hit: mark, wait, inspect the strike site (E), follow the sign or call the
  * dog (G), and finish or recover the animal. Contract mode (part 2.7) wraps this with a plan and a report.
  */
-export const HUNT_HINT = 'Click to look · W A S D walk · right mouse or Z: scope · B: binoculars · Q: scent · hold left mouse, release to fire · Shift: breath · C/X: stance/support · E: inspect · G: dog · R: replay';
+/** A template: {action} and {KeyX} become the keys as printed on the player's keyboard (ui/controls.ts `hintText`). */
+export const HUNT_HINT = 'Click to look · {KeyW} {KeyA} {KeyS} {KeyD} walk · right mouse or {scope}: scope · {KeyB}: binoculars · {KeyQ}: scent · hold left mouse, release to fire · {breath}: breath · {stance}/{support}: stance/support · {KeyE}: inspect · {KeyG}: dog · {KeyR}: replay · {KeyV}: dart dose';
 
 export interface HuntEvent {
   kind: 'shot' | 'recovered' | 'lost' | 'inspected' | 'dog' | 'pushed' | 'passed' | 'darted' | 'refused';
