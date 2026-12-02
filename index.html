@@ -77,6 +77,14 @@
         <h2>The Quiet Bench</h2>
         <p id="bench-standing"></p>
         <div class="meter" aria-label="Exposure"><span>Exposure</span><i><b id="bench-exposure-bar"></b></i><span id="bench-exposure"></span></div>
+        <ul id="bench-cases"></ul>
+        <div id="case-brief" hidden>
+          <h3 id="case-title"></h3>
+          <p id="case-text"></p>
+          <p class="note" id="case-teaches"></p>
+          <p class="note">Keys: P photograph (scope or binoculars) · E act at a snare or gate · U tag round · K signal the rangers · T watch (time ×6). On a phone: Photo and Signal at the bottom, the rest in ⋯.</p>
+          <div class="row"><button id="case-start" class="primary">Start the case</button><button id="case-cancel">Close</button></div>
+        </div>
         <p class="note">An off-book cell that works only through evidence and handoffs. No person is ever a target: the scope's safety lock refuses any shot near people, and says why.</p>
       </section>
 
@@ -218,11 +226,15 @@
           <button id="t-book" class="target-only">BOOK</button>
           <button id="t-scent" class="hunt-only">Scent</button>
           <button id="t-dose" class="dart-only">Dose M</button>
+          <button id="t-tag" class="case-only">Tag round</button>
+          <button id="t-wait" class="case-only">Watch ×6</button>
         </div>
         <div id="t-context">
           <button id="t-act" hidden></button>
           <button id="t-dog" hidden>Dog</button>
           <button id="t-replay" hidden>Replay</button>
+          <button id="t-photo" class="case-only">Photo</button>
+          <button id="t-signal" class="case-only">Signal</button>
         </div>
         <button id="t-zout" class="scoped-only" aria-label="Zoom out">−</button>
         <button id="t-zin" class="scoped-only" aria-label="Zoom in">+</button>

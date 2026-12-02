@@ -2,6 +2,33 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.22.0 — 2026-12-02
+
+Phase 4, parts 4.3 to 4.6: the Quiet Bench's cases, and Arc 1, The Snare Line. Phase 4 is complete.
+
+- **How a case opens:** once the Bench has invited you, wire on a game trail turns up during an ordinary hunt. Look closer (E) and the Bench opens a case file. Animals that go missing from your collared groups open it too.
+- **Case files** in the Bench panel: the briefing, what the Bench wants you to learn, and the record of each case (closed with its evidence score, or reopened and harder).
+- **Arc 1, The Snare Line** (Pine Ridge), four cases:
+  1. **Wire on the trail:** record the snares as found, free the live deer, set a camera trap, and catch whoever comes back to check the line.
+  2. **The night truck:** read the plate, tag the truck with a tag round while it stands empty, and photograph the driver setting a snare.
+  3. **The camp:** record the camp and put out the generator and floodlight while nobody is near. Keep the dog downwind of you.
+  4. **The handover:** photograph the handover, read the buyer's plate, close the gate, and signal the rangers.
+- **Evidence the way wardens work.** Photographs through the scope or binoculars (P) are scored on:
+  - how identifiable the subject is (plates and actions; faces are never recorded);
+  - logged time and position (the scope logs both; binoculars only estimate);
+  - a scale card placed beside a small subject (E);
+  - an undisturbed scene.
+  Touching a snare before it is recorded weakens the case and can tip the poacher off. A camera trap (E) catches whoever comes back.
+- **Safe interventions, all through the safety lock:**
+  - a **tag round** (U) marks an empty truck so the rangers can follow it, the preferred option;
+  - **disabling** a tyre, generator, floodlight, radio mast or poison bait, only with nobody within 8 m;
+  - **rescue:** free a live snared animal;
+  - **block:** close a gate;
+  - **signal** (K): the rangers arrive about 90 seconds later and make the arrests, seen at a distance.
+- **Watchers** (lookouts, patrols, dogs) notice you by the same rules as the animals. Seen twice and the case fails. **T** speeds up time while you watch a snare.
+- **The debrief** shows the evidence board, the outcome, the arrests and the change in Exposure. A weak case lets them walk, and it reopens later, harder (they come back sooner).
+- On phones, Photo and Signal sit at the bottom; Tag round and Watch ×6 are in the ⋯ tray.
+
 ## 0.21.0 — 2026-12-01
 
 Phase 4, parts 4.1 and 4.2: the foundations of the Quiet Bench.

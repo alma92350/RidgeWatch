@@ -306,3 +306,13 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 .meter { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; }
 .meter i { flex: 1; height: 10px; background: #ffffff14; border-radius: 5px; overflow: hidden; }
 .meter b { display: block; height: 100%; background: linear-gradient(90deg, #6fbf73, #e8c25a 60%, #e0533a); }
+
+/* Cases (Phase 4) */
+#touch-ui .case-only { display: none; }
+#valley.case #touch-ui .case-only:not([hidden]) { display: block; }
+#t-tray button.on, #t-context button.on { background: var(--accent) !important; color: #1b2218 !important; }
+.ev-q { display: inline-block; width: 46px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--accent) calc(var(--q) * 100%), #ffffff22 0); vertical-align: middle; margin-right: 6px; }
+#bench-cases { list-style: none; padding: 0; margin: 8px 0; }
+#bench-cases li { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+#bench-cases .st { color: var(--muted); font-size: 0.85rem; }
+#case-brief { border-top: 1px solid #ffffff22; margin-top: 8px; padding-top: 8px; }

@@ -1,6 +1,6 @@
 # Handoff: Ridgewatch development
 
-Last updated: 2026-12-01. Version 0.21.0 (Phase 4 under way: safety lock, watchers, Exposure). **Phases 0–3 are built** (Phase 3, seasons and management: 0.18.0–0.20.0, #15–#17; 0.17.0 was a phone layout pass, #14). **Gates 0–3 wait on people and devices** (section 3). **Phases 0, 1 and 2 are built** (Phase 0: 0.1.0–0.4.0; Phase 1, the shot: 0.5.0–0.11.0, #2–#8; Phase 2, the living valley: 0.12.0–0.16.0, #9–#13). **Gates 0, 1 and 2 wait on people and devices** (section 3). Design: PRD v0.2, development plan v1, expert review.
+Last updated: 2026-12-01. Version 0.22.0: **Phases 0–4 are built** (Phase 4, the Quiet Bench: 0.21.0–0.22.0, #18–#19). (Phase 3, seasons and management: 0.18.0–0.20.0, #15–#17; 0.17.0 was a phone layout pass, #14). **Gates 0–3 wait on people and devices** (section 3). **Phases 0, 1 and 2 are built** (Phase 0: 0.1.0–0.4.0; Phase 1, the shot: 0.5.0–0.11.0, #2–#8; Phase 2, the living valley: 0.12.0–0.16.0, #9–#13). **Gates 0, 1 and 2 wait on people and devices** (section 3). Design: PRD v0.2, development plan v1, expert review.
 Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement IDs RW-xx) and `docs/DEVELOPMENT-PLAN.md` (architecture, phases, gates).
 
 ## 1. Where the project stands
@@ -89,6 +89,11 @@ Read this first, then `CLAUDE.md` (rules), `docs/PRD.md` (design, requirement ID
 | `src/sim/watchers.ts` | Part 4.2: `WATCHER_SENSES` (spotter, dog, patrol, drone), `makeWatcher`, `stepWatchers` (paths, sweeps, leaky awareness → suspicious/seen/heard-shot events), Exposure (`addExposure`, `coolExposure`, `benchPaused` at 70) |
 | `src/sim/bench.ts` | Bench state (`exposure`, `cases`), `standing` (conduct, recent violations, Exposure), `normalizeBench` |
 | `tests/content.test.ts` | No gore assets or text in the build; no real firearm, optic or agency names |
+| `src/sim/scene.ts` | Case scenes: `Prop` (snare, truck, tent, generator, floodlight, mast, bait, gate, carcass; disturbed, caught, plate, tagged, disabled, closed, camera, scale), `Person` (role, timed plan, doing, watcher), `stepPeople`, `PROP_SIZE`, `peopleNear` |
+| `src/sim/evidence.ts` | Part 4.3: `photograph` (identifiability by pixels, plate from behind, actions not faces; logged, scale, undisturbed), `cameraCapture`, `tippedOff`, `evidenceScore` |
+| `src/sim/interventions.ts` | Part 4.4: `shootProp` (lock first, unoccupied within 8 m, tag preferred, tyres only), `actAt` (free, camera, scale, close-gate), `signal` (rangers in 90 s), `truckStopped` |
+| `src/sim/cases.ts` | Parts 4.5–4.6: `CaseDef` (setup, objectives, needs, fails, arrestAt), `SNARE_LINE` (4 cases), `CaseRun` (the LessonRun engine plus failure), `debrief`, `openCases` |
+| `src/game/casefield.ts`, `src/render/caseprops.ts` | A case in the field: scene, people and watchers on the case clock (T ×6), photos (P), actions (E), tag round (U), signal (K), the lock on every shot (two predicted paths: to the target, and on to the ground), debrief; `CaseView` greybox props and faceless people. Debug `window.__ridgewatchCase` (`advance`, `photo`, `callRangers`, `setWatchersOff`, `ground`) |
 | `src/sim/replay.ts` | Part 2.8 (RW-45): `teachShot` re-flies the shot (clean and as broken) and returns the side and top traces, crosswind thirds, drop, hold used against the ideal hold, impact against the aim, trigger and timing grades |
 | `src/ui/replay.ts` | `renderReplay`: the two SVG plots with wind arrows, and the table; no animal, no wound |
 | `src/ui/sound.ts` (2.8) | `ambience(dt, {hour, wind, duck, pulse})`: wind bed, birds at dawn and dusk, crickets at night, heartbeat over 95 bpm, ducked by the scope and a held breath; `alarm(species, distance)`: bark or woof, delayed by distance |
@@ -134,7 +139,9 @@ Run: `npm install`, `npm test`, `npm run build`, then `npm i --no-save playwrigh
    - Collared groups are booked as a count per species, not tied to a group in the scene; Phase 4 cases (missing animals) can name the group.
    - Pressure shifts wariness only; the PRD also wants animals' timing to shift (later feeding under pressure).
    - Predator tools and habitat tools from the PRD toolbox are not built yet.
-9. **Then Phase 4** (the Quiet Bench cases, from 0.21.0), once Gate 3 passes or the owner decides to go on.
+9. **Gate 4 (owner, playtest; justice):** testers rate "justice felt earned" at 4 of 5; nobody describes the missions as "shooting people"; the safety-lock test passes (`tests/safety.test.ts`, 10,000 scenes, in CI).
+10. **Phase 4 follow-ups (code):** arcs 2 and 3 (The Buyer, Clean Numbers) need Marsh Flats, Canyon Rim and Winter Valley (Phase 5); shell casings left behind do not raise Exposure yet; people walk in straight lines (no paths around obstacles); the rangers' arrival is a simple walk-in.
+11. **Then Phase 5** (breadth, from 0.23.0), once Gate 4 passes or the owner decides to go on.
 
 ### Spike A findings (0.2.0, headless, exact draw calls and triangles)
 

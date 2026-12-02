@@ -11,6 +11,7 @@ import { bodyOf, cleanShotCheck, hitBody, outcomeOf, startFollow, strikeSign, to
 import { lineOfSight } from '../sim/readability';
 import { Rng } from '../sim/rng';
 import type { Vec3 } from '../sim/terrain';
+import type { Lock } from '../sim/safety';
 import { actionFor, bindings, type Action } from '../ui/controls';
 import { FieldSound, haptic } from '../ui/sound';
 import { renderReplay } from '../ui/replay';
@@ -27,7 +28,7 @@ import type { FieldApi } from './field';
 export const HUNT_HINT = 'Click to look · W A S D walk · right mouse or Z: scope · B: binoculars · Q: scent · hold left mouse, release to fire · Shift: breath · C/X: stance/support · E: inspect · G: dog · R: replay';
 
 export interface HuntEvent {
-  kind: 'shot' | 'recovered' | 'lost' | 'inspected' | 'dog' | 'pushed' | 'passed' | 'darted';
+  kind: 'shot' | 'recovered' | 'lost' | 'inspected' | 'dog' | 'pushed' | 'passed' | 'darted' | 'refused';
   animal?: Animal;
   zone?: Zone | 'miss';
   check?: Check;
@@ -48,6 +49,21 @@ export interface HuntOptions {
   onEvent?: (e: HuntEvent) => void;
   /** A Wren outing (part 3.5): darts instead of bullets, for this purpose; `warm` raises the relocation risk. */
   dart?: { purpose: Purpose; warm: boolean };
+  /** A Quiet Bench case (Phase 4): the safety lock, props to hit, actions at props. */
+  caseHooks?: CaseHooks;
+  /** Something extra to do with E in an ordinary hunt (a field clue that opens a case). */
+  extra?: { interact(): boolean; contextLabel(): string | null };
+}
+
+export interface CaseHooks {
+  /** The safety lock's verdict on a shot from `origin` along `dir` (the real shot's bore, before trigger error). */
+  lock(origin: Vec3, dir: Vec3, rifle: RifleSpec): Lock;
+  /** Props the bullet can strike (never people): the first hit on segment p→q. */
+  collide(p: Vec3, q: Vec3): { f: number; id: string } | null;
+  onHit(id: string, impact: Vec3, lock: Lock): void;
+  /** E: an action at a prop; true when handled. */
+  interact(): boolean;
+  contextLabel(): string | null;
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -57,6 +73,8 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   const dartMode = o.dart ?? null;
   const rifle = dartMode ? WREN : RIFLES[o.rifle];
   let dose: Dose = 'M';
+  /** Cases: the next round is a tag round (U toggles). */
+  let tagRound = false;
   const maxRange = dartMode ? DART_RANGE : undefined;
   const terrain = valley.terrainModel;
   const herd = field.herd;
@@ -180,6 +198,15 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       letGo();
       return;
     }
+    if (o.caseHooks) {
+      // In a case the scope shows the safety lock's verdict on where it points, all the time.
+      const eye = valley.eye;
+      const aim = valley.aimDir();
+      const l = o.caseHooks.lock(boreOrigin(eye, aim, rifle), boreFrom(aim, zero + dial.elev, dial.wind), rifle);
+      el.className = l.allowed ? 'ok' : 'bad';
+      el.textContent = l.allowed ? `Safety lock: clear${tagRound ? ' · tag round loaded' : ''}` : `Safety lock: ${l.reasons.join(' ')}`;
+      return;
+    }
     const a = aimedAnimal();
     if (!a) {
       el.textContent = '';
@@ -205,6 +232,17 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     const target = aimedAnimal();
     const check = target ? cleanShotCheck({ eye, target, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour, maxRange }) : null;
     const bodies = herd.animals.filter((a) => !(a.activity === 'bed' && !a.alive) || finishable(a)).map((a) => ({ a, b: bodyOf(a, terrain.heightAt(a.x, a.z)) }));
+    let lock: Lock | null = null;
+    if (o.caseHooks) {
+      // The safety lock decides first: a refused shot is never fired.
+      lock = o.caseHooks.lock(boreOrigin(eye, aim, rifle), boreFrom(aim, zero + dial.elev + br.error.y, dial.wind + br.error.x), rifle);
+      if (!lock.allowed) {
+        log.unshift(`Safety lock: the shot was refused. ${lock.reasons.join(' ')}`);
+        renderLog();
+        emit({ kind: 'refused' });
+        return { hit: null, zone: 'miss', los: false };
+      }
+    }
     const result = fireShot({
       origin: boreOrigin(eye, aim, rifle),
       dir: boreFrom(aim, zero + dial.elev + br.error.y, dial.wind + br.error.x),
@@ -216,6 +254,8 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
           const f = hitBody(b, p, q);
           if (f !== null && (!best || f < best.f)) best = { f, id: String(a.id) };
         }
+        const extra = o.caseHooks?.collide(p, q);
+        if (extra && (!best || extra.f < best.f)) best = extra;
         return best;
       },
       ground: ignoreGround ? undefined : terrain.heightAt,
@@ -227,6 +267,15 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     else sound.shot();
     haptic(35);
     field.noise(eye.x, eye.z, dartMode ? 0.2 : 1);
+    if (o.caseHooks && result.hit?.startsWith('prop:') && result.impact && lock) {
+      o.caseHooks.onHit(result.hit.slice(5), result.impact, lock);
+      return { hit: result.hit, zone: 'miss', los: true };
+    }
+    if (o.caseHooks) {
+      log.unshift(result.hit === 'ground' ? 'The round went into the ground behind: nothing hit.' : 'The round flew on: nothing hit.');
+      renderLog();
+      return { hit: result.hit, zone: 'miss', los: false };
+    }
     const hitAnimal = result.hit && result.hit !== 'ground' ? herd.animals[Number(result.hit)] : undefined;
     const zone: Zone | 'miss' = hitAnimal && result.impact ? zoneOf(bodyOf(hitAnimal, terrain.heightAt(hitAnimal.x, hitAnimal.z)), result.impact) : 'miss';
     const struck = hitAnimal ?? target;
@@ -364,6 +413,8 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   }
 
   function inspect(): void {
+    if (o.caseHooks?.interact()) return;
+    if (o.extra?.interact()) return;
     const eye = valley.eye;
     if (follow) {
       const a = herd.animals[follow.animalId] as Animal;
@@ -437,6 +488,13 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     valley.setScope(on, on ? 7 : undefined);
   }
 
+  function toggleTag(): void {
+    tagRound = !tagRound;
+    $('t-tag').classList.toggle('on', tagRound);
+    log.unshift(tagRound ? 'Tag round loaded: it marks an empty vehicle for the rangers.' : 'Standard round loaded.');
+    renderLog();
+  }
+
   function cycleDose(): void {
     dose = DOSES[(DOSES.indexOf(dose) + 1) % DOSES.length] ?? 'M';
     rifleLine();
@@ -453,6 +511,9 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
 
   /** What E would do here and now (the touch context button shows it), or null. */
   function contextAction(): string | null {
+    if (o.caseHooks) return o.caseHooks.contextLabel();
+    const extra = o.extra?.contextLabel();
+    if (extra) return extra;
     const eye = valley.eye;
     if (follow) {
       const a = herd.animals[follow.animalId] as Animal;
@@ -499,6 +560,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     if (k === 'KeyE') return inspect();
     if (k === 'KeyR') return toggleReplay();
     if (k === 'KeyV' && dartMode) return cycleDose();
+    if (k === 'KeyU' && o.caseHooks) return toggleTag();
     if (k === 'Escape' && replayOpen) return toggleReplay(false);
     if (k === 'KeyG') return callDog();
     const a = actionFor(k, keys);
@@ -526,6 +588,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   on($('t-bino'), 'click', () => binoculars(!binos));
   on($('t-scent'), 'click', () => (held.scent = !held.scent));
   on($('t-dose'), 'click', () => cycleDose());
+  on($('t-tag'), 'click', () => toggleTag());
   on($('t-pos'), 'click', () => act('stance'));
   on($('t-sup'), 'click', () => act('support'));
   act('dialZero');
@@ -648,6 +711,25 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       return a ? cleanShotCheck({ eye: valley.eye, target: a, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour, maxRange }) : null;
     },
     replay: toggleReplay,
+    /** Debug and tests: aim at a point and fire a clean break (cases: the safety lock still decides). */
+    fireAtPoint(x: number, y: number, z: number): { hit: string | null; zone: Zone | 'miss'; los: boolean } {
+      valley.aimAt(x, y, z);
+      valley.viewOffset.yaw = valley.viewOffset.pitch = 0;
+      recoil = { start: -10, kick: 0, settle: 1 };
+      return fire({ error: { x: 0, y: 0 }, jerk: 0, motion: 0 });
+    },
+    /** Adds a line to the field log (cases and clues speak through it). */
+    say(text: string): void {
+      log.unshift(text);
+      renderLog();
+    },
+    /** Cases: whether the next round is a tag round. */
+    get tagRound() {
+      return tagRound;
+    },
+    setTagRound(v: boolean): void {
+      if (v !== tagRound) toggleTag();
+    },
     /** Debug and tests: the dose for the next dart. */
     setDose(d: Dose): void {
       dose = d;
