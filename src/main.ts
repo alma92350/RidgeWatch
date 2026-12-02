@@ -7,6 +7,7 @@ import { watchForUpdates } from './ui/updater';
 import { defaultTier, type Tier } from './render/tiers';
 import { ACTION_LIST, ACTIONS, bindings, keyName, rebind } from './ui/controls';
 import { allowance, makeContract, type Contract } from './sim/contract';
+import { standing } from './sim/bench';
 import { newSeasonState, reconcile, scenePlan, seasonContract, toolContract, type SeasonState } from './sim/season';
 import { isWarm, type Purpose } from './sim/tools';
 import { seasonOf } from './sim/ecology';
@@ -458,8 +459,16 @@ renderControls();
 $('valley-btn').addEventListener('click', () => void enterValley(false));
 $('read-btn').addEventListener('click', () => void enterValley(true));
 
+function renderBench(): void {
+  const st = standing(save.contracts, save.bench);
+  $('bench-standing').textContent = st.why;
+  $('bench-exposure').textContent = String(save.bench.exposure);
+  $('bench-exposure-bar').style.width = `${save.bench.exposure}%`;
+}
+
 function renderMenu(): void {
   renderContracts();
+  renderBench();
   renderSeasonPanel();
   $('version').textContent = `v${APP_VERSION}`;
   $('standalone').textContent = isStandalone() ? 'installed app' : 'in the browser';

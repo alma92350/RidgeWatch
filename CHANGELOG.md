@@ -2,6 +2,21 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.21.0 — 2026-12-01
+
+Phase 4, parts 4.1 and 4.2: the foundations of the Quiet Bench.
+
+- **The person-safety lock.** In any scene with people, the scope predicts the shot's whole flight and refuses it when:
+  - the aim point is on or within 30 m of a person;
+  - the bullet's path, to where it would come to rest, passes within 30 m of anyone;
+  - there is no backstop within 80 m behind the target.
+  It always says why. People are never targets. Tested over 10,000 randomised scenes: no unsafe shot is allowed.
+- **Watchers:** spotters with binoculars, dogs, patrols and drones notice you by exactly the same rules as the animals (one shared detection model), each with their own senses and field of view. A dog smells you downwind; a spotter scans with binoculars; a drone watches a cone below it.
+- **Exposure:** being seen, being suspected, or a shot heard near a watcher raises it, and it persists between cases. Clean, quiet work brings it down. At 70 the Bench pauses.
+- **The Quiet Bench** panel in the menu shows your standing. The Bench invites only players whose recent conduct is clean (an average of 65 or more, no violation in the last three contracts) and whose Exposure is low. Cases arrive in 0.23.0.
+- A content test checks the build: no wound or gore assets or text, and no real firearm, optic or agency names.
+- Saves move to version 9 (old saves load as before).
+
 ## 0.20.0 — 2026-12-01
 
 Phase 3, parts 3.5 and 3.6: the toolbox, and season mode end to end. Phase 3 is complete.

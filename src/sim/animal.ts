@@ -5,6 +5,7 @@
  * scene steps at 10 Hz from the player's stimulus; rendering reads the state.
  */
 import { lineOfSight } from './readability';
+import { detectRate, hearRate } from './detect';
 import { Rng } from './rng';
 import type { Terrain, Vec3 } from './terrain';
 import type { WindField } from './wind';
@@ -160,33 +161,9 @@ export const stateOf = (v: number): Awareness => (v >= THRESH.spooked ? 'spooked
 
 /** How quickly an animal is noticing the player this step (per second), and the parts that made it up. */
 export function senseRate(a: Animal, s: Stimulus, terrain: Terrain, wind: WindField, t: number): { sight: number; scent: number } {
-  const sense = SENSES[a.species];
-  const dx = a.x - s.eye.x;
-  const dz = a.z - s.eye.z;
-  const d = Math.hypot(dx, dz);
-  let sight = 0;
-  // Sight: movement first, then outline and glint; heads-down grazers see less, a sentinel more.
-  if (d < sense.sightRange * 1.6) {
-    const head = { x: a.x, y: terrain.heightAt(a.x, a.z) + (a.species === 'deer' ? 1.3 : 0.7), z: a.z };
-    if (lineOfSight(terrain, s.eye, head)) {
-      const move = s.speed < 0.05 ? 0.08 : Math.min(3, 0.15 + s.speed * 0.9);
-      const outline = 0.25 + 0.75 * s.posture;
-      const fall = Math.max(0, 1 - d / sense.sightRange) ** 3;
-      const look = a.activity === 'graze' ? 0.5 : a.role === 'sentinel' || a.state !== 'unaware' ? 1.4 : 1;
-      sight = sense.sight * move * outline * fall * look * 1.1;
-      if (s.glint && d < sense.sightRange * 1.6) sight += sense.sight * 0.35 * Math.max(0, 1 - d / (sense.sightRange * 1.6));
-    }
-  }
-  // Scent: carried downwind from the player in a cone; stronger in a steady wind.
-  let scent = 0;
-  const w = wind.at({ x: s.eye.x, y: s.eye.y, z: s.eye.z }, t);
-  const ws = Math.hypot(w.x, w.z);
-  if (ws > 0.3 && d < sense.smellRange && d > 1) {
-    const cos = (w.x * dx + w.z * dz) / (ws * d);
-    const cone = Math.max(0, (cos - Math.cos(0.45)) / (1 - Math.cos(0.45)));
-    scent = sense.smell * cone * (1 - d / sense.smellRange) * Math.min(1.4, 0.5 + ws * 0.2) * 1.4;
-  }
-  return { sight, scent };
+  // The shared detection model (detect.ts): watchers use the same function.
+  const look = a.activity === 'graze' ? 0.5 : a.role === 'sentinel' || a.state !== 'unaware' ? 1.4 : 1;
+  return detectRate({ x: a.x, z: a.z, eyeH: a.species === 'deer' ? 1.3 : 0.7, sense: SENSES[a.species], look }, s, terrain, wind, t);
 }
 
 /** Steps the herd by `dt` seconds (call at ~10 Hz). Mutates and returns the herd. */
@@ -203,11 +180,7 @@ export function stepHerd(h: Herd, dt: number, s: Stimulus, terrain: Terrain, win
     const r = senseRate(a, s, terrain, wind, h.t);
     let gain = (r.sight + r.scent) * dt;
     // Sound: footsteps nearby, and shots (which carry far and alarm at once).
-    for (const n of s.noises) {
-      const d = Math.hypot(a.x - n.x, a.z - n.z);
-      const reach = 30 + n.loudness * 1500;
-      if (d < reach) gain += sense.hearing * n.loudness * (1 - d / reach) * (n.loudness >= 0.5 ? 1.6 : 2.5);
-    }
+    for (const n of s.noises) gain += hearRate(sense.hearing, a, n);
     gain *= h.wariness ?? 1;
     if (gain > 0.004) a.threat = { x: s.eye.x, z: s.eye.z };
     if (g.alarm > 0) gain = Math.max(gain, dt * 0.9);
