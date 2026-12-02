@@ -2,6 +2,19 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.27.0 — 2026-12-02
+
+The field course (owner request: practise in the real valley, with no fleeing animals).
+
+- **Field course (cardboard targets)** in the Hunt panel: six cardboard deer and boar silhouettes on stakes, set out across Pine Ridge from about 60 to 400 m, on real ground, at different angles. **No animals**, so nothing runs off.
+- Everything from the hunt works: walking, positions and supports, wind, breathing, the binoculars, the scope and the range card.
+- Each board has a **vitals ring**. The scope shows which target you are on and how far it is. After the shot:
+  - the hole stays on the board;
+  - the log scores it: in the vitals ring (a clean shot) or on the body (a wounding shot), with how far from the ring's centre ("9 cm high and 4 cm left");
+  - a miss says so;
+  - **R** opens the shot replay for any shot.
+- With the optics down, a line keeps count: how many targets you have hit in the vitals.
+
 ## 0.26.0 — 2026-12-02
 
 Animals bounding on the spot (owner report).

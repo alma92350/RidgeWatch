@@ -272,6 +272,36 @@ for (const [name, ctxOpts] of [
   check(await page.locator('#replay').isHidden(), `${name}: the replay closes`);
   await page.click('#back');
 
+  // The field course (owner request): cardboard targets in the valley, no animals; hits scored on the board.
+  await page.goto(`${base}?calm`);
+  await page.click('#course-btn');
+  await page.waitForFunction(() => window.__ridgewatchCourse != null && window.__ridgewatchHunt != null, null, { timeout: 30000 }).catch(() => {});
+  const course = await page.evaluate(() => ({ n: window.__ridgewatchCourse.targets.length, animals: window.__ridgewatchField.herd.animals.length }));
+  check(course.n === 6 && course.animals === 0, `${name}: the field course sets out 6 cardboard targets and no animals (${course.n}, ${course.animals})`);
+  const card = await page.evaluate(() => {
+    const C = window.__ridgewatchCourse;
+    const H = window.__ridgewatchHunt;
+    H.setSteady(true);
+    const t = C.targets[1];
+    const ax = Math.cos(t.heading), az = Math.sin(t.heading);
+    const nx = -az, nz = ax;
+    const vit = t.kind === 'deer' ? { u: 0.38, v: 1.05 } : { u: 0.3, v: 0.58 };
+    window.__ridgewatchDebug.setScope(true, 12);
+    // Stand off its side where the ground between is clear, as a shooter would.
+    for (const side of [1, -1]) {
+      for (const d of [60, 40, 25, 90]) {
+        if (t.hits.length) break;
+        window.__ridgewatchDebug.moveTo(t.x + nx * d * side, t.z + nz * d * side);
+        H.fireAtPoint(t.x + ax * vit.u, C.ground(t.x, t.z) + vit.v, t.z + az * vit.u);
+      }
+    }
+    return { hits: t.hits.map((h) => h.zone), log: document.getElementById('range-log').textContent };
+  });
+  await page.screenshot({ path: `${outDir}/${name}-course.png` });
+  check(card.hits[0] === 'vitals' && /vitals ring/.test(card.log), `${name}: a shot at the vitals ring is scored on the cardboard (${card.hits}; ${card.log.slice(0, 80)})`);
+  await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
+  await page.click('#back');
+
   // A contract (parts 2.6–2.7): briefing, a clean cull on the order, follow-up, the report and the conduct result.
   await page.goto(`${base}?calm`);
   await page.click('#contract-btn');
