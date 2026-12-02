@@ -263,7 +263,7 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 | 4.5 | 0.30.0 | `cases.ts` on the `Lesson` engine; evidence board; case opening from field clues and ecology anomalies | RW-11 | Clues and anomalies open cases |
 | 4.6 | 0.31.0 | **Arc 1, The Snare Line** (4 cases) | RW-13 (partial) | Each case passes its scripted completion and failure tests |
 
-**Delivery (2026-12-01):** the six parts ship as three pull requests: 4.1 + 4.2 (0.21.0), 4.3 + 4.4 (0.22.0), 4.5 + 4.6 (0.23.0). Phase 5 starts at 0.24.0.
+**Delivery (2026-12-01):** the six parts ship as two pull requests: 4.1 + 4.2 (0.21.0), and 4.3–4.6 together (0.22.0), so evidence and interventions ship with the cases that use them. Phase 5 starts at 0.23.0. Status: all six parts built; Gate 4 waits on the playtest.
 
 **Gate 4 (justice):** testers rate "justice felt earned" at 4 of 5, nobody describes the missions as "shooting people", and the safety-lock test passes.
 

@@ -8,6 +8,8 @@ import { defaultTier, type Tier } from './render/tiers';
 import { ACTION_LIST, ACTIONS, bindings, keyName, rebind } from './ui/controls';
 import { allowance, makeContract, type Contract } from './sim/contract';
 import { standing } from './sim/bench';
+import { caseById, CASES, openCases } from './sim/cases';
+import { benchPaused } from './sim/watchers';
 import { newSeasonState, reconcile, scenePlan, seasonContract, toolContract, type SeasonState } from './sim/season';
 import { isWarm, type Purpose } from './sim/tools';
 import { seasonOf } from './sim/ecology';
@@ -192,7 +194,39 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   inContract = true;
   const seed = contract ? contract.seed : Date.now() % 1_000_003;
   field = runField(v, { seed, plan: season?.plan ?? { deerGroups: 3, boarGroups: 2, solitary: 2 }, hour: contract?.hour ?? 6.5, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness });
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart });
+  // A field clue (part 4.5): once the Bench has invited the player, wire on a game trail ahead opens the first case.
+  let clue: { dispose(): void; extra: { interact(): boolean; contextLabel(): string | null } } | null = null;
+  if (benchInvited() && !save.bench.cases['snare-1']) {
+    const [{ CaseView }, sc] = await Promise.all([import('./render/caseprops'), import('./sim/scene')]);
+    const f = v.aimDir();
+    const len = Math.hypot(f.x, f.z) || 1;
+    const at = { x: v.eye.x + (f.x / len) * 110, z: v.eye.z + (f.z / len) * 110 };
+    const scene = sc.newScene([sc.prop('snare', 'clue', at.x, at.z, { caught: 'dead' })], []);
+    const cv = new CaseView(v.terrainModel.heightAt);
+    cv.update(scene);
+    v.add(cv.group);
+    const restore = v.treeField.clearNear(at.x, at.z, 12);
+    (window as Window & { __ridgewatchClue?: unknown }).__ridgewatchClue = at;
+    const near = () => Math.hypot(v.eye.x - at.x, v.eye.z - at.z) < 4;
+    clue = {
+      dispose: () => {
+        v.remove(cv.group);
+        cv.dispose();
+        restore();
+      },
+      extra: {
+        contextLabel: () => (near() && !save.bench.cases['snare-1'] ? 'Look closer' : null),
+        interact: () => {
+          if (!near() || save.bench.cases['snare-1']) return false;
+          save.bench.cases['snare-1'] = { status: 'open', score: 0, attempts: 0 };
+          store.write(save);
+          h?.say('Wire: a snare on the game trail, a dead deer in it. You leave it as found. The Quiet Bench has opened a case file: "Wire on the trail".');
+          return true;
+        },
+      },
+    };
+  }
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra });
   if (contract)
     k = contracts.runContract(contract, field, h, save, {
       persist: () => void store.write(save),
@@ -211,6 +245,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
     k?.dispose();
     h?.dispose();
     field?.dispose();
+    clue?.dispose();
   };
   $('valley-loading').hidden = true;
   v.start();
@@ -298,7 +333,10 @@ function renderContracts(): void {
 
 // Academy (part 1.7): lessons 1–4, each starts the range with its own setup.
 async function renderAcademy(): Promise<void> {
-  const [{ LESSONS }, { CARD_LESSONS }] = await Promise.all([import('./sim/lessons'), import('./content/cardlessons')]);
+  // A module that cannot load (offline before it was cached, or the page is leaving) leaves the list as it is.
+  const mods = await Promise.all([import('./sim/lessons'), import('./content/cardlessons')]).catch(() => null);
+  if (!mods) return;
+  const [{ LESSONS }, { CARD_LESSONS }] = mods;
   const done = (id: string) => (save.academy.includes(id) ? '<span class="done">✓</span>' : '');
   $('academy-list').innerHTML =
     LESSONS.map((l) => `<button data-lesson="${l.id}"><span>${l.title}<small>${l.summary}</small></span>${done(l.id)}</button>`).join('') +
@@ -459,11 +497,107 @@ renderControls();
 $('valley-btn').addEventListener('click', () => void enterValley(false));
 $('read-btn').addEventListener('click', () => void enterValley(true));
 
+function benchInvited(): boolean {
+  return standing(save.contracts, save.bench).invited;
+}
+
 function renderBench(): void {
   const st = standing(save.contracts, save.bench);
   $('bench-standing').textContent = st.why;
   $('bench-exposure').textContent = String(save.bench.exposure);
   $('bench-exposure-bar').style.width = `${save.bench.exposure}%`;
+  const cases = save.bench.cases;
+  const closed = Object.entries(cases).filter(([, c]) => c.status === 'closed').map(([id]) => id);
+  const missing = save.season?.history.reduce((t, r) => t + r.missing, 0) ?? 0;
+  const open = openCases({ invited: st.invited, clueFound: 'snare-1' in cases, missingAnimals: missing, closed });
+  $('bench-cases').innerHTML = CASES.filter((c) => cases[c.id] || open.includes(c.id))
+    .map((c) => {
+      const r = cases[c.id];
+      const status = r?.status === 'closed' ? `closed · evidence ${r.score}` : r?.status === 'failed' ? `reopened, harder (${r.attempts} tr${r.attempts === 1 ? 'y' : 'ies'})` : 'open';
+      return `<li><span>${c.arc} ${c.n}: <b>${c.title}</b> <span class="st">${status}</span></span>${open.includes(c.id) ? `<button data-case="${c.id}">Case file</button>` : ''}</li>`;
+    })
+    .join('');
+  if (!$('bench-cases').innerHTML && st.invited) $('bench-cases').innerHTML = '<li><span class="st">No case open yet. Keep your eyes on the game trails, and on your collared groups.</span></li>';
+}
+let briefedCase: string | null = null;
+$('bench-cases').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-case]');
+  const def = b?.dataset.case ? caseById(b.dataset.case) : undefined;
+  if (!def) return;
+  briefedCase = def.id;
+  $('case-brief').hidden = false;
+  $('case-title').textContent = `${def.arc} ${def.n}: ${def.title}`;
+  $('case-text').textContent = def.briefing;
+  $('case-teaches').textContent = `The Bench: ${def.teaches}`;
+});
+$('case-cancel').addEventListener('click', () => ($('case-brief').hidden = true));
+$('case-start').addEventListener('click', () => {
+  if (!briefedCase || benchPaused(save.bench.exposure)) return;
+  $('case-brief').hidden = true;
+  void enterCase(briefedCase);
+});
+
+// A Quiet Bench case (Phase 4): the case scene in Pine Ridge, the rifle with the safety lock, the debrief.
+async function enterCase(id: string): Promise<void> {
+  const def = caseById(id);
+  if (!def) return;
+  $('valley-loading').hidden = false;
+  const [{ Valley }, { loadDistrict }, { PINE_RIDGE }, { runField }, hunt, cf, { lookout }] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/hunt'), import('./game/casefield'), import('./sim/terrain')]);
+  const terrain = await loadDistrict(PINE_RIDGE);
+  const look = lookout(terrain);
+  const origin = cf.caseOrigin(terrain, look, PINE_RIDGE.lake);
+  $('menu').hidden = true;
+  $('valley').hidden = false;
+  await new Promise((r) => requestAnimationFrame(r));
+  let field: ReturnType<typeof runField> | null = null;
+  let h: ReturnType<typeof hunt.runHunt> | null = null;
+  let k: ReturnType<typeof cf.runCase> | null = null;
+  const yaw = Math.atan2(-(origin.x - look.x), -(origin.z - look.z));
+  const v = new Valley($<HTMLCanvasElement>('view'), {
+    tier: save.settings.quality,
+    seed: PINE_RIDGE.seed,
+    terrain,
+    water: PINE_RIDGE.lake,
+    lighting: 'dawn',
+    onExit: leaveValley,
+    statsHidden: true,
+    start: { x: look.x, z: look.z, eye: 1.7, yaw },
+    hint: `${hunt.HUNT_HINT} · P: photo · U: tag round · K: signal · T: watch`,
+    scopeKey: bindings(save.settings.keys).scope,
+    onPrimary: (down) => h?.trigger(down),
+    onFrame: (dt) => {
+      if (k?.ended) return;
+      field?.frame(dt);
+      h?.frame(dt);
+      k?.frame(dt);
+    },
+  });
+  valley = v;
+  inContract = true;
+  const record = save.bench.cases[id];
+  field = runField(v, { seed: 7 + id.length, plan: { deerGroups: 0, boarGroups: 0, solitary: 0 }, hour: 7, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1 });
+  k = cf.runCase(v, field, () => h, {
+    def,
+    origin,
+    harder: record?.status === 'failed' ? record.attempts : 0,
+    exposure: save.bench.exposure,
+    onEnd: (d) => {
+      const prev = save.bench.cases[id];
+      save.bench.exposure = d.exposureAfter;
+      save.bench.cases[id] = { status: d.outcome === 'closed' ? 'closed' : 'failed', score: Math.max(prev?.score ?? 0, d.score), attempts: (prev?.attempts ?? 0) + 1 };
+      store.write(save);
+    },
+    onMenu: leaveValley,
+  });
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, caseHooks: k.hooks });
+  endQuiz = () => {
+    if (k && !k.ended) k.end();
+    k?.dispose();
+    h?.dispose();
+    field?.dispose();
+  };
+  $('valley-loading').hidden = true;
+  v.start();
 }
 
 function renderMenu(): void {

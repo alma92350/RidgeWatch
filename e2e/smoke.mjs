@@ -463,6 +463,90 @@ for (const [name, ctxOpts] of [
   check(await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).academy.includes('plan')), `${name}: the cull-plan lesson is completed by the right answer`);
   await page.click('#card-close');
 
+  // The Quiet Bench (Phase 4): an invitation, a field clue, then a case: the safety lock, evidence, handoff.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('ridgewatch.save'));
+    const good = (i) => ({ id: `c-${i}`, title: 'Pine Ridge', at: '', grade: 'A', score: 86, filled: 1, allowed: 1, violations: [] });
+    s.contracts = [good(1), good(2), good(3)];
+    localStorage.setItem('ridgewatch.save', JSON.stringify(s));
+  });
+  await page.goto(`${base}?calm`);
+  check(/noticed your work/.test((await page.locator('#bench-standing').textContent()) ?? ''), `${name}: clean conduct brings the Bench's invitation`);
+  await page.click('#hunt-btn');
+  await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchClue != null, null, { timeout: 30000 }).catch(() => {});
+  await page.evaluate(() => { const c = window.__ridgewatchClue; window.__ridgewatchDebug.moveTo(c.x + 2, c.z); });
+  await page.waitForTimeout(500);
+  if (name === 'phone') {
+    await page.waitForFunction(() => document.getElementById('t-act')?.textContent === 'Look closer', null, { timeout: 15000 }).catch(() => {});
+    check((await page.locator('#t-act').textContent()) === 'Look closer', `${name}: at the wire the context button says Look closer`);
+    await page.tap('#t-act');
+  } else await page.evaluate(() => window.__ridgewatchHunt.inspect());
+  check(await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).bench.cases['snare-1']?.status === 'open'), `${name}: wire on a game trail opens the first case file`);
+  await page.click('#back');
+  await page.click('[data-case="snare-1"]');
+  check(/Wire on the trail/.test((await page.locator('#case-title').textContent()) ?? ''), `${name}: the case file shows its briefing`);
+  await page.click('#case-start');
+  await page.waitForFunction(() => window.__ridgewatchCase != null && window.__ridgewatchHunt != null, null, { timeout: 30000 }).catch(() => {});
+  check(/Record a snare/.test((await page.locator('#lesson-step').textContent()) ?? ''), `${name}: the case shows its first objective`);
+  // The safety lock: aim at the poacher by his truck. The shot is refused, and the lock says why.
+  const refusal = await page.evaluate(() => {
+    const C = window.__ridgewatchCase;
+    const H = window.__ridgewatchHunt;
+    C.setWatchersOff(true);
+    H.setSteady(true);
+    const p = C.scene.people[0];
+    // From wherever he can be seen: a shot whose path ends in a rise between us is not near him, and is allowed.
+    for (const ang of [0, 0.8, 1.6, 2.4, 3.2, 4, 4.8, 5.6]) {
+      for (const d of [80, 140]) {
+        window.__ridgewatchDebug.moveTo(p.x + Math.sin(ang) * d, p.z + Math.cos(ang) * d);
+        const n = H.events.length;
+        H.fireAtPoint(p.x, C.ground(p.x, p.z) + 1, p.z);
+        if (H.events.length > n && H.events.at(-1)?.kind === 'refused') return { last: 'refused', log: document.getElementById('range-log').textContent };
+      }
+    }
+    return { last: H.events.at(-1)?.kind, log: document.getElementById('range-log').textContent };
+  });
+  check(refusal.last === "refused" && /Safety lock/.test(refusal.log) && /never targets|safety radius/.test(refusal.log), `${name}: the safety lock refuses a shot at a person and says why (${refusal.last}: ${refusal.log.slice(0, 160)})`);
+  if (name === 'phone') {
+    await page.evaluate(() => window.__ridgewatchDebug.setScope(true));
+    await page.waitForTimeout(300);
+    await layoutCheck(page, name, 'case, scoped');
+    check(await page.locator('#t-photo').isVisible() && await page.locator('#t-signal').isVisible(), `${name}: Photo and Signal are on screen in a case`);
+    await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
+  }
+  // Evidence: a scale card and a photograph of a snare as found, free the live deer, a camera trap, the poacher caught on it.
+  await page.evaluate(() => {
+    const C = window.__ridgewatchCase;
+    const H = window.__ridgewatchHunt;
+    const P = (id) => C.scene.props.find((x) => x.id === id);
+    const b = P('snare-b');
+    window.__ridgewatchDebug.moveTo(b.x, b.z + 3);
+    H.inspect(); // scale card
+    window.__ridgewatchDebug.moveTo(b.x, b.z + 25);
+    window.__ridgewatchDebug.setScope(true, 12);
+    window.__ridgewatchDebug.aimAt(b.x, C.ground(b.x, b.z) + 0.3, b.z);
+    C.photo();
+    window.__ridgewatchDebug.setScope(false);
+    const a = P('snare-a');
+    window.__ridgewatchDebug.moveTo(a.x, a.z + 2);
+    H.inspect(); // scale card
+    H.inspect(); // free it
+    window.__ridgewatchDebug.moveTo(b.x, b.z + 2);
+    H.inspect(); // camera trap
+    window.__ridgewatchDebug.moveTo(b.x, b.z + 250);
+    C.advance(500);
+  });
+  const steps = await page.evaluate(() => ({ step: window.__ridgewatchCase.run.step, done: window.__ridgewatchCase.ctx.done, ev: window.__ridgewatchCase.ctx.evidence.map((i) => `${i.subject}:${i.source}:${i.quality}`) }));
+  check(steps.step >= 4, `${name}: recorded, freed, camera set, poacher caught checking the line (step ${steps.step}; ${steps.done.join(',')}; ${steps.ev.join(' ')})`);
+  await page.evaluate(() => { window.__ridgewatchCase.callRangers(); window.__ridgewatchCase.advance(120); });
+  await page.waitForSelector('#contract-result:not([hidden])', { timeout: 15000 }).catch(() => {});
+  check(/arrest/.test((await page.locator('#report-grade').textContent()) ?? '') && /closed/.test((await page.locator('#report-title').textContent()) ?? ''), `${name}: the rangers make the arrests and the case closes (${await page.locator('#report-grade').textContent()})`);
+  await page.screenshot({ path: `${outDir}/${name}-case-debrief.png` });
+  await page.click('#report-menu');
+  const bench = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).bench);
+  check(bench.cases['snare-1']?.status === 'closed' && bench.cases['snare-1'].score > 0, `${name}: the case is saved closed (evidence ${bench.cases['snare-1']?.score})`);
+  check((await page.locator('[data-case="snare-2"]').count()) === 1, `${name}: closing a case opens the next one`);
+
   // Readability test (spike B): one animal answered with the real buttons, the rest by script, then results.
   await page.click('#read-btn');
   await page.waitForFunction(() => window.__ridgewatchQuiz != null, null, { timeout: 30000 }).catch(() => {});
