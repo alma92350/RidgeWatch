@@ -127,14 +127,39 @@ export interface SpawnPlan {
   deerGroups: number;
   boarGroups: number;
   solitary: number;
+  /**
+   * Place groups where the player can glass them from `near` (the start): 180–650 m away with a clear line
+   * of sight over the terrain where any such ground exists. Off: anywhere 200–900 m (tests and the range).
+   */
+  inView?: boolean;
 }
 
-/** Places groups on open, gentle ground away from water, 200–900 m from `near`. */
+/** Places groups on open, gentle ground away from water: in view of `near` (plan.inView) or 200–900 m from it. */
 export function spawnHerd(seed: number, terrain: Terrain, near: { x: number; z: number }, plan: SpawnPlan, hour = 6.5, lake: number | null = null): Herd {
   const rng = Rng.stream(seed, 'animals');
   const animals: Animal[] = [];
   const groups: Group[] = [];
+  const lim = terrain.size / 2 - 60;
+  const open = (x: number, z: number): boolean => {
+    if (Math.abs(x) > lim || Math.abs(z) > lim) return false;
+    const h = terrain.heightAt(x, z);
+    if (lake !== null && h < lake + 2) return false;
+    return Math.hypot(terrain.heightAt(x + 3, z) - terrain.heightAt(x - 3, z), terrain.heightAt(x, z + 3) - terrain.heightAt(x, z - 3)) / 6 < 0.35;
+  };
+  const eye = { x: near.x, y: terrain.heightAt(near.x, near.z) + 1.7, z: near.z };
+  const used: Array<{ x: number; z: number }> = [];
   const spot = (): { x: number; z: number } => {
+    // In view: glassable from the start, and not on top of another group.
+    for (let i = 0; plan.inView && i < 300; i++) {
+      const r = rng.range(180, 650);
+      const a = rng.range(0, Math.PI * 2);
+      const x = near.x + Math.cos(a) * r;
+      const z = near.z + Math.sin(a) * r;
+      if (!open(x, z) || used.some((u) => Math.hypot(u.x - x, u.z - z) < 120)) continue;
+      if (!lineOfSight(terrain, eye, { x, y: terrain.heightAt(x, z) + 1.2, z })) continue;
+      used.push({ x, z });
+      return { x, z };
+    }
     for (let i = 0; i < 400; i++) {
       const r = rng.range(200, 900);
       const a = rng.range(0, Math.PI * 2);

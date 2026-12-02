@@ -189,10 +189,88 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     }
     watched = null;
   }
+  // ---- Finding animals: glassing spots them, sounds give a direction (owner report: "I can't find any") ----
+  const spotted = new Set<number>();
+  let spotAt = -1;
+  let cueAt = 25 + rng.next() * 15;
+  const groupWords = (g: (typeof herd.groups)[number]): string => {
+    const sp = g.species;
+    const n = g.members.filter((m) => herd.animals[m]?.alive).length;
+    return n <= 1 ? `a lone ${sp}` : sp === 'boar' ? `a sounder of ${n} boar` : `a group of ${n} deer`;
+  };
+  /** Signed angle (degrees, + right) from the current aim to a point, and the distance. */
+  const bearing = (x: number, z: number) => {
+    const eye = valley.eye;
+    const aim = valley.aimDir();
+    const a1 = Math.atan2(aim.x, -aim.z);
+    const a2 = Math.atan2(x - eye.x, -(z - eye.z));
+    let d = ((a2 - a1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    return { deg: Math.round((d * 180) / Math.PI), dist: Math.hypot(x - eye.x, z - eye.z) };
+  };
+  function spotting(): void {
+    if (clock - spotAt < 0.25) return;
+    spotAt = clock;
+    const eye = valley.eye;
+    if (valley.scoped) {
+      // Through binoculars or the scope: any animal in the view, in clear sight, within 900 m is spotted.
+      const aim = valley.aimDir();
+      const half = ((valley.scopeFovDeg * Math.PI) / 180) * 0.5;
+      for (const a of herd.animals) {
+        if (!a.alive || spotted.has(a.group)) continue;
+        const c = { x: a.x, y: terrain.heightAt(a.x, a.z) + 0.9, z: a.z };
+        const dx = c.x - eye.x;
+        const dy = c.y - eye.y;
+        const dz = c.z - eye.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d > 900) continue;
+        const ang = Math.acos(Math.max(-1, Math.min(1, (dx * aim.x + dy * aim.y + dz * aim.z) / d)));
+        if (ang > half || !lineOfSight(terrain, eye, c) || valley.treeField.blocksLine(eye, c)) continue;
+        spotted.add(a.group);
+        const g = herd.groups[a.group];
+        if (g) {
+          log.unshift(`Spotted: ${groupWords(g)}, about ${Math.round(d / 10) * 10} m to the ${compass(dx, dz)}.`);
+          renderLog();
+        }
+      }
+    }
+    // Now and then a sound gives away a group you have not found yet.
+    if (clock > cueAt) {
+      cueAt = clock + 35 + rng.next() * 30;
+      let best: { g: (typeof herd.groups)[number]; d: number; x: number; z: number } | null = null;
+      for (const g of herd.groups) {
+        const lead = herd.animals[g.members[0] as number];
+        if (!lead || !lead.alive || spotted.has(g.id)) continue;
+        const d = Math.hypot(lead.x - eye.x, lead.z - eye.z);
+        if (d < 900 && (!best || d < best.d)) best = { g, d, x: lead.x, z: lead.z };
+      }
+      if (best) {
+        log.unshift(`You hear ${best.g.species === 'deer' ? 'a deer bark' : 'boar grunting and rooting'} to the ${compass(best.x - eye.x, best.z - eye.z)}${best.d > 500 ? ', far off' : ''}. Glass that way.`);
+        renderLog();
+        sound.alarm(best.g.species, best.d * 1.5);
+      }
+    }
+  }
+
   function renderCheck(): void {
     if (clock - checkAt < 0.25) return;
     checkAt = clock;
     const el = $('hunt-check');
+    if ((!valley.scoped || binos) && !o.caseHooks && o.assist !== 'purist') {
+      // Guided and Standard: point toward the nearest spotted group you are not looking at.
+      lastCheck = null;
+      letGo();
+      let near: { g: (typeof herd.groups)[number]; deg: number; dist: number } | null = null;
+      for (const id of spotted) {
+        const g = herd.groups[id];
+        const lead = g && herd.animals.find((a) => a.group === id && a.alive);
+        if (!g || !lead) continue;
+        const b = bearing(lead.x, lead.z);
+        if (!near || b.dist < near.dist) near = { g, ...b };
+      }
+      el.className = '';
+      el.textContent = near ? `Spotted: ${groupWords(near.g)} · ${Math.round(near.dist / 10) * 10} m · ${Math.abs(near.deg) < 4 ? 'straight ahead' : `${Math.abs(near.deg)}° ${near.deg > 0 ? 'right' : 'left'}`}` : spotted.size ? '' : 'Glass the open ground with the binoculars (B) to spot animals.';
+      return;
+    }
     if (!valley.scoped || binos) {
       el.textContent = '';
       lastCheck = null;
@@ -673,6 +751,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       // Walking past sign reads it for you.
       for (const s of signs) if (!s.read && Math.hypot(eye.x - s.x, eye.z - s.z) < 3) readSign(s);
       stepFollow(dt);
+      if (!o.caseHooks) spotting();
       renderCheck();
       renderContext();
     },
@@ -741,6 +820,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     },
     get replayOpen() {
       return replayOpen;
+    },
+    /** Groups spotted through the binoculars or the scope. */
+    get spotted(): number[] {
+      return [...spotted];
     },
     /** Animals watched in the scope and let go without a shot. */
     get passed(): number {

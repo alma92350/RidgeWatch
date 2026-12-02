@@ -2,6 +2,15 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.25.0 — 2026-12-02
+
+Finding the animals (owner report: "I can't find any animals, even in the practice hunt").
+
+- **The herd starts where you can glass it.** Groups used to settle anywhere 200–900 m away, mostly behind folds of the hills, where a deer is two or three pixels across. Now groups settle 180–650 m from the start, on open ground with a clear line of sight from where you stand, and apart from each other. A test checks that at least three groups are in view from the start in 19 of 20 hunts.
+- **Glassing spots them.** Sweep the open ground with the binoculars (B) or the scope. Any group in the view and in clear sight within 900 m is spotted: "Spotted: a group of 4 deer, about 420 m to the north-east." On Guided and Standard a line then points to the nearest spotted group ("380 m · 25° left") whenever you lower the optics; Purist gives only the spotting line.
+- **Sounds give groups away.** Every half minute or so you hear a deer bark or boar rooting from the direction of the nearest group you have not found yet.
+- The same applies to contracts and season outings.
+
 ## 0.24.0 — 2026-12-02
 
 Playing without a mouse (owner report: a touchpad).

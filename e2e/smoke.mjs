@@ -216,6 +216,22 @@ for (const [name, ctxOpts] of [
   await page.goto(`${base}?calm`);
   await page.click('#hunt-btn');
   await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
+  // Finding animals (owner report): groups start in view; glassing one with the binoculars spots it.
+  const spot = await page.evaluate(() => {
+    const F = window.__ridgewatchField;
+    const H = window.__ridgewatchHunt;
+    const before = H.spotted.length;
+    window.__ridgewatchDebug.setScope(true, 7);
+    for (const g of F.herd.groups) {
+      const a = F.herd.animals[g.members[0]];
+      window.__ridgewatchDebug.aimAt(a.x, F.ground(a.x, a.z) + 0.9, a.z);
+      H.frame(0.3);
+      if (H.spotted.length > before) break;
+    }
+    window.__ridgewatchDebug.setScope(false);
+    return { spotted: H.spotted.length, log: document.getElementById('range-log').textContent };
+  });
+  check(spot.spotted > 0 && /Spotted:/.test(spot.log), `${name}: glassing a group spots it and says where (${spot.log.slice(0, 90)})`);
   // Stand 120 m off a deer's side and fire a clean break at its chest; try deer in turn until the ground between allows it.
   await page.evaluate(() => {
     window.__ridgewatchHunt.setSteady(true);

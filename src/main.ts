@@ -93,7 +93,7 @@ async function enterValley(test: boolean): Promise<void> {
     scopeToggle: save.settings.scopeToggle, hint: hintText('Click to look · {KeyW} {KeyA} {KeyS} {KeyD} walk · hold right mouse or {scope}: scope · wheel: zoom · F3: stats · Esc: free the mouse', bindings(save.settings.keys)), onFrame: (dt) => field?.frame(dt) });
   if (!test) {
     const { runField } = await import('./game/field');
-    field = runField(v, { seed: Date.now() % 1_000_003, plan: { deerGroups: 3, boarGroups: 2, solitary: 3 }, hour: 7, lake: PINE_RIDGE.lake });
+    field = runField(v, { seed: Date.now() % 1_000_003, plan: { deerGroups: 3, boarGroups: 2, solitary: 3, inView: true }, hour: 7, lake: PINE_RIDGE.lake });
     endQuiz = () => field?.dispose();
   }
   valley = v;
@@ -196,7 +196,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   valley = v;
   inContract = true;
   const seed = contract ? contract.seed : Date.now() % 1_000_003;
-  field = runField(v, { seed, plan: season?.plan ?? { deerGroups: 3, boarGroups: 2, solitary: 2 }, hour: contract?.hour ?? 6.5, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness });
+  field = runField(v, { seed, plan: season?.plan ?? { deerGroups: 3, boarGroups: 2, solitary: 2, inView: true }, hour: contract?.hour ?? 6.5, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness });
   // A field clue (part 4.5): once the Bench has invited the player, wire on a game trail ahead opens the first case.
   let clue: { dispose(): void; extra: { interact(): boolean; contextLabel(): string | null } } | null = null;
   if (benchInvited() && !save.bench.cases['snare-1']) {
