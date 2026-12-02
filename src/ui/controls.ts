@@ -3,7 +3,7 @@
  * layout is fixed for now; phones use touch buttons and optional gyro aim. Pure helpers, tested.
  */
 export const ACTIONS = {
-  scope: { label: 'Scope (hold)', key: 'KeyZ' },
+  scope: { label: 'Scope', key: 'KeyZ' },
   breath: { label: 'Hold breath', key: 'ShiftLeft' },
   shift: { label: 'Shift body', key: 'Space' },
   stance: { label: 'Change stance', key: 'KeyC' },

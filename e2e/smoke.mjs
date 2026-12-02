@@ -87,12 +87,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 9 && saved.stats.sessions >= 1, `${name}: save written (v9, sessions counted)`);
+  check(saved.version === 10 && saved.stats.sessions >= 1, `${name}: save written (v10, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 9, `${name}: export is a tagged v9 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 10, `${name}: export is a tagged v10 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -108,14 +108,17 @@ for (const [name, ctxOpts] of [
   // The herd (parts 2.2–2.3) lives in Pine Ridge.
   await page.waitForFunction(() => window.__ridgewatchField?.herd?.animals?.length > 0, null, { timeout: 15000 }).catch(() => {});
   check((await page.evaluate(() => window.__ridgewatchField?.herd?.animals?.length ?? 0)) >= 10, `${name}: Pine Ridge has a herd`);
-  if (name === 'desktop') await page.keyboard.down('KeyZ');
+  // The scope key toggles by default (players with a touchpad and no mouse): press once, it stays up.
+  if (name === 'desktop') await page.keyboard.press('KeyZ');
   else await page.tap('#t-scope');
   await page.waitForTimeout(400);
-  check(await page.locator('#reticle').isVisible(), `${name}: scope shows the reticle`);
+  check(await page.locator('#reticle').isVisible(), `${name}: scope shows the reticle${name === 'desktop' ? ' and stays up after the key is released' : ''}`);
   check((await page.evaluate(() => window.__ridgewatchStats?.().scoped)) === true, `${name}: scope is on in the renderer`);
   await page.screenshot({ path: `${outDir}/${name}-scope.png` });
-  if (name === 'desktop') await page.keyboard.up('KeyZ');
+  if (name === 'desktop') await page.keyboard.press('KeyZ');
   else await page.tap('#t-scope');
+  await page.waitForTimeout(200);
+  check(await page.locator('#reticle').isHidden(), `${name}: pressing the scope key again lowers the scope`);
   await page.click('#back');
   check(await page.locator('h1').isVisible(), `${name}: Menu returns from the valley`);
 

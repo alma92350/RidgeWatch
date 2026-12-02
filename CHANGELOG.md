@@ -2,6 +2,13 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.24.0 — 2026-12-02
+
+Playing without a mouse (owner report: a touchpad).
+
+- **The scope key now toggles:** press it once to raise the scope and it stays up; press it again to lower it. Before, you had to hold the key, which is hard on a touchpad while aiming with the other hand. Holding the right mouse button still works for mouse players.
+- Prefer holding? Settings › "Scope key toggles" turns it off. Old saves get the toggle (save version 10).
+
 ## 0.23.0 — 2026-12-02
 
 Keyboards other than QWERTY (owner report: AZERTY).

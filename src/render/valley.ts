@@ -43,6 +43,8 @@ export interface ValleyOptions {
   wind?: WindField;
   /** Key held for the scope (remappable; default Z). */
   scopeKey?: string;
+  /** The scope key toggles the scope (press to raise, press again to lower) instead of holding it. */
+  scopeToggle?: boolean;
   /** Lake level (m), or none. */
   water?: number | null;
 }
@@ -379,7 +381,7 @@ export class Valley {
     on(window, 'resize', () => this.resize());
     on(window, 'keydown', (e: KeyboardEvent) => {
       this.keys.add(e.code);
-      if (e.code === (this.opts.scopeKey ?? 'KeyZ') && !this.opts.locked) this.setScoped(true);
+      if (e.code === (this.opts.scopeKey ?? 'KeyZ') && !this.opts.locked && !e.repeat) this.setScoped(this.opts.scopeToggle ? !this.scope.active : true);
       if (e.code === 'F3') {
         e.preventDefault();
         this.statsShown = !this.statsShown;
@@ -388,7 +390,7 @@ export class Valley {
     });
     on(window, 'keyup', (e: KeyboardEvent) => {
       this.keys.delete(e.code);
-      if (e.code === (this.opts.scopeKey ?? 'KeyZ') && !this.opts.locked) this.setScoped(false);
+      if (e.code === (this.opts.scopeKey ?? 'KeyZ') && !this.opts.locked && !this.opts.scopeToggle) this.setScoped(false);
     });
     on(this.canvas, 'contextmenu', (e: Event) => e.preventDefault());
     on(this.canvas, 'mousedown', (e: MouseEvent) => {

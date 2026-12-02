@@ -89,7 +89,8 @@ async function enterValley(test: boolean): Promise<void> {
   const terrain = await loadDistrict(PINE_RIDGE);
   // The herd (parts 2.2–2.3) lives in Pine Ridge's free roam; the readability test keeps its own animals.
   let field: { frame(dt: number): void; dispose(): void } | null = null;
-  const v = new Valley($<HTMLCanvasElement>('view'), { tier: save.settings.quality, seed: PINE_RIDGE.seed, terrain, water: PINE_RIDGE.lake, onExit: leaveValley, lighting: test ? 'dawn' : 'day', locked: test, scopeKey: bindings(save.settings.keys).scope, hint: hintText('Click to look · {KeyW} {KeyA} {KeyS} {KeyD} walk · hold right mouse or {scope}: scope · wheel: zoom · F3: stats · Esc: free the mouse', bindings(save.settings.keys)), onFrame: (dt) => field?.frame(dt) });
+  const v = new Valley($<HTMLCanvasElement>('view'), { tier: save.settings.quality, seed: PINE_RIDGE.seed, terrain, water: PINE_RIDGE.lake, onExit: leaveValley, lighting: test ? 'dawn' : 'day', locked: test, scopeKey: bindings(save.settings.keys).scope,
+    scopeToggle: save.settings.scopeToggle, hint: hintText('Click to look · {KeyW} {KeyA} {KeyS} {KeyD} walk · hold right mouse or {scope}: scope · wheel: zoom · F3: stats · Esc: free the mouse', bindings(save.settings.keys)), onFrame: (dt) => field?.frame(dt) });
   if (!test) {
     const { runField } = await import('./game/field');
     field = runField(v, { seed: Date.now() % 1_000_003, plan: { deerGroups: 3, boarGroups: 2, solitary: 3 }, hour: 7, lake: PINE_RIDGE.lake });
@@ -128,6 +129,7 @@ async function enterRange(lessonId?: string): Promise<void> {
     keepOut: scene.keepOut,
     wind: scene.wind,
     scopeKey: bindings(save.settings.keys).scope,
+    scopeToggle: save.settings.scopeToggle,
     noWalk: true,
     statsHidden: true,
     hint: hintText(range.RANGE_HINT, bindings(save.settings.keys)),
@@ -182,6 +184,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
     statsHidden: true,
     hint: hintText(hunt.HUNT_HINT, bindings(save.settings.keys)),
     scopeKey: bindings(save.settings.keys).scope,
+    scopeToggle: save.settings.scopeToggle,
     onPrimary: (down) => h?.trigger(down),
     onFrame: (dt) => {
       if (k?.ended) return; // the report is up: the valley rests behind it
@@ -456,6 +459,12 @@ assistSelect.addEventListener('change', () => {
   save.settings.assist = assistSelect.value as SaveData['settings']['assist'];
   store.write(save);
 });
+const scopeToggleBox = $<HTMLInputElement>('scope-toggle');
+scopeToggleBox.checked = save.settings.scopeToggle;
+scopeToggleBox.addEventListener('change', () => {
+  save.settings.scopeToggle = scopeToggleBox.checked;
+  store.write(save);
+});
 const gyroBox = $<HTMLInputElement>('gyro');
 $('gyro-row').hidden = !matchMedia('(pointer: coarse)').matches;
 gyroBox.checked = save.settings.gyro;
@@ -567,6 +576,7 @@ async function enterCase(id: string): Promise<void> {
     start: { x: look.x, z: look.z, eye: 1.7, yaw },
     hint: hintText(`${hunt.HUNT_HINT} · {KeyP}: photo · {KeyU}: tag round · {KeyK}: signal · {KeyT}: watch`, bindings(save.settings.keys)),
     scopeKey: bindings(save.settings.keys).scope,
+    scopeToggle: save.settings.scopeToggle,
     onPrimary: (down) => h?.trigger(down),
     onFrame: (dt) => {
       if (k?.ended) return;

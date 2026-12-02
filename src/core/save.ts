@@ -8,7 +8,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -22,7 +22,7 @@ export interface SaveData {
   createdAt: string;
   updatedAt: string;
   profile: { name: string };
-  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean };
+  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean };
   stats: { sessions: number; lastExportAt: string | null };
   /** The player's own observed corrections, per rifle (v2). */
   dataBook: DataBook;
@@ -55,7 +55,7 @@ export function newSave(now: Date = new Date()): SaveData {
     createdAt: iso,
     updatedAt: iso,
     profile: { name: 'Marksman' },
-    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false },
+    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true },
     stats: { sessions: 0, lastExportAt: null },
     dataBook: {},
     academy: [],
@@ -118,6 +118,12 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
   8: (d) => {
     if (!d.bench || typeof d.bench !== 'object') d.bench = { exposure: 0, cases: {} };
   },
+  // v9 -> v10 (0.24.0): the scope key toggles by default (players without a mouse); holding stays an option.
+  9: (d) => {
+    const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
+    if (typeof s.scopeToggle !== 'boolean') s.scopeToggle = true;
+    d.settings = s;
+  },
 };
 
 export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
@@ -176,6 +182,7 @@ function normalize(d: AnyRecord): SaveData {
       optic: pickOne(s.optic, ['lark', 'thrush'] as const, base.settings.optic),
       keys: cleanKeys(s.keys),
       gyro: pickBool(s.gyro, base.settings.gyro),
+      scopeToggle: pickBool(s.scopeToggle, base.settings.scopeToggle),
     },
     stats: {
       sessions: Math.floor(pickNum(st.sessions, 0, 0)),
