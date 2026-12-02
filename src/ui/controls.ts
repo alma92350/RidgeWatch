@@ -54,9 +54,51 @@ export function actionFor(code: string, b: Bindings): Action | null {
   return ACTION_LIST.find((a) => b[a] === code) ?? null;
 }
 
-/** A readable key name for the controls panel. */
+/** A readable key name for the controls panel (US layout names; see `keyLabel` for the player's own keyboard). */
 export function keyName(code: string): string {
   return code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Arrow/, '').replace('Left', ' left').replace('Right', ' right').replace('PageUp', 'Page up').replace('PageDown', 'Page down');
+}
+
+/**
+ * Keyboard layouts. Keys are bound by physical position (KeyboardEvent.code), so W A S D is Z Q S D on an
+ * AZERTY keyboard and nothing collides. What changes is the letter printed on the key: hints and the controls
+ * panel must name the key as the player's keyboard does. Chrome and Edge report the layout
+ * (navigator.keyboard.getLayoutMap); elsewhere the game learns it from the keys the player presses.
+ */
+let layout: Map<string, string> = new Map();
+
+export async function learnLayout(): Promise<void> {
+  try {
+    const kb = (navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> } }).keyboard;
+    const m = await kb?.getLayoutMap?.();
+    if (m) m.forEach((v, k) => layout.set(k, v));
+  } catch {
+    /* not available: learned from key presses instead */
+  }
+}
+
+/** Learns one key's printed letter from a key press (fallback when the layout map is not available). */
+export function noteKey(e: { code: string; key: string }): void {
+  if (/^(Key[A-Z]|Digit\d)$/.test(e.code) && e.key.length === 1 && /\p{L}|\d/u.test(e.key)) layout.set(e.code, e.key);
+}
+
+/** For tests: set the layout directly (code → printed key). */
+export function setLayout(m: Record<string, string>): void {
+  layout = new Map(Object.entries(m));
+}
+
+/** The key as printed on the player's keyboard (falls back to the US name). */
+export function keyLabel(code: string): string {
+  const k = layout.get(code);
+  return k && k.length === 1 ? k.toUpperCase() : keyName(code);
+}
+
+/**
+ * Fills a hint template: {action} becomes the bound key's label, {KeyX} a fixed key's label,
+ * both as printed on the player's keyboard.
+ */
+export function hintText(template: string, b: Bindings): string {
+  return template.replace(/\{(\w+)\}/g, (_, name: string) => (name in b ? keyLabel(b[name as Action]) : keyLabel(name)));
 }
 
 /**

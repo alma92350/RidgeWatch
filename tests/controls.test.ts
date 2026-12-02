@@ -60,3 +60,24 @@ describe('guided aim point (RW-44)', () => {
     expect(Math.hypot(dialled.x, dialled.y)).toBeLessThan(1e-9);
   });
 });
+
+describe('keyboard layouts (AZERTY, QWERTZ…)', () => {
+  it('names keys as the player’s keyboard prints them; bindings stay physical', async () => {
+    const { hintText, keyLabel, noteKey, setLayout, defaultBindings } = await import('../src/ui/controls');
+    const b = defaultBindings();
+    // AZERTY: the physical W key prints Z, Q prints A, A prints Q, Z prints W.
+    setLayout({ KeyW: 'z', KeyA: 'q', KeyQ: 'a', KeyZ: 'w', KeyS: 's', KeyD: 'd' });
+    expect(hintText('{KeyW} {KeyA} {KeyS} {KeyD} walk · {scope}: scope · {KeyQ}: scent', b)).toBe('Z Q S D walk · W: scope · A: scent');
+    // No collision: walking forward and the scope are different physical keys.
+    expect(b.scope).toBe('KeyZ');
+    expect(keyLabel('ShiftLeft')).toBe('Shift left');
+    // Without a layout map, the game learns from key presses.
+    setLayout({});
+    expect(keyLabel('KeyZ')).toBe('Z');
+    noteKey({ code: 'KeyZ', key: 'w' });
+    noteKey({ code: 'ShiftLeft', key: 'Shift' });
+    expect(keyLabel('KeyZ')).toBe('W');
+    expect(keyLabel('ShiftLeft')).toBe('Shift left');
+    setLayout({});
+  });
+});

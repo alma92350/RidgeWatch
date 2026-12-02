@@ -2,6 +2,13 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.23.0 — 2026-12-02
+
+Keyboards other than QWERTY (owner report: AZERTY).
+
+- **Keys are named as your keyboard prints them.** Controls have always followed the physical position of the keys, so on an AZERTY keyboard you walk with Z Q S D. But the hints and the controls panel named keys as on a QWERTY keyboard: "Z: scope" while the scope sat on the key printed W, so pressing Z walked forward instead of raising the scope. Hints and the controls panel now read your layout (Chrome and Edge report it; elsewhere the game learns it from the keys you press). On AZERTY the hint reads "Z Q S D walk · W: scope · A: scent".
+- Nothing moves for QWERTY players. The scope key can still be changed in Settings › Controls.
+
 ## 0.22.0 — 2026-12-02
 
 Phase 4, parts 4.3 to 4.6: the Quiet Bench's cases, and Arc 1, The Snare Line. Phase 4 is complete.

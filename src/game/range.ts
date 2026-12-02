@@ -22,7 +22,8 @@ import { Flags } from '../render/flags';
  * simulated at once (src/sim/ballistics.ts) and shown when the bullet arrives. The shot log says where it
  * went against the target you aimed at, in mrad, so every miss can be understood and corrected.
  */
-export const RANGE_HINT = 'Click to aim · right mouse or Z: scope · wheel: zoom · hold left mouse, release to fire · Shift: hold breath · C: stance · X: support · Space: shift body · arrows: dial · K: range card · N: data book · PgUp/PgDn: focus';
+/** A template: {action} and {KeyX} become the keys as printed on the player's keyboard (ui/controls.ts `hintText`). */
+export const RANGE_HINT = 'Click to aim · right mouse or {scope}: scope · wheel: zoom · hold left mouse, release to fire · {breath}: hold breath · {stance}: stance · {support}: support · {shift}: shift body · arrows: dial · {card}: range card · {book}: data book · {focusOut}/{focusIn}: focus';
 
 export interface RangeOptions {
   rifle: RifleSpec['id'];
