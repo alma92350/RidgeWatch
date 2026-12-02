@@ -52,8 +52,20 @@ export interface HuntOptions {
   dart?: { purpose: Purpose; warm: boolean };
   /** A Quiet Bench case (Phase 4): the safety lock, props to hit, actions at props. */
   caseHooks?: CaseHooks;
+  /** The field course: cardboard targets instead of animals. */
+  course?: CourseHooks;
   /** Something extra to do with E in an ordinary hunt (a field clue that opens a case). */
   extra?: { interact(): boolean; contextLabel(): string | null };
+}
+
+export interface CourseHooks {
+  /** The first cardboard board the segment p→q crosses. */
+  collide(p: Vec3, q: Vec3): { f: number; id: string } | null;
+  onHit(id: string, impact: Vec3, eye: Vec3): void;
+  onMiss(): void;
+  /** What the scope is on (target, distance), or null. */
+  aimInfo(eye: Vec3, aim: Vec3): string | null;
+  summary(): string;
 }
 
 export interface CaseHooks {
@@ -255,6 +267,11 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     if (clock - checkAt < 0.25) return;
     checkAt = clock;
     const el = $('hunt-check');
+    if ((!valley.scoped || binos) && o.course) {
+      el.className = '';
+      el.textContent = o.course.summary();
+      return;
+    }
     if ((!valley.scoped || binos) && !o.caseHooks && o.assist !== 'purist') {
       // Guided and Standard: point toward the nearest spotted group you are not looking at.
       lastCheck = null;
@@ -275,6 +292,12 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       el.textContent = '';
       lastCheck = null;
       letGo();
+      return;
+    }
+    if (o.course) {
+      const info = o.course.aimInfo(valley.eye, valley.aimDir());
+      el.className = info ? 'ok' : '';
+      el.textContent = info ?? '';
       return;
     }
     if (o.caseHooks) {
@@ -333,7 +356,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
           const f = hitBody(b, p, q);
           if (f !== null && (!best || f < best.f)) best = { f, id: String(a.id) };
         }
-        const extra = o.caseHooks?.collide(p, q);
+        const extra = o.caseHooks?.collide(p, q) ?? o.course?.collide(p, q);
         if (extra && (!best || extra.f < best.f)) best = extra;
         return best;
       },
@@ -375,6 +398,13 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       pause: lastPause,
       breathHeld: breathFor,
     };
+    if (o.course) {
+      // The field course: cardboard only. The replay works for every shot.
+      teach = shotTeach;
+      if (result.hit?.startsWith('card:') && result.impact) o.course.onHit(result.hit.slice(5), result.impact, eye);
+      else o.course.onMiss();
+      return { hit: result.hit, zone: 'miss', los: true };
+    }
     if (hitAnimal && follow && finishable(hitAnimal) && zone !== 'graze') {
       // The finishing shot: the follow-up goes on, now to recover it.
       emit({ kind: 'shot', animal: hitAnimal, zone, check: check ?? undefined, jerk: br.jerk, finish: true });
@@ -622,7 +652,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
 
   function toggleReplay(open = !replayOpen): void {
     const el = $('replay');
-    if (open && (!teach || follow?.phase !== 'recovered')) return;
+    if (open && (!teach || (follow?.phase !== 'recovered' && !o.course))) return;
     replayOpen = open;
     el.hidden = !open;
     if (open && teach) {
@@ -756,7 +786,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       // Walking past sign reads it for you.
       for (const s of signs) if (!s.read && Math.hypot(eye.x - s.x, eye.z - s.z) < 3) readSign(s);
       stepFollow(dt);
-      if (!o.caseHooks) spotting();
+      if (!o.caseHooks && !o.course) spotting();
       renderCheck();
       renderContext();
     },

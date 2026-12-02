@@ -164,7 +164,7 @@ async function enterRange(lessonId?: string): Promise<void> {
 $('range-btn').addEventListener('click', () => void enterRange());
 
 // The hunt (parts 2.4–2.5): Pine Ridge at dawn with the herd and the rifle.
-async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; wariness: number; dart?: { purpose: Purpose; warm: boolean } }): Promise<void> {
+async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; wariness: number; dart?: { purpose: Purpose; warm: boolean } }, mode?: { course?: boolean }): Promise<void> {
   $('valley-loading').hidden = false;
   const [{ Valley }, { loadDistrict }, { PINE_RIDGE }, { runField }, hunt, contracts] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/hunt'), import('./game/contract')]);
   const terrain = await loadDistrict(PINE_RIDGE);
@@ -196,10 +196,13 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   valley = v;
   inContract = true;
   const seed = contract ? contract.seed : Date.now() % 1_000_003;
-  field = runField(v, { seed, plan: season?.plan ?? { deerGroups: 3, boarGroups: 2, solitary: 2, inView: true }, hour: contract?.hour ?? 6.5, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness });
+  // The field course: cardboard targets, no animals (owner request).
+  const courseMod = mode?.course ? await import('./game/course') : null;
+  const course = courseMod ? courseMod.runCourse(v, seed, PINE_RIDGE.lake, () => (h ? (t: string) => h?.say(t) : null)) : null;
+  field = runField(v, { seed, plan: course ? { deerGroups: 0, boarGroups: 0, solitary: 0 } : season?.plan ?? { deerGroups: 3, boarGroups: 2, solitary: 2, inView: true }, hour: contract?.hour ?? 6.5, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness });
   // A field clue (part 4.5): once the Bench has invited the player, wire on a game trail ahead opens the first case.
   let clue: { dispose(): void; extra: { interact(): boolean; contextLabel(): string | null } } | null = null;
-  if (benchInvited() && !save.bench.cases['snare-1']) {
+  if (!course && benchInvited() && !save.bench.cases['snare-1']) {
     const [{ CaseView }, sc] = await Promise.all([import('./render/caseprops'), import('./sim/scene')]);
     const f = v.aimDir();
     const len = Math.hypot(f.x, f.z) || 1;
@@ -229,7 +232,8 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
       },
     };
   }
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra });
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra, course: course?.hooks });
+  if (course) h.say(course.intro);
   if (contract)
     k = contracts.runContract(contract, field, h, save, {
       persist: () => void store.write(save),
@@ -249,11 +253,13 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
     h?.dispose();
     field?.dispose();
     clue?.dispose();
+    course?.dispose();
   };
   $('valley-loading').hidden = true;
   v.start();
 }
 $('hunt-btn').addEventListener('click', () => void enterHunt());
+$('course-btn').addEventListener('click', () => void enterHunt(undefined, undefined, { course: true }));
 
 // Season mode (parts 3.1–3.2): the board, outings from the plan, the season's end in the Worker.
 let backToBoard = false;
