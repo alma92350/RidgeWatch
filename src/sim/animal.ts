@@ -149,12 +149,13 @@ export function spawnHerd(seed: number, terrain: Terrain, near: { x: number; z: 
   const eye = { x: near.x, y: terrain.heightAt(near.x, near.z) + 1.7, z: near.z };
   const used: Array<{ x: number; z: number }> = [];
   const spot = (): { x: number; z: number } => {
-    // In view: glassable from the start, and not on top of another group.
+    // In view: glassable from the start, not on top of another group, and with room to flee (not by the edge).
     for (let i = 0; plan.inView && i < 300; i++) {
       const r = rng.range(180, 650);
       const a = rng.range(0, Math.PI * 2);
       const x = near.x + Math.cos(a) * r;
       const z = near.z + Math.sin(a) * r;
+      if (Math.max(Math.abs(x), Math.abs(z)) > terrain.size / 2 - 220) continue;
       if (!open(x, z) || used.some((u) => Math.hypot(u.x - x, u.z - z) < 120)) continue;
       if (!lineOfSight(terrain, eye, { x, y: terrain.heightAt(x, z) + 1.2, z })) continue;
       used.push({ x, z });
@@ -258,7 +259,39 @@ export function stepHerd(h: Herd, dt: number, s: Stimulus, terrain: Terrain, win
     if (Math.abs(nx) < lim && Math.abs(nz) < lim) {
       a.x = nx;
       a.z = nz;
-    } else a.heading += Math.PI / 2;
+    } else {
+      // The valley's edge: slide along it. Before, an animal fleeing toward the edge never moved again while
+      // still "fleeing" (bounding on the spot; owner report). Cornered, a fleeing group stops and stands
+      // watching instead.
+      // Run along the edge at full speed, whichever way takes it farther from the threat (out of a corner too).
+      const step = a.speed * dt;
+      const from = a.threat ?? { x: s.eye.x, z: s.eye.z };
+      const inside = (x: number, z: number) => Math.abs(x) <= lim && Math.abs(z) <= lim;
+      const options = [
+        { x: a.x + step, z: a.z },
+        { x: a.x - step, z: a.z },
+        { x: a.x, z: a.z + step },
+        { x: a.x, z: a.z - step },
+      ].filter((p) => inside(p.x, p.z));
+      // Prefer moves that do not head back toward the threat; among them the one that gains most distance.
+      const far = (p: { x: number; z: number }) => Math.hypot(p.x - from.x, p.z - from.z);
+      const pick = options.sort((p, q) => far(q) - far(p))[0];
+      const cx = pick ? pick.x : Math.max(-lim, Math.min(lim, a.x));
+      const cz = pick ? pick.z : Math.max(-lim, Math.min(lim, a.z));
+      const moved = Math.hypot(cx - a.x, cz - a.z);
+      if (moved > 1e-6) a.heading = Math.atan2(cz - a.z, cx - a.x);
+      a.x = cx;
+      a.z = cz;
+      if (moved < a.speed * dt * 0.35) {
+        a.speed = 0;
+        if (a.activity === 'flee') {
+          a.activity = 'watch';
+          g.home = { x: a.x, z: a.z };
+          a.awareness = Math.min(a.awareness, THRESH.alert + 0.05);
+          g.alarm = 0;
+        }
+      }
+    }
   }
   h.rng = rng.state;
   return h;

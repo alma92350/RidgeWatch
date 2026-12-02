@@ -443,10 +443,15 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     const eye = valley.eye;
     if (f.phase === 'running') {
       const travelled = Math.hypot(a.x - f.site.x, a.z - f.site.z);
-      if (travelled < outcome.run) {
-        const sp = outcome.wounded ? 3.5 : 8;
-        a.x += Math.cos(a.heading) * sp * dt;
-        a.z += Math.sin(a.heading) * sp * dt;
+      const lim = terrain.size / 2 - 40;
+      const sp = outcome.wounded ? 3.5 : 8;
+      // Never off the map: at the valley's edge a hit animal goes down there (before, it ran out of the valley).
+      const nx = Math.max(-lim, Math.min(lim, a.x + Math.cos(a.heading) * sp * dt));
+      const nz = Math.max(-lim, Math.min(lim, a.z + Math.sin(a.heading) * sp * dt));
+      const blocked = Math.hypot(nx - a.x, nz - a.z) < sp * dt * 0.35;
+      if (travelled < outcome.run && !blocked) {
+        a.x = nx;
+        a.z = nz;
         a.heading += (rng.next() - 0.5) * 0.15;
         trackMove(f, a.x, a.z);
       } else {
