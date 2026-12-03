@@ -2,6 +2,16 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.29.0 — 2026-12-03
+
+Shots flying over a target after walking closer (owner report).
+
+- **Fixed: walking with the arrow keys turned the scope's elevation dial.** In the field the arrow keys both walked and turned the dial, so holding ↑ to walk closer also clicked the dial up (about 3 mrad a second on a repeating key). The next shot then flew high over the target into the ground behind it.
+  - With the scope down, the arrow keys only walk.
+  - With the scope up, they only turn the dial.
+  - The dial line on the left always shows where it is, and Backspace sets it back to zero.
+- On the field course, a miss with the dial off zero now says so: "Your dial is at 2.4 up and 0.0 right … Backspace sets it back to zero."
+
 ## 0.28.0 — 2026-12-03
 
 Shots that silently did nothing (owner report: "once I moved, I cannot shoot the cardboards any more").

@@ -300,6 +300,19 @@ for (const [name, ctxOpts] of [
   await page.screenshot({ path: `${outDir}/${name}-course.png` });
   check(card.hits[0] === 'vitals' && /vitals ring/.test(card.log), `${name}: a shot at the vitals ring is scored on the cardboard (${card.hits}; ${card.log.slice(0, 80)})`);
   await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
+  // Regression (owner report): walking with the arrow keys must not turn the dial; with the scope up they dial.
+  if (name === 'desktop') {
+    await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
+    const walked = await page.locator('#range-dial').textContent();
+    await page.evaluate(() => window.__ridgewatchDebug.setScope(true));
+    await page.keyboard.press('ArrowUp');
+    const dialled = await page.locator('#range-dial').textContent();
+    await page.keyboard.press('Backspace');
+    const zeroed = await page.locator('#range-dial').textContent();
+    await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
+    check(/Dial 0\.0 up/.test(walked) && /Dial 0\.1 up/.test(dialled) && /Dial 0\.0 up/.test(zeroed), `${name}: arrow keys walk with the scope down and dial only with it up (${walked} → ${dialled} → ${zeroed})`);
+  }
   // Regression (owner report): after the binoculars, the scope key must bring the rifle back; shots must fire.
   if (name === 'desktop') {
     await page.keyboard.press('KeyB');
