@@ -2,6 +2,14 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.28.0 — 2026-12-03
+
+Shots that silently did nothing (owner report: "once I moved, I cannot shoot the cardboards any more").
+
+- **Fixed: after using the binoculars, the rifle would not fire.** Raising the binoculars (B) and then pressing the scope key brought up a view that looked like the rifle scope, but the game still thought the binoculars were up and ignored the trigger, with no message. Now the scope key (or the Scope button, or the right mouse button) switches straight from the binoculars to the rifle scope, at the magnification you had. If you do press the trigger with the binoculars up, the game says "Lower the binoculars (B), or press the scope key, to shoot."
+- This affected every mode with binoculars: the hunt, contracts, season outings and the field course.
+- **The field course says why a shot missed:** "the round hit the ground 22 m short: a rise is in the way" (move to see the whole board, or lie down where the ground is clear), "it dropped at this range" (dial up or hold over), or "it went past the board". R shows the replay.
+
 ## 0.27.0 — 2026-12-02
 
 The field course (owner request: practise in the real valley, with no fleeing animals).
