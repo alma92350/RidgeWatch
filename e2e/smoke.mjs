@@ -300,6 +300,32 @@ for (const [name, ctxOpts] of [
   await page.screenshot({ path: `${outDir}/${name}-course.png` });
   check(card.hits[0] === 'vitals' && /vitals ring/.test(card.log), `${name}: a shot at the vitals ring is scored on the cardboard (${card.hits}; ${card.log.slice(0, 80)})`);
   await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
+  // Regression (owner report): after the binoculars, the scope key must bring the rifle back; shots must fire.
+  if (name === 'desktop') {
+    await page.keyboard.press('KeyB');
+    await page.waitForTimeout(200);
+    await page.keyboard.press('KeyZ');
+  } else {
+    await page.tap('#t-bino');
+    await page.waitForTimeout(200);
+    await page.tap('#t-scope');
+  }
+  await page.waitForTimeout(300);
+  const afterBinos = await page.evaluate(async () => {
+    const C = window.__ridgewatchCourse;
+    const H = window.__ridgewatchHunt;
+    const t = C.targets.find((x) => x.hits.length) ?? C.targets[1];
+    const ax = Math.cos(t.heading), az = Math.sin(t.heading);
+    const vit = t.kind === 'deer' ? { u: 0.38, v: 1.05 } : { u: 0.3, v: 0.58 };
+    window.__ridgewatchDebug.aimAt(t.x + ax * vit.u, C.ground(t.x, t.z) + vit.v, t.z + az * vit.u);
+    const n = t.hits.length;
+    H.trigger(true);
+    await new Promise((r) => setTimeout(r, 900));
+    H.trigger(false);
+    await new Promise((r) => setTimeout(r, 400));
+    return { bino: document.getElementById('valley').classList.contains('bino'), scoped: window.__ridgewatchStats().scoped, newHits: t.hits.length - n };
+  });
+  check(!afterBinos.bino && afterBinos.scoped && afterBinos.newHits === 1, `${name}: after the binoculars, one press of the scope key brings the rifle back and the shot fires (${JSON.stringify(afterBinos)})`);
   await page.click('#back');
 
   // A contract (parts 2.6–2.7): briefing, a clean cull on the order, follow-up, the report and the conduct result.

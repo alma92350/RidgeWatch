@@ -69,7 +69,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 declare global {
   interface Window {
     __ridgewatchStats?: () => ValleyStats | null;
-    __ridgewatchDebug?: { setScope(on: boolean, mag?: number): void; setBackend(b: ScopeBackend): void; aimAt(x: number, y: number, z: number): void; moveTo(x: number, z: number): void };
+    __ridgewatchDebug?: { setScope(on: boolean, mag?: number): void; setBackend(b: ScopeBackend): void; aimAt(x: number, y: number, z: number): void; moveTo(x: number, z: number): void; eye(): { x: number; y: number; z: number } };
   }
 }
 
@@ -169,6 +169,7 @@ export class Valley {
       setBackend: (b) => this.scope.setBackend(b, this.spec.lensSize),
       aimAt: (x, y, z) => this.aimAt(x, y, z),
       moveTo: (x: number, z: number) => this.moveTo(x, z),
+      eye: () => this.eye,
     };
   }
 

@@ -62,7 +62,7 @@ export interface CourseHooks {
   /** The first cardboard board the segment p→q crosses. */
   collide(p: Vec3, q: Vec3): { f: number; id: string } | null;
   onHit(id: string, impact: Vec3, eye: Vec3): void;
-  onMiss(): void;
+  onMiss(impact: Vec3 | null, eye: Vec3, aim: Vec3): void;
   /** What the scope is on (target, distance), or null. */
   aimInfo(eye: Vec3, aim: Vec3): string | null;
   summary(): string;
@@ -402,7 +402,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       // The field course: cardboard only. The replay works for every shot.
       teach = shotTeach;
       if (result.hit?.startsWith('card:') && result.impact) o.course.onHit(result.hit.slice(5), result.impact, eye);
-      else o.course.onMiss();
+      else o.course.onMiss(result.impact, eye, aim);
       return { hit: result.hit, zone: 'miss', los: true };
     }
     if (hitAnimal && follow && finishable(hitAnimal) && zone !== 'graze') {
@@ -596,10 +596,27 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     $('range-dial').textContent = `Dial ${dial.elev.toFixed(1)} up · ${dial.wind.toFixed(1)} right (mrad)`;
   }
 
+  /** The rifle scope's magnification, kept while the binoculars (7×) are up. */
+  let rifleMag = 0;
   function binoculars(on: boolean): void {
+    if (on && !binos) rifleMag = valley.magnification;
     binos = on;
     $('valley').classList.toggle('bino', on);
-    valley.setScope(on, on ? 7 : undefined);
+    valley.setScope(on, on ? 7 : rifleMag || undefined);
+  }
+  /** From the binoculars straight to the rifle scope (the scope key or button while glassing). */
+  function toRifleScope(): void {
+    binoculars(false);
+    valley.setScope(true, rifleMag || undefined);
+  }
+  /** A shot is never dropped silently: if the binoculars are up, say so. */
+  function triggerBroke(br: Break): void {
+    if (binos) {
+      log.unshift('Lower the binoculars (B), or press the scope key, to shoot.');
+      renderLog();
+      return;
+    }
+    void fire(br);
   }
 
   function toggleTag(): void {
@@ -670,6 +687,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   on(window, 'keydown', (e) => {
     const k = (e as KeyboardEvent).code;
     if (k === 'KeyB') return binoculars(!binos);
+    if (k === keys.scope && binos) return toRifleScope();
     if (k === 'KeyQ') return void (held.scent = true);
     if (k === 'KeyE') return inspect();
     if (k === 'KeyR') return toggleReplay();
@@ -700,6 +718,12 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   on($('t-act'), 'click', () => inspect());
   on($('t-dog'), 'click', () => callDog());
   on($('t-bino'), 'click', () => binoculars(!binos));
+  on($('t-scope'), 'click', () => {
+    if (binos) toRifleScope();
+  });
+  on($('view'), 'mousedown', (e) => {
+    if ((e as MouseEvent).button === 2 && binos) toRifleScope();
+  });
   on($('t-scent'), 'click', () => (held.scent = !held.scent));
   on($('t-dose'), 'click', () => cycleDose());
   on($('t-tag'), 'click', () => toggleTag());
@@ -718,18 +742,20 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       triggerDown = false;
       if (trig.down) {
         const br = squeeze(trig, 0, { down: false, aimMotion: 0 });
-        if (br && !binos) void fire(br);
+        if (br) triggerBroke(br);
       }
     },
     frame(dt: number): void {
       clock += dt;
       const look = valley.takeLookDelta();
+      // The view was lowered some other way (scope key, Menu): the binoculars are down too.
+      if (binos && !valley.scoped) binoculars(false);
       const out = stepBody(body, dt, { holdBreath: held.breath, aimMove: look, shiftBody: held.shift });
       held.shift = false;
       lastPause = out.pause;
       breathFor = held.breath ? breathFor + dt : 0;
       const br = squeeze(trig, dt, { down: triggerDown, aimMotion: Math.hypot(look.x, look.y) });
-      if (br && !binos) void fire(br);
+      if (br) triggerBroke(br);
       const rc = recoilOffset(clock - recoil.start, recoil.kick, recoil.settle);
       const swayK = binos ? 0.25 : 1; // binoculars: no rifle wobble, only the hands
       valley.viewOffset.yaw = steady ? 0 : (-out.sway.x / 1000) * swayK - rc.right / 1000;
