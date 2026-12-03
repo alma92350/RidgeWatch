@@ -478,8 +478,11 @@ export class Valley {
     this.last = now;
 
     // Walk (spike: no collision, follows the ground at eye height).
-    const fwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.walkTouch ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
-    const side = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    // The arrow keys walk only while the scope is down; with the scope up they turn the dial (owner report:
+    // walking with ↑ also clicked the elevation dial up, and the next shot flew over the target).
+    const arrows = !this.scope.active;
+    const fwd = (this.keys.has('KeyW') || (arrows && this.keys.has('ArrowUp')) || this.walkTouch ? 1 : 0) - (this.keys.has('KeyS') || (arrows && this.keys.has('ArrowDown')) ? 1 : 0);
+    const side = (this.keys.has('KeyD') || (arrows && this.keys.has('ArrowRight')) ? 1 : 0) - (this.keys.has('KeyA') || (arrows && this.keys.has('ArrowLeft')) ? 1 : 0);
     const speed = this.opts.locked || this.opts.noWalk ? 0 : (this.keys.has('ShiftLeft') ? 9 : 3) * dt;
     const p = this.camera.position;
     const lim = this.terrain.size / 2 - 30;

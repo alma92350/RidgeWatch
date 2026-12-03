@@ -402,7 +402,13 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       // The field course: cardboard only. The replay works for every shot.
       teach = shotTeach;
       if (result.hit?.startsWith('card:') && result.impact) o.course.onHit(result.hit.slice(5), result.impact, eye);
-      else o.course.onMiss(result.impact, eye, aim);
+      else {
+        o.course.onMiss(result.impact, eye, aim);
+        if (dial.elev !== 0 || dial.wind !== 0) {
+          log.unshift(`Your dial is at ${dial.elev.toFixed(1)} up and ${dial.wind.toFixed(1)} right: the round goes that much off your aim. Backspace sets it back to zero.`);
+          renderLog();
+        }
+      }
       return { hit: result.hit, zone: 'miss', los: true };
     }
     if (hitAnimal && follow && finishable(hitAnimal) && zone !== 'graze') {
@@ -587,7 +593,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       const list = SUPPORTS[body.stance];
       body = setPosition(body, body.stance, list[(list.indexOf(body.support) + 1) % list.length] ?? 'none');
     } else if (a === 'shift') held.shift = true;
-    else if (a === 'dialUp') dial.elev = Math.round((dial.elev + 0.1) * 10) / 10;
+    else if ((a === 'dialUp' || a === 'dialDown' || a === 'dialLeft' || a === 'dialRight') && (!valley.scoped || binos)) {
+      // In the field the dial turns only with the rifle scope up: with it down, the same keys walk.
+      return;
+    } else if (a === 'dialUp') dial.elev = Math.round((dial.elev + 0.1) * 10) / 10;
     else if (a === 'dialDown') dial.elev = Math.round((dial.elev - 0.1) * 10) / 10;
     else if (a === 'dialLeft') dial.wind = Math.round((dial.wind - 0.1) * 10) / 10;
     else if (a === 'dialRight') dial.wind = Math.round((dial.wind + 0.1) * 10) / 10;
