@@ -758,12 +758,20 @@ for (const [name, ctxOpts] of [
   await page.selectOption('#spotter', 'steady');
   await page.click('#hunt-btn');
   await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
-  // The animal walks off the crosshair on a slow machine: keep the scope on it until the calls come (up to 30 s).
+  // The animal walks off the crosshair on a slow machine: keep the scope on it until the calls come. Where two
+  // animals overlap (a doe and her fawn), the target flips between them and the calls start over: after 12 s
+  // without the hold call, try the next group.
   await page.evaluate(() => window.__ridgewatchDebug.setScope(true, 8));
-  for (let i = 0; i < 100; i++) {
-    await page.evaluate(() => window.__ridgewatchField.focus(0));
-    if (await page.evaluate(() => (window.__ridgewatchAi?.calls() ?? []).some((c) => /^Dial|No dial/.test(c)))) break;
-    await page.waitForTimeout(300);
+  const groups = await page.evaluate(() => window.__ridgewatchField.herd.groups.length);
+  const held = () => page.evaluate(() => (window.__ridgewatchAi?.calls() ?? []).some((c) => /^Dial|No dial/.test(c)));
+  search: for (let g = 0; g < Math.min(4, groups); g++) {
+    for (let i = 0; i < 8; i++) {
+      await page.evaluate((g) => window.__ridgewatchField.focus(g), g);
+      for (let k = 0; k < 3; k++) {
+        if (await held()) break search;
+        await page.waitForTimeout(500);
+      }
+    }
   }
   const aiCalls = await page.evaluate(() => window.__ridgewatchAi?.calls() ?? []);
   check(aiCalls.some((c) => c.startsWith('Target:')) && aiCalls.some((c) => /^[A-Z][a-z]+(-[a-z]+)+\.$/.test(c)) && aiCalls.some((c) => /^Dial|No dial/.test(c)), `${name}: the AI spotter names the target, the range and the hold (${aiCalls.slice(0, 3).join(' | ')})`);
