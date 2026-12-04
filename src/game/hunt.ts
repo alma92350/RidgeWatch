@@ -18,6 +18,7 @@ import type { Vec3 } from '../sim/terrain';
 import type { Lock } from '../sim/safety';
 import { actionFor, bindings, type Action } from '../ui/controls';
 import { FieldSound, haptic } from '../ui/sound';
+import { Captions, heardAt } from '../ui/captions';
 import { renderReplay } from '../ui/replay';
 import { teachShot, type TeachInput } from '../sim/replay';
 import { zones } from '../sim/wind';
@@ -55,6 +56,8 @@ export interface HuntOptions {
   rifle: RifleSpec['id'];
   assist: AssistTier;
   sound?: boolean;
+  /** Captions for sounds (plan part 6.6): on unless the player turned them off. */
+  captions?: boolean;
   keys?: Record<string, string>;
   onEvent?: (e: HuntEvent) => void;
   /** A Wren outing (part 3.5): darts instead of bullets, for this purpose; `warm` raises the relocation risk. */
@@ -132,6 +135,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   const held = { breath: false, shift: false, scent: false };
   let binos = false;
   const sound = new FieldSound(o.sound !== false);
+  const captions = new Captions(document.getElementById('captions'), o.captions !== false);
   const log: string[] = [];
   let follow: Follow | null = null;
   let outcome: Outcome | null = null;
@@ -315,6 +319,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
         log.unshift(`You hear ${best.g.species === 'deer' ? 'a deer bark' : 'boar grunting and rooting'} to the ${compass(best.x - eye.x, best.z - eye.z)}${best.d > 500 ? ', far off' : ''}. Glass that way.`);
         renderLog();
         sound.alarm(best.g.species, best.d * 1.5);
+        captions.say(`[${best.g.species === 'deer' ? 'A deer barks' : 'Boar grunting'}, ${heardAt(best.d)}, ${compass(best.x - eye.x, best.z - eye.z)}]`);
       }
     }
   }
@@ -496,6 +501,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     if (result.impact) {
       const dist = Math.hypot(result.impact.x - eye.x, result.impact.z - eye.z);
       sound.impact(hitAnimal ? 'paper' : 'ground', result.time + dist / 343, dist);
+      captions.say(hitAnimal ? '[A dull thump: the round struck the animal]' : '[A miss: the round smacks into earth or wood]', result.time + dist / 343);
     }
     emit({ kind: 'shot', animal: struck ?? undefined, zone, check: check ?? undefined, jerk: br.jerk });
     watched = null;
@@ -995,7 +1001,11 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       herd.groups.forEach((g, i) => {
         if (g.alarm > (groupAlarm[i] ?? 0) + 1) {
           const lead = herd.animals[g.members[0] as number];
-          if (lead) sound.alarm(g.species, Math.hypot(lead.x - eye.x, lead.z - eye.z));
+          if (lead) {
+            const d = Math.hypot(lead.x - eye.x, lead.z - eye.z);
+            sound.alarm(g.species, d);
+            captions.say(`[${g.species === 'deer' ? 'Deer alarm bark' : 'Boar alarm grunt'}, ${heardAt(d)}, ${compass(lead.x - eye.x, lead.z - eye.z)}]`);
+          }
         }
         groupAlarm[i] = g.alarm;
       });
@@ -1098,6 +1108,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       $('t-fire').textContent = 'FIRE';
       for (const g of [signGroup, cone, trailGroup, siteMarker, birds]) valley.remove(g);
       sound.dispose();
+      captions.dispose();
       $('valley').classList.remove('range', 'hunt', 'bino', 'dart');
       $('range-hud').hidden = true;
       $('hunt-check').textContent = '';

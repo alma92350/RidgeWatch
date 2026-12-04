@@ -135,6 +135,10 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #hunt-check.ok { border-left: 4px solid #6fbf73; }
 #hunt-check.warn { border-left: 4px solid #e8c25a; }
 #hunt-check.bad { border-left: 4px solid #e0533a; }
+/* Never colour alone (RW-23): each state also has a symbol. */
+#hunt-check.ok::before { content: '✓ '; font-weight: 800; }
+#hunt-check.warn::before { content: '! '; font-weight: 800; }
+#hunt-check.bad::before { content: '✕ '; font-weight: 800; }
 #hunt-follow { border-left: 4px solid var(--accent); }
 #valley.hunt #range-card-wrap, #valley.hunt #range-book-wrap, #valley.hunt .dial-pad, #valley.hunt #range-focus, #valley.hunt #range-zones, #valley.hunt #range-wind { display: none !important; }
 #valley.bino #reticle { display: none !important; }
@@ -368,3 +372,9 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #daily-box .row, #report-daily { align-items: center; gap: 8px; }
 #daily-friend summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; margin: 6px 0; }
 #daily-code-in { flex: 1; min-width: 0; font-family: ui-monospace, monospace; text-transform: uppercase; }
+
+/* Captions for sounds (plan part 6.6): a quiet line under the compass. */
+#captions { position: absolute; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 44px); transform: translateX(-50%); width: max-content; max-width: min(520px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 3px; pointer-events: none; z-index: 4; }
+#captions div { background: #000b; color: #fff; font-size: 0.85rem; font-style: italic; border-radius: 6px; padding: 3px 10px; text-align: center; }
+/* French words are longer: the round touch buttons take a smaller label. */
+html[lang='fr'] #t-walk, html[lang='fr'] #t-bino, html[lang='fr'] #t-scope { font-size: 0.72rem; letter-spacing: -0.01em; }
