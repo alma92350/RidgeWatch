@@ -11,7 +11,7 @@ import { newTrigger, recoilFactor, recoilOffset, squeeze, type Break } from '../
 import type { Valley } from '../render/valley';
 import type { Animal } from '../sim/animal';
 import { boreFrom, boreOrigin, fireShot, zeroAngle } from '../sim/ballistics';
-import { bodyOf, cleanShotCheck, hitBody, outcomeOf, startFollow, strikeSign, tooEarly, trackMove, zoneOf, WAIT_S, type Check, type Follow, type Outcome, type Zone } from '../sim/hunt';
+import { bodyOf, cleanShotCheck, ethicalRange, hitBody, outcomeOf, startFollow, strikeSign, tooEarly, trackMove, zoneOf, WAIT_S, type Check, type Follow, type Outcome, type Zone } from '../sim/hunt';
 import { lineOfSight } from '../sim/readability';
 import { Rng } from '../sim/rng';
 import type { Vec3 } from '../sim/terrain';
@@ -176,6 +176,8 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   const signGroup = new THREE.Group();
   const signMat = new THREE.MeshBasicMaterial({ color: 0x3a2c1e, fog: true });
   const signs: Array<{ x: number; z: number; group: number; read: boolean }> = [];
+  /** The last patch of sign the player read, for the instructor (taken once). */
+  let lastRead: { species: Animal['species']; dir: string } | null = null;
   for (const g of herd.groups) {
     for (let i = 0; i < 6; i++) {
       const x = g.home.x + (rng.next() - 0.5) * 70;
@@ -668,6 +670,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     log.unshift(`Fresh ${g.species === 'deer' ? 'slots and pellets' : 'rooting and tracks'}: ${g.members.length > 1 ? `a group of about ${g.members.length}` : 'a lone animal'}, the freshest toward the ${dir}.`);
     renderLog();
     s.read = true;
+    lastRead = { species: g.species, dir: `toward the ${dir}` };
     return true;
   }
 
@@ -1022,6 +1025,25 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     },
     get follow() {
       return follow;
+    },
+    /** The field instructor: the nearest unread sign within 20 m, and the sign just read (once). */
+    nearSign(): { id: number; d: number } | null {
+      const eye = valley.eye;
+      let best: { id: number; d: number } | null = null;
+      signs.forEach((sg, id) => {
+        const d = Math.hypot(eye.x - sg.x, eye.z - sg.z);
+        if (!sg.read && d < 20 && (!best || d < best.d)) best = { id, d };
+      });
+      return best;
+    },
+    takeRead(): { species: Animal['species']; dir: string } | null {
+      const r = lastRead;
+      lastRead = null;
+      return r;
+    },
+    /** The clean-shot limit for the player's position now (m). */
+    get range(): number {
+      return Math.min(ethicalRange(body.stance, body.support), maxRange ?? Infinity);
     },
     /** How much of a silhouette the player shows (for the animals' sight). */
     get posture(): number {
