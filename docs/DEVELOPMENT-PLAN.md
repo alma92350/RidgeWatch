@@ -305,7 +305,7 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 | 6.5 | Daily Contract from a date seed; shareable result code with the assist tier | RW-18 |
 | 6.6 | French; subtitles; accessibility audit fixes | RW-23 |
 
-**Delivery (2026-12-04):** five pull requests: 6.1 + 6.2 (0.36.0), 6.3 (0.37.0), 6.4 (0.38.0), 6.5 (0.39.0), 6.6 (0.40.0). Snapshots run at 10 Hz, the herd's own step rate (ADR-08). Status: 6.1–6.3 built.
+**Delivery (2026-12-04):** five pull requests: 6.1 + 6.2 (0.36.0), 6.3 (0.37.0), 6.4 (0.38.0), 6.5 (0.39.0), 6.6 (0.40.0). Snapshots run at 10 Hz, the herd's own step rate (ADR-08). Status: 6.1–6.4 built. Quest mode is checked on an emulated Quest 3 (IWER); 72 fps on real Quest 2 and 3 headsets is still to measure.
 
 **Gate 6:**
 

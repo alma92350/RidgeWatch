@@ -6,7 +6,7 @@ import { HideView } from '../render/hides';
 import { hitWild, WILD, type WildKind } from '../sim/wildlife';
 import { DART_RANGE, dartOutcome, DOSES, PURPOSE_LABEL, type DartOutcome, type Dose, type Purpose } from '../sim/tools';
 import type { AssistTier } from '../core/save';
-import { EYE, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body as ShooterBody } from '../body/shooter';
+import { EYE, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body as ShooterBody, type Stance, type Support } from '../body/shooter';
 import { newTrigger, recoilFactor, recoilOffset, squeeze, type Break } from '../body/trigger';
 import type { Valley } from '../render/valley';
 import type { Animal } from '../sim/animal';
@@ -902,6 +902,21 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     /** The animal under the scope's centre (AI spotter, plan part 6.3). */
     aimed(): Animal | null {
       return valley.scoped && !binos ? aimedAnimal() : null;
+    },
+    /** VR (plan part 6.4): the right grip holds the breath. */
+    setBreath(v: boolean): void {
+      held.breath = v;
+    },
+    /** VR: the controller buttons that stand for keys (dial, context action, dog). */
+    control(a: 'context' | 'dog' | 'dialUp' | 'dialDown' | 'dialLeft' | 'dialRight' | 'dialZero'): void {
+      if (a === 'context') inspect();
+      else if (a === 'dog') callDog();
+      else act(a);
+    },
+    /** VR: the player's own body sets the stance (head height) and the rest (the fore-end on a trunk or the ground). */
+    setPosition(stance: Stance, support: Support): void {
+      if (body.stance === stance && body.support === support) return;
+      body = setPosition(body, stance, SUPPORTS[stance].includes(support) ? support : 'none');
     },
     trigger(down: boolean): void {
       if (o.observe) {

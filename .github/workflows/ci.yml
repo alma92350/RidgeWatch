@@ -35,3 +35,4 @@ jobs:
           npx playwright install --with-deps chromium
           node e2e/smoke.mjs
           node e2e/perf-probe.mjs
+          node e2e/vr.mjs

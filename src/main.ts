@@ -72,7 +72,7 @@ opticSelect.addEventListener('change', () => {
 const quality = $<HTMLSelectElement>('quality');
 quality.value = save.settings.quality;
 quality.addEventListener('change', () => {
-  save.settings.quality = quality.value as Tier;
+  save.settings.quality = quality.value as SaveData['settings']['quality'];
   store.write(save);
 });
 
@@ -181,7 +181,7 @@ async function enterRange(lessonId?: string): Promise<void> {
 $('range-btn').addEventListener('click', () => void enterRange());
 
 // The hunt (parts 2.4–2.5): Pine Ridge at dawn with the herd and the rifle.
-async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; wariness: number; dart?: { purpose: Purpose; warm: boolean } }, mode?: { course?: boolean; observe?: boolean; coop?: import('./net/peer').PeerLink }): Promise<void> {
+async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; wariness: number; dart?: { purpose: Purpose; warm: boolean } }, mode?: { course?: boolean; observe?: boolean; coop?: import('./net/peer').PeerLink; vr?: XRSession }): Promise<void> {
   $('valley-loading').hidden = false;
   const [{ Valley }, { loadDistrict }, { PINE_RIDGE, districtById }, { runField }, hunt, contracts] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/hunt'), import('./game/contract')]);
   // Contracts, season outings and cases belong to Pine Ridge; the practice hunt and the field course go to
@@ -202,10 +202,13 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   // Co-op (plan part 6.1): the host shoots; the spotter's browser builds the same valley from this outing.
   let coop: import('./game/coop').Coop | null = null;
   let ai: import('./game/aispotter').AiSpotterView | null = null;
+  let vr: import('./game/vr').VrGlue | null = null;
   const coopMod = mode?.coop ? await import('./game/coop') : null;
   mode?.coop?.send({ t: 'start', s: { district: D.id, seed, conditions: save.settings.conditions, rifle: save.settings.rifle, ammo: save.settings.ammo } });
+  const { questTier } = await import('./render/tiers');
   const v = new Valley($<HTMLCanvasElement>('view'), {
-    tier: save.settings.quality,
+    // A headset hunt uses the Quest tier the headset says it is (plan part 6.4).
+    tier: mode?.vr ? questTier(navigator.userAgent) : save.settings.quality,
     seed: D.seed,
     terrain,
     water: D.lake,
@@ -222,6 +225,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
     onFrame: (dt) => {
       if (k?.ended) return; // the report is up: the valley rests behind it
       field?.frame(dt);
+      vr?.frame(dt);
       h?.frame(dt);
       k?.frame(dt);
       coop?.frame(dt);
@@ -279,6 +283,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats, onFire: (f) => {
       coop?.fired(f);
       ai?.fired(f);
+      vr?.fired();
     } });
   if (coopMod && mode?.coop) {
     coop = coopMod.runCoopShooter(v, field, mode.coop, (t) => h?.say(t));
@@ -332,6 +337,19 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   };
   $('valley-loading').hidden = true;
   v.start();
+  // Quest mode (plan part 6.4): the session was started by the click; the valley now draws into the headset.
+  if (mode?.vr) {
+    const hh = h;
+    if (await v.enterVr(mode.vr)) {
+      const { runVr } = await import('./game/vr');
+      vr = runVr(v, hh);
+      (window as Window & { __ridgewatchVr?: unknown }).__ridgewatchVr = vr;
+      hh.say('VR: lift the rifle to your eye to look through the scope. Your stance follows your body; rest the fore-end on a trunk to steady it.');
+    } else {
+      void mode.vr.end().catch(() => {});
+      hh.say('The headset could not start: hunting on the screen instead.');
+    }
+  }
 }
 /**
  * Dead boar in an outbreak (plan part 5.6): props a few hundred metres out. Walking up and pressing E
@@ -523,6 +541,26 @@ $('coop-make-reply').addEventListener('click', async () => {
   }
 });
 $('hunt-btn').addEventListener('click', () => void enterHunt());
+// Quest mode (plan part 6.4): offered only where the browser can start a VR session. The session must be
+// requested inside the click, before anything loads.
+const xrSystem = (navigator as Navigator & { xr?: XRSystem }).xr;
+void xrSystem
+  ?.isSessionSupported('immersive-vr')
+  .then((ok) => {
+    $('vr-btn').hidden = !ok;
+    $('vr-note').hidden = !ok;
+  })
+  .catch(() => {});
+$('vr-btn').addEventListener('click', () => {
+  if (!xrSystem) return;
+  xrSystem
+    .requestSession('immersive-vr', { optionalFeatures: ['local-floor'] })
+    .then((session) => enterHunt(undefined, undefined, { vr: session }))
+    .catch(() => {
+      $('vr-note').hidden = false;
+      $('vr-note').textContent = 'The headset did not start a VR session. Put it on, then try again.';
+    });
+});
 $('observe-btn').addEventListener('click', () => void enterHunt(undefined, undefined, { observe: true }));
 function renderJournal(): void {
   const j = save.journal;
