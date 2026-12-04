@@ -3,6 +3,7 @@ import { lookout, makeTerrain, raycastTerrain, type Terrain, type Vec3 } from '.
 import { makeWind, windGrid, type WindField } from '../sim/wind';
 import { reticleSvg, unitsPerMrad } from './reticle';
 import { insideLens, pinOffset } from '../sim/calls';
+import type { XrRig } from './xr';
 import { makeSky, makeWater, Mist } from './sky';
 import type { DistrictLook } from '../sim/district';
 import { markSpacing } from '../sim/optics';
@@ -10,7 +11,7 @@ import { Grass, Trees } from './foliage';
 import { DEFAULT_GOVERNOR, FrameGovernor } from './governor';
 import { MAG_MAX, MAG_MIN, Scope } from './scope';
 import { TerrainView } from './terrain';
-import { TIERS, type ScopeBackend, type Tier } from './tiers';
+import { TIERS, XR_SETTINGS, type ScopeBackend, type Tier } from './tiers';
 
 /**
  * Spike A (docs/DEVELOPMENT-PLAN.md, part 0.2): a greybox 2×2 km valley to measure, on real phones and PCs,
@@ -122,6 +123,12 @@ export class Valley {
   arrowsDial = true;
   private compassDeg = NaN;
   private pin: Vec3 | null = null;
+  /** Quest mode (plan part 6.4): the headset rig, while presenting. */
+  private xr: XrRig | null = null;
+  /** Set by the VR controls each frame: teleport and snap turn go to the rig on the next frame. */
+  xrInput = { teleportAim: false, teleport: false, turn: 0 };
+  /** Comfort: how much of the simulated sway shakes the scope's view in VR (the head never moves). */
+  xrSwayK = 0.5;
   private lensMrad = 100;
   private raf = 0;
   private last = 0;
@@ -278,15 +285,54 @@ export class Valley {
 
   start(): void {
     this.last = performance.now();
-    const tick = (now: number) => {
-      this.raf = requestAnimationFrame(tick);
-      this.frame(now);
+    // The renderer's loop: a headset drives it in VR, the page otherwise.
+    this.renderer.setAnimationLoop((now) => this.frame(now));
+  }
+
+  /**
+   * Quest mode (plan part 6.4): takes a VR session started from the player's click. The scope lens is
+   * rendered once per frame at the Quest tier's size (512² Quest 2, 768² Quest 3; build the valley with that
+   * tier). Ending the session leaves the valley.
+   */
+  async enterVr(session: XRSession): Promise<boolean> {
+    const { XrRig } = await import('./xr');
+    const q = this.opts.tier === 'quest3' ? 'quest3' : 'quest2';
+    const rig = new XrRig(this.renderer, this.scene, this.camera, this.terrain, TIERS[q].lensSize);
+    rig.onEnd = () => {
+      this.xr = null;
+      rig.dispose();
+      this.opts.onExit();
     };
-    this.raf = requestAnimationFrame(tick);
+    try {
+      await rig.start(session, { x: this.camera.position.x, z: this.camera.position.z }, this.yaw, XR_SETTINGS[q]);
+    } catch {
+      rig.dispose();
+      return false;
+    }
+    this.xr = rig;
+    this.setScoped(false);
+    return true;
+  }
+
+  /** The headset rig while presenting (VR glue and tests). */
+  get vr(): XrRig | null {
+    return this.xr;
+  }
+
+  /** Zoom the scope smoothly (VR thumbstick): `steps` of 15 %, fractions allowed. */
+  zoomBy(steps: number): void {
+    this.scope.mag = THREE.MathUtils.clamp(this.scope.mag * Math.pow(1.15, steps), MAG_MIN, MAG_MAX);
   }
 
   dispose(): void {
     cancelAnimationFrame(this.raf);
+    this.renderer.setAnimationLoop(null);
+    const xr = this.xr;
+    this.xr = null;
+    if (xr) {
+      xr.onEnd = () => {};
+      xr.dispose();
+    }
     this.cleanup.forEach((f) => f());
     $('t-tray').hidden = true;
     $('weather-fx').className = '';
@@ -317,16 +363,17 @@ export class Valley {
   }
 
   get eye(): { x: number; y: number; z: number } {
+    if (this.xr) return { x: this.xr.head.x, y: this.xr.head.y, z: this.xr.head.z };
     const p = this.camera.position;
     return { x: p.x, y: p.y, z: p.z };
   }
 
   get yawAngle(): number {
-    return this.yaw;
+    return this.xr ? this.xr.headYaw : this.yaw;
   }
 
   get pitchAngle(): number {
-    return this.pitch;
+    return this.xr ? 0 : this.pitch;
   }
 
   /** Co-op (plan part 6.2): the partner's mark, a faint caret in the scope only while it is inside the lens. */
@@ -377,11 +424,14 @@ export class Valley {
 
   setScope(on: boolean, mag?: number): void {
     if (mag) this.scope.mag = THREE.MathUtils.clamp(mag, MAG_MIN, MAG_MAX);
+    if (this.xr) return; // VR: the scope is up when it is at the eye
     this.setScoped(on);
   }
 
   /** Where the scope points now (unit vector), sway and recoil included. */
   aimDir(): Vec3 {
+    // VR: the rifle in the player's hands points the shot; the sway shakes it, not the head.
+    if (this.xr) return this.xr.aimDir({ yaw: this.viewOffset.yaw * this.xrSwayK, pitch: this.viewOffset.pitch * this.xrSwayK });
     // From the look angles, not the camera: the camera only takes them on at the next frame.
     const yaw = this.yaw + this.viewOffset.yaw;
     const pitch = this.pitch + this.viewOffset.pitch;
@@ -390,13 +440,14 @@ export class Valley {
 
   /** Scope glint: scoped with the sun behind the player, so the lens flashes toward what it looks at. */
   get glint(): boolean {
-    if (!this.scope.active) return false;
+    if (!this.scoped) return false;
     const a = this.aimDir();
     return a.x * this.sunDir.x + a.z * this.sunDir.z < -0.25;
   }
 
   get scoped(): boolean {
-    return this.scope.active;
+    // VR: the scope is "up" while the eye is behind it.
+    return this.xr ? this.xr.live > 0.3 : this.scope.active;
   }
 
   get magnification(): number {
@@ -429,6 +480,10 @@ export class Valley {
 
   /** Mrad the player turned the view since the last call (+ right, + up). */
   takeLookDelta(): { x: number; y: number } {
+    if (this.xr) {
+      this.lookDelta = { x: 0, y: 0 };
+      return this.xr.takeAimDelta();
+    }
     const d = { x: this.lookDelta.x * 1000, y: this.lookDelta.y * 1000 };
     this.lookDelta = { x: 0, y: 0 };
     return d;
@@ -436,6 +491,7 @@ export class Valley {
 
   /** Moves the player to a point on the ground (debug, tests). */
   moveTo(x: number, z: number): void {
+    if (this.xr) return this.xr.moveTo(x, z);
     this.camera.position.set(x, this.terrain.heightAt(x, z) + this.eyeHeight, z);
   }
 
@@ -638,7 +694,8 @@ export class Valley {
   private frame(now: number): void {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.frameMs = this.frameMs * 0.9 + (now - this.last) * 0.1;
-    if (this.governor.sample(now - this.last) !== null) this.resize();
+    // The headset sizes its own eye buffers: the governor rests while presenting.
+    if (!this.xr && this.governor.sample(now - this.last) !== null) this.resize();
     this.last = now;
 
     // Walk (spike: no collision, follows the ground at eye height).
@@ -647,17 +704,26 @@ export class Valley {
     const arrows = !this.scope.active || !this.arrowsDial;
     const fwd = (this.keys.has('KeyW') || (arrows && this.keys.has('ArrowUp')) || this.walkTouch ? 1 : 0) - (this.keys.has('KeyS') || (arrows && this.keys.has('ArrowDown')) ? 1 : 0);
     const side = (this.keys.has('KeyD') || (arrows && this.keys.has('ArrowRight')) ? 1 : 0) - (this.keys.has('KeyA') || (arrows && this.keys.has('ArrowLeft')) ? 1 : 0);
-    const speed = this.opts.locked || this.opts.noWalk ? 0 : (this.keys.has('ShiftLeft') ? 9 : 3) * dt;
-    const p = this.camera.position;
-    const lim = this.terrain.size / 2 - 30;
-    p.x = THREE.MathUtils.clamp(p.x + (-Math.sin(this.yaw) * fwd + Math.cos(this.yaw) * side) * speed, -lim, lim);
-    p.z = THREE.MathUtils.clamp(p.z + (-Math.cos(this.yaw) * fwd - Math.sin(this.yaw) * side) * speed, -lim, lim);
-    p.y = this.terrain.heightAt(p.x, p.z) + this.eyeHeight;
+    const speed = this.opts.locked || this.opts.noWalk || this.xr ? 0 : (this.keys.has('ShiftLeft') ? 9 : 3) * dt;
+    if (this.xr) {
+      // VR: the headset places the head; teleports and snap turns move the rig.
+      this.xr.update(dt, this.xrInput);
+      this.xrInput = { teleportAim: this.xrInput.teleportAim, teleport: false, turn: 0 };
+    }
+    const p = this.xr ? new THREE.Vector3(this.xr.head.x, this.xr.head.y, this.xr.head.z) : this.camera.position;
+    if (!this.xr) {
+      const lim = this.terrain.size / 2 - 30;
+      p.x = THREE.MathUtils.clamp(p.x + (-Math.sin(this.yaw) * fwd + Math.cos(this.yaw) * side) * speed, -lim, lim);
+      p.z = THREE.MathUtils.clamp(p.z + (-Math.cos(this.yaw) * fwd - Math.sin(this.yaw) * side) * speed, -lim, lim);
+      p.y = this.terrain.heightAt(p.x, p.z) + this.eyeHeight;
+    }
     this.opts.onFrame?.(dt, now);
-    this.camera.rotation.set(this.pitch + this.viewOffset.pitch, this.yaw + this.viewOffset.yaw, 0, 'YXZ');
-    this.camera.updateMatrixWorld();
+    if (!this.xr) {
+      this.camera.rotation.set(this.pitch + this.viewOffset.pitch, this.yaw + this.viewOffset.yaw, 0, 'YXZ');
+      this.camera.updateMatrixWorld();
+      this.updateCaret();
+    }
     this.updateCompass();
-    this.updateCaret();
 
     const r = this.renderer;
     r.info.reset();
@@ -665,8 +731,8 @@ export class Valley {
 
     // Grass goes where the player looks: around the feet, or around the scope's aim point.
     let focus = { x: p.x, z: p.z };
-    if (this.scope.active) {
-      const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    if (this.scoped) {
+      const dir = this.xr ? this.aimDir() : new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
       const hit = raycastTerrain(this.terrain, p, dir, this.spec.viewDistance);
       if (hit) focus = hit;
     }
@@ -684,7 +750,23 @@ export class Valley {
       this.grass.setWind(windGrid(this.wind, this.terrain, focus, side, 32, this.windTime, 0.4), focus.x, focus.z, side);
     }
 
-    if (this.scope.lensPass) {
+    if (this.xr) {
+      // VR: the lens (when it is at the eye) at full detail, then the stereo view.
+      this.xr.renderLens(this.scope.fov(BASE_FOV), { yaw: this.viewOffset.yaw * this.xrSwayK, pitch: this.viewOffset.pitch * this.xrSwayK }, (cam) => {
+        this.terrainView.update(cam as THREE.PerspectiveCamera, this.xr?.lensSize ?? 512, this.spec.terrainMaxPx, this.spec.viewDistance);
+        this.trees.update(cam as THREE.PerspectiveCamera, this.spec.viewDistance);
+        if (this.thermalOn) this.drawThermal(cam);
+        else {
+          r.setClearColor(0x000000);
+          r.clear();
+          r.render(this.scene, cam);
+        }
+      });
+      // The headset's eye buffer is about 1,800 px tall (Quest 2 and 3).
+      this.terrainView.update(this.camera, 1800, this.spec.terrainMaxPx, this.spec.viewDistance);
+      this.trees.update(this.camera, this.spec.viewDistance);
+      r.render(this.scene, this.camera);
+    } else if (this.scope.lensPass) {
       // Lens pass at full detail for the scope's narrow view, then the world behind the lens at the
       // lowest detail and without grass (PRD: the world outside the lens drops a tier while scoped).
       this.terrainView.update(this.scope.camera, this.scope.lensResolution, this.spec.terrainMaxPx, this.spec.viewDistance);

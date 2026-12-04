@@ -2,6 +2,23 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.38.0 — 2026-12-04
+
+Phase 6, part 6.4: **hunting in VR on a Quest headset.**
+
+- **"Hunt in VR (headset)"** shows in the Hunt panel only where the browser can start a VR session, such as the Quest's own browser. It starts a practice hunt in the headset.
+- **Two-handed rifle:** the rifle follows your right hand and points toward your left hand on the fore-end.
+- **Lift it to your eye to look through the scope.** The lens shows the magnified view. It darkens if your eye is too close, too far or off to the side, as a real scope does.
+- **Your body is the controller:** kneel or lie down in the room and you kneel or lie down in the valley. Rest the fore-end against a tree trunk, or on the ground when lying down, to steady it.
+- **Controls:**
+  - Right hand: the trigger squeezes and fires, the grip holds your breath, the stick zooms up and down and snap-turns 30° left and right, A calls the dog, B sets the dial back to zero.
+  - Left hand: push the stick forward to aim a teleport and let go to move there; the trigger inspects or acts; Y and X dial up and down; hold the grip and flick the stick to dial the wind.
+- **Comfort:** no walking with the stick; teleports and turns fade briefly through dark; the head never sways, only the view in the scope does.
+- **The wrist panel** on your left hand shows the rifle, the dial, your stance and the latest calls. It hides while the rifle is at your eye.
+- **Haptics:** the controllers kick when a round goes off.
+- **Quest tiers:** Quest 2 and Quest 3 get their own detail levels and lens sizes (512² and 768²), chosen from the headset.
+- **Tests:** a new `e2e/vr.mjs` drives an emulated Quest 3. It checks the scope going live at the eye, kneeling, the trigger, a snap turn, a teleport and leaving the session.
+
 ## 0.37.0 — 2026-12-04
 
 Phase 6, part 6.3: **the AI spotter** for solo hunts.
