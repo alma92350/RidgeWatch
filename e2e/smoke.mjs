@@ -87,12 +87,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 15 && saved.stats.sessions >= 1, `${name}: save written (v15, sessions counted)`);
+  check(saved.version === 16 && saved.stats.sessions >= 1, `${name}: save written (v16, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 15, `${name}: export is a tagged v15 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 16, `${name}: export is a tagged v16 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -422,6 +422,30 @@ for (const [name, ctxOpts] of [
   check(await page.locator('h1').isVisible(), `${name}: Menu returns from the contract`);
   check((await page.locator('#contract-list li').count()) >= 1, `${name}: the finished contract is listed and saved`);
   check(await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).contracts.length >= 1), `${name}: the contract is in the save`);
+
+  // The Daily Contract (plan part 6.5): today's order, no shot, the report, a code; the code compares to itself.
+  await page.click('#daily-btn');
+  await page.waitForFunction(() => /^Daily/.test(document.getElementById('briefing-title').textContent), null, { timeout: 5000 }).catch(() => {});
+  const dTitle = await page.locator('#briefing-title').textContent();
+  check(/^Daily Contract, \d{1,2} [A-Z][a-z]{2} \d{4}: /.test(dTitle ?? '') && (await page.locator('#briefing-next').isHidden()), `${name}: the Daily Contract has today's briefing and no "another one" (${dTitle})`);
+  await page.click('#briefing-start');
+  await page.waitForFunction(() => window.__ridgewatchContract != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
+  await page.click('#contract-end');
+  await page.click('#report-submit');
+  const dCode = await page.locator('#report-daily-code').textContent();
+  check(/^RWD-\d{8}-[A-E]\d{1,3}-\dof\d-(GUI|STD|PUR)-T1-[0-9A-Z]{4}$/.test(dCode ?? ''), `${name}: the Daily Contract report gives a code to share (${dCode})`);
+  await page.click('#report-menu');
+  check((await page.locator('#daily-code').textContent()) === dCode && /one try/.test((await page.locator('#daily-status').textContent()) ?? ''), `${name}: the menu shows today's result and its code`);
+  await page.click('#daily-friend summary');
+  await page.fill('#daily-code-in', ` ${dCode.toLowerCase()} `);
+  await page.click('#daily-compare');
+  await page.waitForFunction(() => document.getElementById('daily-compare-out').textContent !== '', null, { timeout: 5000 }).catch(() => {});
+  check(/Level/.test((await page.locator('#daily-compare-out').textContent()) ?? ''), `${name}: a friend's code compares with yours (${await page.locator('#daily-compare-out').textContent()})`);
+  await page.fill('#daily-code-in', dCode.replace(/-T1-/, '-T2-'));
+  await page.click('#daily-compare');
+  await page.waitForFunction(() => /not a Daily/.test(document.getElementById('daily-compare-out').textContent), null, { timeout: 5000 }).catch(() => {});
+  check(/not a Daily Contract code/.test((await page.locator('#daily-compare-out').textContent()) ?? ''), `${name}: an edited code is refused`);
+  check(await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).daily[0]?.attempts === 1), `${name}: the Daily Contract result is in the save`);
 
   // Season mode (parts 3.1–3.2): the board, an outing from the plan, reconciliation, the season's end in the Worker.
   await page.goto(`${base}?calm`);

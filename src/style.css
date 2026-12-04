@@ -362,3 +362,9 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
   #coop-wheel { right: auto; left: max(10px, env(safe-area-inset-left)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 215px); gap: 5px; }
   #coop-wheel button { min-width: 0; padding: 5px 8px; font-size: 0.75rem; }
 }
+
+/* Daily Contract (plan part 6.5): the code to share, and a friend's code to compare. */
+#daily-box code, #report-daily code { font-family: ui-monospace, monospace; font-size: 0.85rem; background: rgba(255, 255, 255, 0.08); padding: 3px 6px; border-radius: 4px; user-select: all; overflow-wrap: anywhere; }
+#daily-box .row, #report-daily { align-items: center; gap: 8px; }
+#daily-friend summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; margin: 6px 0; }
+#daily-code-in { flex: 1; min-width: 0; font-family: ui-monospace, monospace; text-transform: uppercase; }

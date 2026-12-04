@@ -303,12 +303,32 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   else if (weather.night) h.say('Night: the scope is a thermal optic. Warm bodies show white. Boar may be taken after dark; deer never.');
   else if (weather.sky !== 'clear') h.say(weather.sky === 'rain' ? 'Rain: it masks your steps and your scent, but cold wet hands sway more.' : weather.sky === 'snow' ? 'Snow: it muffles your steps. Cold hands sway more, and a cold cartridge strikes a little low at long range.' : 'Fog: animals see you late, and you see them late.');
   if (season && save.season?.disease.alert) h.say('Disease alert: every boar you recover is sampled for the vet.');
+  // The Daily Contract (plan part 6.5): its id names the day.
+  $('report-daily').hidden = true;
+  const daily = contract?.id.startsWith('daily-') ? { day: contract.id.slice(6), mod: await import('./sim/daily') } : null;
   if (contract)
     k = contracts.runContract(contract, field, h, save, {
       persist: () => void store.write(save),
       onMenu: leaveValley,
       // Season outings book what happened against the counts (ADR-04).
-      onResult: season ? (_r, outcome) => save.season && (save.season = reconcile(save.season, { ...outcome, reported: carcasses?.reported() ?? 0, leadShots: save.settings.ammo === 'standard' ? outcome.removed.length : 0 }).state) : undefined,
+      onResult: season
+        ? (_r, outcome) => save.season && (save.season = reconcile(save.season, { ...outcome, reported: carcasses?.reported() ?? 0, leadShots: save.settings.ammo === 'standard' ? outcome.removed.length : 0 }).state)
+        : daily
+          ? (r) => {
+              // The day's best try is kept with its code; the code also says how many tries there were.
+              const rec = save.daily.find((x) => x.day === daily.day);
+              const tries = (rec?.attempts ?? 0) + 1;
+              const prev = rec ? daily.mod.decodeDaily(rec.code) : null;
+              const best = !prev || r.score > prev.score;
+              const kept = best || !prev ? { grade: r.grade, score: r.score, filled: r.filled, allowed: r.allowed } : prev;
+              const code = daily.mod.encodeDaily({ day: daily.day, ...kept, tier: best ? save.settings.assist : (prev as NonNullable<typeof prev>).tier, tries });
+              const entry = { day: daily.day, grade: kept.grade, score: kept.score, code, attempts: tries };
+              save.daily = [entry, ...save.daily.filter((x) => x.day !== daily.day)].slice(0, 14);
+              $('report-daily-code').textContent = code;
+              $('report-daily').hidden = false;
+              void renderDaily();
+            }
+          : undefined,
       dart: season?.dart?.purpose,
       wolfPermit,
     });
@@ -649,9 +669,11 @@ function renderSeasonPanel(): void {
 // Contracts (part 2.7): a briefing from the plan, then the day in the field, then the report.
 let briefed: Contract | null = null;
 let contractN = 0;
-function showBriefing(): void {
-  const c = makeContract(Date.now() % 1_000_003, contractN++);
+function showBriefing(daily?: Contract): void {
+  const c = daily ?? makeContract(Date.now() % 1_000_003, contractN++);
   briefed = c;
+  // The Daily Contract is the same for everyone today: no "another one".
+  $('briefing-next').hidden = !!daily;
   $('briefing').hidden = false;
   $('briefing-title').textContent = c.title;
   $('briefing-text').textContent = c.briefing;
@@ -660,8 +682,50 @@ function showBriefing(): void {
   $('briefing-rules').innerHTML = c.rules.map((r) => `<li>${r}</li>`).join('');
   $('briefing-time').textContent = `${c.minutes} minutes, from first light. Passing up a shot that isn't right scores as well as a clean cull.`;
 }
-$('contract-btn').addEventListener('click', showBriefing);
-$('briefing-next').addEventListener('click', showBriefing);
+$('contract-btn').addEventListener('click', () => showBriefing());
+$('briefing-next').addEventListener('click', () => showBriefing());
+// The Daily Contract (plan part 6.5): today's seed from the UTC date; the result is a code to share.
+async function dailyMod() {
+  return import('./sim/daily');
+}
+async function renderDaily(): Promise<void> {
+  const d = await dailyMod().catch(() => null);
+  if (!d) return;
+  const today = d.dayOf(new Date());
+  const rec = save.daily.find((r) => r.day === today);
+  $('daily-status').textContent = rec
+    ? `Today's Daily Contract (${d.dayLabel(today)}): ${rec.grade} ${rec.score}/100, ${rec.attempts === 1 ? 'one try' : `best of ${rec.attempts} tries`}. Share your code:`
+    : `Today's Daily Contract (${d.dayLabel(today)}) is the same valley and order for everyone. Play it, then share the code. The day changes at midnight UTC.`;
+  $('daily-mine').hidden = !rec;
+  $('daily-code').textContent = rec?.code ?? '';
+}
+async function copyText(text: string, btn: HTMLElement): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.textContent = 'Copied';
+  } catch {
+    btn.textContent = 'Select and copy';
+  }
+  setTimeout(() => (btn.textContent = 'Copy'), 2000);
+}
+$('daily-btn').addEventListener('click', async () => {
+  const d = await dailyMod();
+  showBriefing(d.dailyContract(d.dayOf(new Date())));
+});
+$('daily-copy').addEventListener('click', () => void copyText($('daily-code').textContent ?? '', $('daily-copy')));
+$('report-daily-copy').addEventListener('click', () => void copyText($('report-daily-code').textContent ?? '', $('report-daily-copy')));
+$('daily-compare').addEventListener('click', async () => {
+  const d = await dailyMod();
+  const friend = d.decodeDaily($<HTMLInputElement>('daily-code-in').value);
+  const out = $('daily-compare-out');
+  if (!friend) {
+    out.textContent = 'That is not a Daily Contract code, or a character is wrong. Codes look like RWD-20261204-B77-1of1-STD-T1-K7Q2.';
+    return;
+  }
+  const mine = save.daily.find((r) => r.day === friend.day);
+  out.textContent = `${d.compareLine(friend, (mine && d.decodeDaily(mine.code)) || null)} Codes are checked for typos only: with no server, nothing stops an edited result.`;
+});
+void renderDaily();
 $('briefing-start').addEventListener('click', () => {
   if (!briefed) return;
   $('briefing').hidden = true;
