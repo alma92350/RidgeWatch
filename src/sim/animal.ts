@@ -69,6 +69,10 @@ export interface Stimulus {
   noises: Array<{ x: number; z: number; loudness: number }>;
   /** Wolves nearby (plan part 5.4): the landscape of fear. */
   predators?: Array<{ x: number; z: number }>;
+  /** Weather (plan part 5.7): rain and snow mask footsteps; fog and night hide the player. */
+  sightMul?: number;
+  hearMul?: number;
+  scentMul?: number;
 }
 
 export const SENSES: Record<Species, { sight: number; sightRange: number; hearing: number; smell: number; smellRange: number }> = {
@@ -222,7 +226,7 @@ export function stepHerd(h: Herd, dt: number, s: Stimulus, terrain: Terrain, win
     const r = senseRate(a, s, terrain, wind, h.t);
     let gain = (r.sight + r.scent) * dt;
     // Sound: footsteps nearby, and shots (which carry far and alarm at once).
-    for (const n of s.noises) gain += hearRate(sense.hearing, a, n);
+    for (const n of s.noises) gain += hearRate(sense.hearing, a, n) * (n.loudness >= 0.5 ? 1 : (s.hearMul ?? 1));
     gain *= h.wariness ?? 1;
     if (gain > 0.004) a.threat = { x: s.eye.x, z: s.eye.z };
     // A wolf close by alarms them like a hunter would, and they flee from the wolf.

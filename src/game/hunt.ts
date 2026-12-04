@@ -18,6 +18,7 @@ import { FieldSound, haptic } from '../ui/sound';
 import { renderReplay } from '../ui/replay';
 import { teachShot, type TeachInput } from '../sim/replay';
 import { zones } from '../sim/wind';
+import type { Weather } from '../sim/weather';
 import type { FieldApi } from './field';
 
 /**
@@ -42,6 +43,8 @@ export interface HuntEvent {
   wild?: WildKind;
   /** What a dart did, once the sedated animal was reached (Wren outings). */
   dart?: DartOutcome;
+  /** A recovered boar was sampled for the vet (disease alert, plan part 5.6). */
+  sampled?: boolean;
   t: number;
 }
 
@@ -63,6 +66,10 @@ export interface HuntOptions {
   course?: CourseHooks;
   /** Something extra to do with E in an ordinary hunt (a field clue that opens a case). */
   extra?: { interact(): boolean; contextLabel(): string | null };
+  /** The day's weather and light (plan part 5.7): cold hands sway more, the temperature moves the strike. */
+  weather?: Weather;
+  /** A disease alert is open (plan part 5.6): every boar recovered is sampled for the vet. */
+  sampling?: boolean;
 }
 
 export interface CourseHooks {
@@ -131,7 +138,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
 
   $('valley').classList.add('range', 'hunt');
   $('range-hud').hidden = false;
-  const rifleLine = () => ($('range-rifle').textContent = dartMode ? `Wren dart rifle · ${PURPOSE_LABEL[dartMode.purpose]} · dose ${dose}` : `${rifle.name} · ${o.place ?? 'Pine Ridge'}`);
+  const rifleLine = () => ($('range-rifle').textContent = dartMode ? `Wren dart rifle · ${PURPOSE_LABEL[dartMode.purpose]} · dose ${dose}` : `${rifle.name} · ${o.place ?? 'Pine Ridge'}${o.weather ? ` · ${o.weather.label}` : ''}`);
   rifleLine();
   $('valley').classList.toggle('dart', !!dartMode);
   $('t-dose').textContent = `Dose ${dose}`;
@@ -348,7 +355,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       return;
     }
     if (watched && watched.a !== a) letGo();
-    const c = cleanShotCheck({ eye: valley.eye, target: a, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour, maxRange });
+    const c = cleanShotCheck({ eye: valley.eye, target: a, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour, maxRange, nightOrder: !!o.weather?.night });
     lastCheck = c;
     if (!watched) watched = { a, since: clock, check: c };
     else watched.check = c;
@@ -363,7 +370,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     const eye = valley.eye;
     const aim = valley.aimDir();
     const target = aimedAnimal();
-    const check = target ? cleanShotCheck({ eye, target, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour, maxRange }) : null;
+    const check = target ? cleanShotCheck({ eye, target, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour, maxRange, nightOrder: !!o.weather?.night }) : null;
     const bodies = herd.animals.filter((a) => !(a.activity === 'bed' && !a.alive) || finishable(a)).map((a) => ({ a, b: bodyOf(a, terrain.heightAt(a.x, a.z)) }));
     let lock: Lock | null = null;
     if (o.caseHooks) {
@@ -379,7 +386,8 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     const result = fireShot({
       origin: boreOrigin(eye, aim, rifle),
       dir: boreFrom(aim, zero + dial.elev + br.error.y, dial.wind + br.error.x),
-      rifle,
+      // The rifle is zeroed at 15 °C: colder powder is slower, so long shots strike a little low.
+      rifle: o.weather ? { ...rifle, muzzleVelocity: rifle.muzzleVelocity * o.weather.mvFactor } : rifle,
       wind: (p, t) => valley.wind.at(p, valley.windTime + t),
       collide: (p, q) => {
         let best: { f: number; id: string } | null = null;
@@ -606,8 +614,9 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       if (follow.phase === 'down' && Math.hypot(eye.x - a.x, eye.z - a.z) < 25) {
         follow.phase = 'recovered';
         a.activity = 'bed';
-        emit({ kind: 'recovered', animal: a, zone: follow.zone });
-        log.unshift('Recovered, tagged and checked. Press R for the shot replay.');
+        const sampled = !!o.sampling && a.species === 'boar';
+        emit({ kind: 'recovered', animal: a, zone: follow.zone, sampled });
+        log.unshift(`Recovered, tagged and checked.${sampled ? ' A sample is taken for the vet (disease alert).' : ''} Press R for the shot replay.`);
         $('replay-open').hidden = !teach;
         renderLog();
         return;
@@ -803,7 +812,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       const look = valley.takeLookDelta();
       // The view was lowered some other way (scope key, Menu): the binoculars are down too.
       if (binos && !valley.scoped) binoculars(false);
-      const out = stepBody(body, dt, { holdBreath: held.breath, aimMove: look, shiftBody: held.shift });
+      const out = stepBody(body, dt, { holdBreath: held.breath, aimMove: look, shiftBody: held.shift, cold: o.weather?.cold });
       held.shift = false;
       lastPause = out.pause;
       breathFor = held.breath ? breathFor + dt : 0;
@@ -902,7 +911,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     /** Debug and tests: the clean-shot check on an animal from where the player stands now. */
     checkFor(id: number): Check | null {
       const a = herd.animals[id];
-      return a ? cleanShotCheck({ eye: valley.eye, target: a, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour, maxRange }) : null;
+      return a ? cleanShotCheck({ eye: valley.eye, target: a, others: herd.animals, terrain, stance: body.stance, support: body.support, hour: herd.hour, maxRange, nightOrder: !!o.weather?.night }) : null;
     },
     replay: toggleReplay,
     /** Debug and tests: aim at a point and fire a clean break (cases: the safety lock still decides). */

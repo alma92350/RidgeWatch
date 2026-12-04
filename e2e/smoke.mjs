@@ -87,12 +87,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 12 && saved.stats.sessions >= 1, `${name}: save written (v12, sessions counted)`);
+  check(saved.version === 13 && saved.stats.sessions >= 1, `${name}: save written (v13, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 12, `${name}: export is a tagged v12 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 13, `${name}: export is a tagged v13 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -652,6 +652,25 @@ for (const [name, ctxOpts] of [
   check(/bear/.test(wildNow) && /hare/.test(wildNow), `${name}: other wildlife shares the valley, never as targets (${wildNow})`);
   await page.click('#back');
   await page.selectOption('#district', 'pine-ridge');
+
+  // Weather and night (plan part 5.7): rain shows its streaks; at night the scope is a thermal optic.
+  await page.selectOption('#conditions', 'rain');
+  await page.click('#hunt-btn');
+  await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
+  const rainNow = await page.evaluate(() => ({ fx: document.getElementById('weather-fx').className, hud: document.getElementById('range-rifle').textContent }));
+  check(rainNow.fx === 'rain' && /Rain/.test(rainNow.hud), `${name}: a rainy hunt shows rain and names the weather (${rainNow.hud})`);
+  await page.click('#back');
+  await page.selectOption('#conditions', 'night');
+  await page.click('#hunt-btn');
+  await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
+  await page.evaluate(() => window.__ridgewatchDebug.setScope(true, 8));
+  await page.waitForTimeout(400);
+  const nightNow = await page.evaluate(() => window.__ridgewatchStats?.());
+  check(nightNow?.thermal === true, `${name}: at night the scope shows the thermal image`);
+  await page.screenshot({ path: `${outDir}/${name}-thermal.png` });
+  await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
+  await page.click('#back');
+  await page.selectOption('#conditions', 'dawn');
 
   // Readability test (spike B): one animal answered with the real buttons, the rest by script, then results.
   await page.click('#read-btn');

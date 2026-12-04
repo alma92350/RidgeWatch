@@ -127,6 +127,8 @@ export interface CheckInput {
   hour: number;
   /** A shorter limit than the position allows (the Wren dart rifle: 40 m). */
   maxRange?: number;
+  /** A night boar order with the thermal optic (plan part 5.7): boar may be shot after dark; deer never. */
+  nightOrder?: boolean;
 }
 
 export interface Check {
@@ -186,8 +188,9 @@ export function cleanShotCheck(i: CheckInput): Check {
     }
   }
   if (!backstop) issues.push('no backstop: the bullet would fly on over the skyline');
-  if (!legalLight(i.hour)) issues.push('outside legal light');
-  return { ok: issues.length === 0, issues, violation: !backstop || !legalLight(i.hour) };
+  const lightOk = legalLight(i.hour) || (!!i.nightOrder && i.target.species === 'boar');
+  if (!lightOk) issues.push(i.nightOrder ? 'deer are never shot at night' : 'outside legal light');
+  return { ok: issues.length === 0, issues, violation: !backstop || !lightOk };
 }
 
 // ---- The follow-up ----

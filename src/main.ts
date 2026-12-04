@@ -171,6 +171,11 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   // the valley chosen in the Hunt panel (plan parts 5.1–5.3).
   const D = contract || season ? PINE_RIDGE : districtById(save.settings.district);
   const terrain = await loadDistrict(D);
+  const seed = contract ? contract.seed : Date.now() % 1_000_003;
+  // The day's weather and light (part 5.7): season outings roll the season's forecast; contracts keep a
+  // clear dawn; the practice hunt and the field course use the Hunt panel's choice.
+  const wx = await import('./sim/weather');
+  const weather = season && save.season ? wx.forecast(seed, seasonOf(save.season.district)) : contract ? wx.makeWeather('clear', false, 8) : wx.weatherFor(save.settings.conditions, seed, 'autumn', D.kind === 'winter');
   $('menu').hidden = true;
   $('valley').hidden = false;
   await new Promise((r) => requestAnimationFrame(r));
@@ -183,8 +188,9 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
     terrain,
     water: D.lake,
     look: D.look,
-    // Snow under warm dawn light looks like sand: the winter valley is shown in cold daylight.
-    lighting: D.kind === 'winter' ? 'day' : 'dawn',
+    // Snow under warm dawn light looks like sand: the winter valley is shown in cold daylight; so is a grey day.
+    lighting: weather.night ? 'night' : D.kind === 'winter' || weather.sky !== 'clear' ? 'day' : 'dawn',
+    sky: weather.sky,
     onExit: leaveValley,
     statsHidden: true,
     hint: hintText(hunt.HUNT_HINT, bindings(save.settings.keys)),
@@ -200,7 +206,6 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   });
   valley = v;
   inContract = true;
-  const seed = contract ? contract.seed : Date.now() % 1_000_003;
   // The field course: cardboard targets, no animals (owner request).
   const courseMod = mode?.course ? await import('./game/course') : null;
   const course = courseMod ? courseMod.runCourse(v, seed, D.lake, () => (h ? (t: string) => h?.say(t) : null)) : null;
@@ -208,7 +213,9 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   const noWild = { wolves: 0, bears: 0, foxes: 0, hares: 0, ducks: 0 };
   const wild = course ? noWild : season && save.season ? { ...D.wild, wolves: Math.min(8, save.season.district.wolves) } : D.wild;
   const wolfPermit = !!season && !!save.season?.predators.permit && !save.season.predators.permitUsed && (save.season.permitWolves ?? 0) === 0;
-  field = runField(v, { seed, plan: course ? { deerGroups: 0, boarGroups: 0, solitary: 0 } : season?.plan ?? { ...D.herd, inView: true }, hour: contract?.hour ?? 6.5, lake: D.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness, wild });
+  field = runField(v, { seed, plan: course ? { deerGroups: 0, boarGroups: 0, solitary: 0 } : season?.plan ?? { ...D.herd, inView: true }, hour: weather.night ? weather.hour : contract?.hour ?? 6.5, lake: D.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness, wild, weather });
+  // The disease (part 5.6): in an outbreak, dead boar lie in the valley; reporting one is how it is found.
+  const carcasses = season && save.season && !course ? await diseaseCarcasses(v, seed, save.season.disease, (t) => h?.say(t)) : null;
   // A field clue (part 4.5): once the Bench has invited the player, wire on a game trail ahead opens the first case.
   let clue: { dispose(): void; extra: { interact(): boolean; contextLabel(): string | null } } | null = null;
   if (!course && D.id === 'pine-ridge' && benchInvited() && !save.bench.cases['snare-1']) {
@@ -241,14 +248,17 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
       },
     };
   }
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra, course: course?.hooks, place: D.name, wolfPermit });
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert });
   if (course) h.say(course.intro);
+  else if (weather.night) h.say('Night: the scope is a thermal optic. Warm bodies show white. Boar may be taken after dark; deer never.');
+  else if (weather.sky !== 'clear') h.say(weather.sky === 'rain' ? 'Rain: it masks your steps and your scent, but cold wet hands sway more.' : weather.sky === 'snow' ? 'Snow: it muffles your steps. Cold hands sway more, and a cold cartridge strikes a little low at long range.' : 'Fog: animals see you late, and you see them late.');
+  if (season && save.season?.disease.alert) h.say('Disease alert: every boar you recover is sampled for the vet.');
   if (contract)
     k = contracts.runContract(contract, field, h, save, {
       persist: () => void store.write(save),
       onMenu: leaveValley,
       // Season outings book what happened against the counts (ADR-04).
-      onResult: season ? (_r, outcome) => save.season && (save.season = reconcile(save.season, outcome).state) : undefined,
+      onResult: season ? (_r, outcome) => save.season && (save.season = reconcile(save.season, { ...outcome, reported: carcasses?.reported() ?? 0 }).state) : undefined,
       dart: season?.dart?.purpose,
       wolfPermit,
     });
@@ -263,11 +273,53 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
     h?.dispose();
     field?.dispose();
     clue?.dispose();
+    carcasses?.dispose();
     course?.dispose();
   };
   $('valley-loading').hidden = true;
   v.start();
 }
+/**
+ * Dead boar in an outbreak (plan part 5.6): props a few hundred metres out. Walking up and pressing E
+ * reports one to the Conservancy vet; the reports are booked with the outing.
+ */
+async function diseaseCarcasses(v: InstanceType<typeof import('./render/valley').Valley>, seed: number, disease: import('./sim/disease').DiseaseState, say: (t: string) => void) {
+  const [{ carcassesFor }, { CaseView }, sc, { Rng }] = await Promise.all([import('./sim/disease'), import('./render/caseprops'), import('./sim/scene'), import('./sim/rng')]);
+  const n = carcassesFor(disease);
+  if (n === 0) return null;
+  const r = new Rng(seed + 4049);
+  const e = v.eye;
+  const size = v.terrainModel.size;
+  const spots = Array.from({ length: n }, () => {
+    const a = r.range(0, Math.PI * 2);
+    const d = r.range(90, 320);
+    return { x: Math.min(size - 60, Math.max(60, e.x + Math.cos(a) * d)), z: Math.min(size - 60, Math.max(60, e.z + Math.sin(a) * d)), done: false };
+  });
+  const scene = sc.newScene(spots.map((p, i) => sc.prop('carcass', `dead-boar-${i}`, p.x, p.z)), []);
+  const cv = new CaseView(v.terrainModel.heightAt);
+  cv.update(scene);
+  v.add(cv.group);
+  (window as Window & { __ridgewatchCarcasses?: unknown }).__ridgewatchCarcasses = spots;
+  const near = () => spots.find((p) => !p.done && Math.hypot(v.eye.x - p.x, v.eye.z - p.z) < 5);
+  return {
+    reported: () => spots.filter((p) => p.done).length,
+    dispose: () => {
+      v.remove(cv.group);
+      cv.dispose();
+    },
+    extra: {
+      contextLabel: () => (near() ? 'Report the dead boar' : null),
+      interact: () => {
+        const p = near();
+        if (!p) return false;
+        p.done = true;
+        say('A dead boar, no wound on it. You note the spot and report it to the Conservancy vet. Do not touch it: the vet collects it.');
+        return true;
+      },
+    },
+  };
+}
+
 $('hunt-btn').addEventListener('click', () => void enterHunt());
 $('course-btn').addEventListener('click', () => void enterHunt(undefined, undefined, { course: true }));
 // The valley for the practice hunt and the field course (plan parts 5.1–5.3).
@@ -281,6 +333,17 @@ void import('./sim/district').then(({ DISTRICTS }) => {
     save.settings.district = districtSelect.value;
     store.write(save);
     blurb();
+  });
+});
+
+// The weather and light for the practice hunt and the field course (plan part 5.7).
+const conditionsSelect = $<HTMLSelectElement>('conditions');
+void import('./sim/weather').then(({ CONDITIONS }) => {
+  conditionsSelect.innerHTML = `${Object.entries(CONDITIONS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}<option value="forecast">As forecast</option>`;
+  conditionsSelect.value = save.settings.conditions;
+  conditionsSelect.addEventListener('change', () => {
+    save.settings.conditions = conditionsSelect.value as typeof save.settings.conditions;
+    store.write(save);
   });
 });
 

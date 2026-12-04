@@ -72,7 +72,7 @@ export class Scope {
   }
 
   /** Renders the lens into its texture (rtt only). Call before the main render. */
-  renderLens(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+  renderLens(renderer: THREE.WebGLRenderer, scene: THREE.Scene, draw?: (cam: THREE.Camera) => void): void {
     if (!this.active || this.backend !== 'rtt') return;
     if (!this.target) {
       this.target = new THREE.WebGLRenderTarget(this.lensSize, this.lensSize, { samples: 0 });
@@ -80,7 +80,8 @@ export class Scope {
       (this.lens.material as THREE.MeshBasicMaterial).needsUpdate = true;
     }
     renderer.setRenderTarget(this.target);
-    renderer.render(scene, this.camera);
+    if (draw) draw(this.camera);
+    else renderer.render(scene, this.camera);
     renderer.setRenderTarget(null);
   }
 

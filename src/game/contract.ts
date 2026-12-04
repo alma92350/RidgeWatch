@@ -65,6 +65,7 @@ export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: Save
   $('contract-title').title = c.title;
   const takenNow = () => records.filter((r) => r.recovered && r.animal && onOrder(c, r.animal)).length;
 
+  let sampled = 0;
   function consume(): void {
     for (; seen < hunt.events.length; seen++) {
       const e = hunt.events[seen];
@@ -81,7 +82,10 @@ export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: Save
         current.dart = { result: e.dart.result, points: e.dart.points, text: e.dart.text };
         current.recovered = true;
       } else if (e.kind === 'inspected' && current) current.inspected = true;
-      else if (e.kind === 'recovered' && current) current.recovered = true;
+      else if (e.kind === 'recovered' && current) {
+        current.recovered = true;
+        if (e.sampled) sampled++;
+      }
       else if (e.kind === 'pushed' && current) current.pushed++;
       else if (e.kind === 'passed' && e.animal) {
         // A pass counts when it was right not to shoot: the check said wait, or the animal is not on the order.
@@ -137,7 +141,7 @@ export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: Save
     $('report-lines').innerHTML = result.lines.map((l) => `<li><span>${l.text}</span><b class="${l.points >= 0 ? 'plus' : 'minus'}">${l.points >= 0 ? '+' : ''}${l.points}</b></li>`).join('');
     save.contracts.unshift({ id: c.id, title: c.title, at: new Date().toISOString(), grade: result.grade, score: result.score, filled: result.filled, allowed: result.allowed, violations: [...new Set(result.violations)] });
     save.contracts.length = Math.min(save.contracts.length, MAX_CONTRACTS);
-    o.onResult?.(result, outcomeOf(records, result, alarms, o.dart));
+    o.onResult?.(result, { ...outcomeOf(records, result, alarms, o.dart), sampled });
     o.persist();
     return result;
   }

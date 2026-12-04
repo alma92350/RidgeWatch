@@ -89,6 +89,8 @@ export interface BodyInput {
   shiftBody?: boolean;
   /** A stress kick this step (0–1), e.g. a first sight of the target. */
   startle?: number;
+  /** Cold and wet hands (plan part 5.7), 0–1: more sway. */
+  cold?: number;
 }
 
 export interface BodyOutput {
@@ -124,7 +126,7 @@ export function stepBody(b: Body, dt: number, input: BodyInput): BodyOutput {
   const rng = new Rng(0);
   rng.state = b.rng;
   b.t += dt;
-  const A = baseSway(b.stance, b.support) * (1 + b.fatigue * 0.8);
+  const A = baseSway(b.stance, b.support) * (1 + b.fatigue * 0.8) * (1 + (input.cold ?? 0) * 0.45);
 
   // Breath: frozen while held; the hold is steady for ~3 s, then gets worse quickly.
   if (input.holdBreath && !b.holding && b.holdTime <= 0) b.holding = true;

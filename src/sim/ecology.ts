@@ -38,6 +38,8 @@ export interface District {
   /** Season at which a suspension lifts (one year). */
   suspendedUntil: number;
   rng: number;
+  /** A disease alert is open (plan part 5.6): the Health Index counts it against the valley. */
+  diseaseAlert?: boolean;
 }
 
 /** What was removed this season, by species, sex and age class. */
@@ -278,7 +280,8 @@ export function health(d: District): Health {
   };
   // A gutted population caps the rank, whatever else looks fine.
   const cap = dens < 0.1 ? 30 : dens < 0.25 ? 50 : 100;
-  const index = Math.min(cap, Math.round(100 * (0.15 * parts.deerBand + 0.2 * parts.impact + 0.2 * parts.boar + 0.1 * parts.wolves + 0.25 * parts.habitat + 0.1 * parts.structure)));
+  const alert = d.diseaseAlert ? 12 : 0;
+  const index = Math.max(0, Math.min(cap, Math.round(100 * (0.15 * parts.deerBand + 0.2 * parts.impact + 0.2 * parts.boar + 0.1 * parts.wolves + 0.25 * parts.habitat + 0.1 * parts.structure)) - alert));
   const rank: Rank = index < 35 ? 'Collapsing' : index < 55 ? 'Strained' : index < 75 ? 'Stable' : 'Thriving';
   const causes: Array<[number, string]> = [
     [parts.deerBand, dens > 1 ? `${Math.round((dens - 1) * 100)}% more deer than the habitat can carry` : `deer well below what the habitat can carry`],
@@ -288,6 +291,7 @@ export function health(d: District): Health {
     [parts.habitat, `the habitat is worn down`],
     [parts.structure, ratio > 2.5 ? `too few adult males in the deer herd` : `too few breeding females in the deer herd`],
   ];
+  if (d.diseaseAlert) causes.push([0, 'a disease alert is open among the boar']);
   causes.sort((a, b) => a[0] - b[0]);
   return { index, rank, parts, cause: causes[0]?.[0] !== undefined && causes[0][0] < 0.9 ? (causes[0][1] ?? '') : 'the valley is in balance' };
 }

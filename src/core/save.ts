@@ -1,4 +1,5 @@
 import { normalizeBook, type DataBook } from '../sim/databook';
+import { normalizeConditions, type Conditions } from '../sim/weather';
 import { normalizeSeason, type SeasonState } from '../sim/season';
 import { newBench, normalizeBench, type BenchState } from '../sim/bench';
 import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
@@ -8,7 +9,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -22,7 +23,7 @@ export interface SaveData {
   createdAt: string;
   updatedAt: string;
   profile: { name: string };
-  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string };
+  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string; conditions: Conditions };
   stats: { sessions: number; lastExportAt: string | null };
   /** The player's own observed corrections, per rifle (v2). */
   dataBook: DataBook;
@@ -55,7 +56,7 @@ export function newSave(now: Date = new Date()): SaveData {
     createdAt: iso,
     updatedAt: iso,
     profile: { name: 'Marksman' },
-    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge' },
+    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn' },
     stats: { sessions: 0, lastExportAt: null },
     dataBook: {},
     academy: [],
@@ -140,6 +141,17 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
       if (typeof r.permitWolves !== 'number') r.permitWolves = 0;
     }
   },
+  // v12 -> v13 (0.32.0): the weather and light chosen for a hunt, and the season's disease record.
+  12: (d) => {
+    const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
+    if (typeof s.conditions !== 'string') s.conditions = 'dawn';
+    d.settings = s;
+    const season = d.season;
+    if (season && typeof season === 'object') {
+      const r = season as AnyRecord;
+      if (!r.disease || typeof r.disease !== 'object') r.disease = { outbreak: false, spread: 0, alert: false, order: 'none', reported: 0, sampled: 0, positives: 0, alertSeasons: 0, notes: [] };
+    }
+  },
 };
 
 export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
@@ -200,6 +212,7 @@ function normalize(d: AnyRecord): SaveData {
       gyro: pickBool(s.gyro, base.settings.gyro),
       scopeToggle: pickBool(s.scopeToggle, base.settings.scopeToggle),
       district: pickOne(s.district, ['pine-ridge', 'marsh-flats', 'canyon-rim', 'winter-valley'] as const, 'pine-ridge'),
+      conditions: normalizeConditions(s.conditions),
     },
     stats: {
       sessions: Math.floor(pickNum(st.sessions, 0, 0)),

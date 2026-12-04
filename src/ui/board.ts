@@ -123,6 +123,7 @@ function renderCensus(s: SeasonState): void {
     <tr><th>Boar</th><td>${band(c.boar)}</td></tr>
     <tr><th>Wolves</th><td><b>${c.wolves}</b> <span class="band">(tracked pack)</span></td></tr>
     <tr><th>Browse plots</th><td><b class="${c.impact > 0.95 ? 'over' : ''}">${c.impact.toFixed(2)}</b> <span class="band">(${c.impactBand[0].toFixed(2)}–${c.impactBand[1].toFixed(2)}; limit 0.95)</span></td></tr>
+    <tr><th>Boar disease</th><td>${s.disease.alert ? `<b class="over">Alert open</b> · ${s.disease.order === 'ban' ? 'movement ban: no game leaves the valley, the grant is cut by 20' : 'sampling order: every boar culled is sampled'} · ${s.disease.positives} positive so far` : 'No alert. Report any boar found dead (E); the vet tests it.'}</td></tr>
     <tr><th>Small game</th><td>${indicators(s.district).map((i) => `${i.label} <b class="${i.good ? '' : 'over'}">${i.word}</b>`).join(' · ')}</td></tr>
     ${s.tools.collared.deer + s.tools.collared.boar > 0 ? `<tr><th>Collared</th><td>${s.tools.collared.deer} deer, ${s.tools.collared.boar} boar</td></tr>` : ''}
   </tbody>`;
