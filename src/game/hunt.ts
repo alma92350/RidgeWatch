@@ -31,7 +31,7 @@ import type { FieldApi } from './field';
  * dog (G), and finish or recover the animal. Contract mode (part 2.7) wraps this with a plan and a report.
  */
 /** A template: {action} and {KeyX} become the keys as printed on the player's keyboard (ui/controls.ts `hintText`). */
-export const HUNT_HINT = 'Click to look · {KeyW} {KeyA} {KeyS} {KeyD} walk · right mouse or {scope}: scope · {KeyB}: binoculars · {KeyQ}: scent · hold left mouse, release to fire · {breath}: breath · {stance}/{support}: stance/support · {KeyE}: inspect · {KeyG}: dog · {KeyR}: replay · {KeyV}: dart dose';
+export const HUNT_HINT = 'Click to look · {KeyW} {KeyA} {KeyS} {KeyD} or arrows: walk · right mouse or {scope}: scope · {KeyB}: binoculars · {KeyQ}: scent · hold left mouse, release to fire · {breath}: breath · {stance}/{support}: stance/support · {KeyE}: inspect · {KeyG}: dog · {KeyR}: replay · {KeyV}: dart dose';
 
 export interface HuntEvent {
   kind: 'shot' | 'recovered' | 'lost' | 'inspected' | 'dog' | 'pushed' | 'passed' | 'darted' | 'refused' | 'photo';
@@ -683,6 +683,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   function binoculars(on: boolean): void {
     if (on && !binos) rifleMag = valley.magnification;
     binos = on;
+    valley.arrowsDial = !on; // with the binoculars up the arrow keys walk, as W A S D do
     $('valley').classList.toggle('bino', on);
     valley.setScope(on, on ? 7 : rifleMag || undefined);
   }

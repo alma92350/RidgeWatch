@@ -228,6 +228,17 @@
       <div id="valley-top">
         <button id="back" class="ghost">Menu</button>
         <span id="mag" hidden></span>
+        <div id="compass" role="img" aria-label="Compass">
+          <svg viewBox="-24 -24 48 48" aria-hidden="true">
+            <circle r="22" class="ring" />
+            <g id="compass-card">
+              <path d="M0 -21.5 L3.5 -16.5 L-3.5 -16.5 Z" class="north" />
+              <text y="-9.5" class="n">N</text><text x="13">E</text><text y="13">S</text><text x="-13">W</text>
+            </g>
+            <path d="M0 -24 V-19" class="lubber" />
+          </svg>
+          <span id="compass-read">N 0°</span>
+        </div>
       </div>
       <pre id="stats"></pre>
       <div id="touch-ui">

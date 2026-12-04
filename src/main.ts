@@ -98,7 +98,7 @@ async function enterValley(test: boolean): Promise<void> {
   // The herd (parts 2.2–2.3) lives in Pine Ridge's free roam; the readability test keeps its own animals.
   let field: { frame(dt: number): void; dispose(): void } | null = null;
   const v = new Valley($<HTMLCanvasElement>('view'), { tier: save.settings.quality, seed: PINE_RIDGE.seed, terrain, water: PINE_RIDGE.lake, onExit: leaveValley, lighting: test ? 'dawn' : 'day', locked: test, scopeKey: bindings(save.settings.keys).scope,
-    scopeToggle: save.settings.scopeToggle, hint: hintText('Click to look · {KeyW} {KeyA} {KeyS} {KeyD} walk · hold right mouse or {scope}: scope · wheel: zoom · F3: stats · Esc: free the mouse', bindings(save.settings.keys)), onFrame: (dt) => field?.frame(dt) });
+    scopeToggle: save.settings.scopeToggle, hint: hintText('Click to look · {KeyW} {KeyA} {KeyS} {KeyD} or arrows: walk · hold right mouse or {scope}: scope · wheel: zoom · F3: stats · Esc: free the mouse', bindings(save.settings.keys)), onFrame: (dt) => field?.frame(dt) });
   if (!test) {
     const { runField } = await import('./game/field');
     field = runField(v, { seed: Date.now() % 1_000_003, plan: { deerGroups: 3, boarGroups: 2, solitary: 3, inView: true }, hour: 7, lake: PINE_RIDGE.lake });
