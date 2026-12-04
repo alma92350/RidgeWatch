@@ -23,7 +23,7 @@ export interface FieldApi {
   dispose(): void;
 }
 
-export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hour: number; lake: number | null; posture?: () => number; wariness?: number; wild?: WildPlan; weather?: Weather; cover?: (eye: { x: number; z: number }, speed: number) => { sight: number; scent: number } }): FieldApi {
+export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hour: number; lake: number | null; posture?: () => number; wariness?: number; wild?: WildPlan; weather?: Weather; cover?: (eye: { x: number; z: number }, speed: number) => { sight: number; scent: number }; puppet?: boolean }): FieldApi {
   const start = valley.eye;
   const herd = spawnHerd(o.seed, valley.terrainModel, start, o.plan, o.hour, o.lake);
   herd.wariness = o.wariness ?? 1;
@@ -50,6 +50,8 @@ export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hou
     },
     frame(dt) {
       acc += dt;
+      // A co-op spotter's copy (plan part 6.1): the host steps the animals; snapshots move them here.
+      if (o.puppet) acc = 0;
       if (acc >= 0.1) {
         const eye = valley.eye;
         const speed = Math.hypot(eye.x - last.x, eye.z - last.z) / acc;

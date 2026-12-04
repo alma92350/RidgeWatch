@@ -122,6 +122,30 @@
         <ol id="contract-list" class="contract-list"></ol>
       </section>
 
+      <section class="panel" id="coop-panel">
+        <h2>Co-op: spotter and shooter</h2>
+        <p>Two players, two devices. The host shoots; the friend spots with a stronger scope, a rangefinder and the wind, and calls the shot. You pair by swapping two codes (or QR codes): nothing passes through a server. The host's valley, weather and rifle from the Hunt panel are used.</p>
+        <div class="row">
+          <button id="coop-host">Host (you shoot)</button>
+          <button id="coop-join">Join (you spot)</button>
+        </div>
+        <div id="coop-host-box" hidden>
+          <p class="note">1. Send this invite code to your friend (copy it, or let them scan the QR code).</p>
+          <textarea id="coop-host-code" readonly rows="3"></textarea>
+          <img id="coop-host-qr" alt="QR code of the invite" width="220" height="220" />
+          <p class="note">2. Paste the reply code your friend sends back.</p>
+          <div class="row"><input id="coop-host-reply" placeholder="Reply code" autocomplete="off" /><button id="coop-connect" class="primary">Connect</button></div>
+        </div>
+        <div id="coop-join-box" hidden>
+          <p class="note">1. Paste your friend's invite code.</p>
+          <div class="row"><input id="coop-join-code" placeholder="Invite code" autocomplete="off" /><button id="coop-make-reply" class="primary">Make my reply</button></div>
+          <p class="note">2. Send this reply code back to the host. The outing starts when they connect.</p>
+          <textarea id="coop-join-reply" readonly rows="3"></textarea>
+          <img id="coop-join-qr" alt="QR code of the reply" width="220" height="220" hidden />
+        </div>
+        <p class="note" id="coop-status"></p>
+      </section>
+
       <section class="panel" id="academy-panel">
         <h2>Academy</h2>
         <p>Short lessons. On the range, each one sets up the wind and your position and moves on when you have done it; on the board, read a few cards and answer one question.</p>
@@ -224,6 +248,12 @@
         <g fill="#000"><circle cx="-16" r="0.9" /><circle cx="-8" r="0.9" /><circle cx="8" r="0.9" /><circle cx="16" r="0.9" /><circle cy="8" r="0.9" /><circle cy="16" r="0.9" /><circle cy="-8" r="0.9" /><circle cy="-16" r="0.9" /></g>
       </svg>
       <div id="aimdot" hidden></div>
+      <div id="pin-caret" hidden aria-hidden="true"></div>
+      <div id="coop-ui" hidden>
+        <div id="coop-read" aria-live="polite"></div>
+        <div id="coop-wheel" role="group" aria-label="Calls"></div>
+        <ol id="coop-log" aria-live="polite"></ol>
+      </div>
       <div id="weather-fx" aria-hidden="true"></div>
       <div id="valley-top">
         <button id="back" class="ghost">Menu</button>

@@ -173,7 +173,7 @@ async function enterRange(lessonId?: string): Promise<void> {
 $('range-btn').addEventListener('click', () => void enterRange());
 
 // The hunt (parts 2.4–2.5): Pine Ridge at dawn with the herd and the rifle.
-async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; wariness: number; dart?: { purpose: Purpose; warm: boolean } }, mode?: { course?: boolean; observe?: boolean }): Promise<void> {
+async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; wariness: number; dart?: { purpose: Purpose; warm: boolean } }, mode?: { course?: boolean; observe?: boolean; coop?: import('./net/peer').PeerLink }): Promise<void> {
   $('valley-loading').hidden = false;
   const [{ Valley }, { loadDistrict }, { PINE_RIDGE, districtById }, { runField }, hunt, contracts] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/hunt'), import('./game/contract')]);
   // Contracts, season outings and cases belong to Pine Ridge; the practice hunt and the field course go to
@@ -191,6 +191,10 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   let field: ReturnType<typeof runField> | null = null;
   let h: ReturnType<typeof hunt.runHunt> | null = null;
   let k: ReturnType<typeof contracts.runContract> | null = null;
+  // Co-op (plan part 6.1): the host shoots; the spotter's browser builds the same valley from this outing.
+  let coop: import('./game/coop').Coop | null = null;
+  const coopMod = mode?.coop ? await import('./game/coop') : null;
+  mode?.coop?.send({ t: 'start', s: { district: D.id, seed, conditions: save.settings.conditions, rifle: save.settings.rifle, ammo: save.settings.ammo } });
   const v = new Valley($<HTMLCanvasElement>('view'), {
     tier: save.settings.quality,
     seed: D.seed,
@@ -211,6 +215,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
       field?.frame(dt);
       h?.frame(dt);
       k?.frame(dt);
+      coop?.frame(dt);
     },
   });
   valley = v;
@@ -261,7 +266,11 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   const { highSeats } = await import('./sim/hide');
   const seats = course ? [] : highSeats(field.herd.groups.map((g) => g.home), v.eye);
   const observe = !!mode?.observe;
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats });
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats, onFire: (f) => coop?.fired(f) });
+  if (coopMod && mode?.coop) {
+    coop = coopMod.runCoopShooter(v, field, mode.coop, (t) => h?.say(t));
+    h.say('Co-op: you shoot. Your spotter calls target, range, wind and the shot; 1 tally, 2 no tally, 3 ready. Their mark shows as a yellow caret in your scope.');
+  }
   if (observe) h.say('Observation: a camera instead of the rifle. Fire takes a photograph of what is in the middle of the view. Count, photograph, learn.');
   if (course) h.say(course.intro);
   else if (weather.night) h.say('Night: the scope is a thermal optic. Warm bodies show white. Boar may be taken after dark; deer never.');
@@ -289,6 +298,8 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
       store.write(save);
       renderJournal();
     }
+    coop?.dispose();
+    mode?.coop?.close();
     k?.dispose();
     h?.dispose();
     field?.dispose();
@@ -340,6 +351,154 @@ async function diseaseCarcasses(v: InstanceType<typeof import('./render/valley')
   };
 }
 
+/**
+ * Co-op, the spotter's side (plan parts 6.1–6.2): the host's valley, weather and herd, rebuilt here from the
+ * host's seed; the animals then move from the host's snapshots. No rifle: a spotting scope, a rangefinder,
+ * the wind along the shooter's line and the call wheel.
+ */
+async function enterSpot(link: import('./net/peer').PeerLink, start: import('./net/protocol').StartInfo): Promise<void> {
+  $('valley-loading').hidden = false;
+  const [{ Valley }, { loadDistrict }, { districtById }, { runField }, coopMod, wx] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/coop'), import('./sim/weather')]);
+  const D = districtById(start.district);
+  const terrain = await loadDistrict(D);
+  const weather = wx.weatherFor(wx.normalizeConditions(start.conditions), start.seed, 'autumn', D.kind === 'winter');
+  $('menu').hidden = true;
+  $('valley').hidden = false;
+  await new Promise((r) => requestAnimationFrame(r));
+  let field: ReturnType<typeof runField> | null = null;
+  let coop: import('./game/coop').Coop | null = null;
+  const v = new Valley($<HTMLCanvasElement>('view'), {
+    tier: save.settings.quality,
+    seed: D.seed,
+    terrain,
+    water: D.lake,
+    look: D.look,
+    lighting: weather.night ? 'night' : D.kind === 'winter' || weather.sky !== 'clear' ? 'day' : 'dawn',
+    sky: weather.sky,
+    onExit: leaveValley,
+    statsHidden: true,
+    hint: hintText('Click to look · {KeyW} {KeyA} {KeyS} {KeyD} or arrows: walk · right mouse or {scope}: spotting scope · wheel: zoom · P or click: mark · 1–9: calls', bindings(save.settings.keys)),
+    scopeKey: bindings(save.settings.keys).scope,
+    scopeToggle: save.settings.scopeToggle,
+    onPrimary: (down) => coop?.primary(down),
+    onFrame: (dt) => {
+      field?.frame(dt);
+      coop?.frame(dt);
+    },
+  });
+  valley = v;
+  inContract = true;
+  field = runField(v, { seed: start.seed, plan: { ...D.herd, inView: true }, hour: weather.night ? weather.hour : 6.5, lake: D.lake, wild: D.wild, weather, puppet: true });
+  // The spotter starts a few steps to the shooter's right, so each can see the other.
+  const f0 = v.aimDir();
+  const l0 = Math.hypot(f0.x, f0.z) || 1;
+  v.moveTo(v.eye.x - (f0.z / l0) * 4, v.eye.z + (f0.x / l0) * 4);
+  coop = coopMod.runCoopSpotter(v, field, link, start, weather, () => {
+    $('coop-status').textContent = 'The host has left the outing.';
+    leaveValley();
+  });
+  (window as Window & { __ridgewatchCoop?: unknown }).__ridgewatchCoop = coop;
+  endQuiz = () => {
+    coop?.dispose();
+    link.close();
+    field?.dispose();
+    (window as Window & { __ridgewatchCoop?: unknown }).__ridgewatchCoop = undefined;
+  };
+  $('valley-loading').hidden = true;
+  v.start();
+}
+
+// Co-op pairing (plan part 6.1): two codes swapped by hand or by QR code, as in Sixth Sky. No server.
+async function qrInto(img: HTMLImageElement, text: string): Promise<void> {
+  const { default: qrcode } = await import('qrcode-generator');
+  const q = qrcode(0, 'L');
+  q.addData(text);
+  q.make();
+  img.src = q.createDataURL(2, 6);
+  img.hidden = false;
+}
+let coopLink: import('./net/peer').PeerLink | null = null;
+const coopStatus = (t: string) => ($('coop-status').textContent = t);
+/** Both sides say hello with their version: two different builds would grow two different valleys. */
+function coopHello(link: import('./net/peer').PeerLink, onMatch: () => void): void {
+  link.onMessage = (m) => {
+    if (m.t !== 'hello') return;
+    if (m.build !== APP_VERSION) {
+      coopStatus(`Your friend runs v${m.build} and you run v${APP_VERSION}: both need the same version (reload to update).`);
+      link.close();
+      return;
+    }
+    onMatch();
+  };
+}
+$('coop-host').addEventListener('click', async () => {
+  coopLink?.close();
+  $('coop-join-box').hidden = true;
+  $('coop-host-box').hidden = false;
+  coopStatus('Making the invite…');
+  try {
+    const { PeerLink } = await import('./net/peer');
+    const { link, code } = await PeerLink.host();
+    coopLink = link;
+    $<HTMLTextAreaElement>('coop-host-code').value = code;
+    await qrInto($<HTMLImageElement>('coop-host-qr'), code);
+    coopStatus('Waiting for the reply code.');
+    link.onState = (st) => {
+      if (st === 'open') {
+        coopStatus('Connected. Checking versions…');
+        link.send({ t: 'hello', build: APP_VERSION });
+      } else if (st === 'closed' && !inContract) coopStatus('The link closed.');
+    };
+    coopHello(link, () => {
+      coopStatus('Connected: the outing starts.');
+      void enterHunt(undefined, undefined, { coop: link });
+    });
+  } catch {
+    coopStatus('This browser cannot make a peer-to-peer link (WebRTC).');
+  }
+});
+$('coop-connect').addEventListener('click', async () => {
+  if (!coopLink) return;
+  const ok = await coopLink.accept($<HTMLInputElement>('coop-host-reply').value.trim()).catch(() => false);
+  coopStatus(ok ? 'Connecting…' : 'That is not a reply code. Ask your friend for the code their screen shows after "Make my reply".');
+});
+$('coop-join').addEventListener('click', () => {
+  coopLink?.close();
+  $('coop-host-box').hidden = true;
+  $('coop-join-box').hidden = false;
+  coopStatus('');
+});
+$('coop-make-reply').addEventListener('click', async () => {
+  coopLink?.close();
+  coopStatus('Making the reply…');
+  try {
+    const { PeerLink } = await import('./net/peer');
+    const r = await PeerLink.join($<HTMLInputElement>('coop-join-code').value.trim());
+    if (!r) {
+      coopStatus('That is not an invite code. Ask the host for the code their screen shows after "Host".');
+      return;
+    }
+    coopLink = r.link;
+    $<HTMLTextAreaElement>('coop-join-reply').value = r.code;
+    await qrInto($<HTMLImageElement>('coop-join-qr'), r.code);
+    coopStatus('Send the reply code to the host. The outing starts when they connect.');
+    const link = r.link;
+    link.onState = (st) => {
+      if (st === 'open') {
+        coopStatus('Connected. Checking versions…');
+        link.send({ t: 'hello', build: APP_VERSION });
+      } else if (st === 'closed' && !inContract) coopStatus('The link closed.');
+    };
+    coopHello(link, () => {
+      coopStatus('Connected: waiting for the host to start the outing.');
+      link.onMessage = (m) => {
+        if (m.t === 'start') void enterSpot(link, m.s);
+      };
+    });
+  } catch {
+    coopStatus('This browser cannot make a peer-to-peer link (WebRTC).');
+  }
+});
 $('hunt-btn').addEventListener('click', () => void enterHunt());
 $('observe-btn').addEventListener('click', () => void enterHunt(undefined, undefined, { observe: true }));
 function renderJournal(): void {
