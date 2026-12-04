@@ -163,7 +163,7 @@ async function enterRange(lessonId?: string): Promise<void> {
     ammo: save.settings.ammo,
     optic: save.settings.optic,
     assist: save.settings.assist,
-    sound: save.settings.sound,
+    sound: save.settings.sound, volume: save.settings.volume,
     book: save.dataBook,
     keys: save.settings.keys,
     gyro: save.settings.gyro,
@@ -283,7 +283,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   const { highSeats } = await import('./sim/hide');
   const seats = course ? [] : highSeats(field.herd.groups.map((g) => g.home), v.eye);
   const observe = !!mode?.observe;
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, captions: save.settings.captions, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats, onFire: (f) => {
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, volume: save.settings.volume, captions: save.settings.captions, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats, onFire: (f) => {
       coop?.fired(f);
       ai?.fired(f);
       vr?.fired();
@@ -879,6 +879,16 @@ langSel.addEventListener('change', () => {
   applyLang();
 });
 applyLang();
+const volumeIn = $<HTMLInputElement>('volume');
+const showVolume = () => ($('volume-val').textContent = save.settings.volume > 0 ? `${save.settings.volume}%` : 'Sound off');
+volumeIn.value = String(save.settings.volume);
+showVolume();
+volumeIn.addEventListener('input', () => {
+  save.settings.volume = Math.round(Number(volumeIn.value));
+  save.settings.sound = save.settings.volume > 0;
+  showVolume();
+});
+volumeIn.addEventListener('change', () => store.write(save));
 const captionsBox = $<HTMLInputElement>('captions-box');
 captionsBox.checked = save.settings.captions;
 captionsBox.addEventListener('change', () => {
@@ -1032,7 +1042,7 @@ async function enterCase(id: string): Promise<void> {
     },
     onMenu: leaveValley,
   });
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, captions: save.settings.captions, keys: save.settings.keys, caseHooks: k.hooks, place: D.name, weather });
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, volume: save.settings.volume, captions: save.settings.captions, keys: save.settings.keys, caseHooks: k.hooks, place: D.name, weather });
   if (def.night) h.say('Night: the scope is a thermal optic. People and animals show white; nobody is ever a target.');
   endQuiz = () => {
     if (k && !k.ended) k.end();

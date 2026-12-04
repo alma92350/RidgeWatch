@@ -2,6 +2,23 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.43.0 — 2026-12-04
+
+Phase 7, part 7.3: **polish and load times.**
+
+- **The whole game works offline from the first launch.** Installing now caches every part of the game.
+  - Before, a part you had never opened (the hunt, the range, the cases) was only cached the first time you used it online.
+  - Each release refreshes the cache and keeps the previous release's files, so a game that is still open keeps working while it updates.
+- **Volume** in Settings (0 to 100%; 0 turns the sound off). A save with sound off starts at 0.
+- **A cleaner mix.** All sounds now pass through one limiter, so the shot no longer clips, and the valley's ambience stays well under the alarm calls.
+- **Sound pauses** when the game is hidden or minimised.
+- **Load budgets checked on every update:**
+  - the first visit downloads under 75 kB (gzip) before the menu shows;
+  - the 3D engine stays under 140 kB;
+  - the whole game stays under 330 kB.
+- **Install checks on every update:** the checks Chrome uses to offer "Install app", the time to the menu, and a first hunt started with the network off.
+- Save version 18 (the volume). Older saves load as before.
+
 ## 0.42.0 — 2026-12-04
 
 Phase 7, part 7.2: **balance tooling.** Nothing changes in play; these are tools for tuning the game during the beta.

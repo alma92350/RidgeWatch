@@ -56,6 +56,8 @@ export interface HuntOptions {
   rifle: RifleSpec['id'];
   assist: AssistTier;
   sound?: boolean;
+  /** 0-100 (plan part 7.3). */
+  volume?: number;
   /** Captions for sounds (plan part 6.6): on unless the player turned them off. */
   captions?: boolean;
   keys?: Record<string, string>;
@@ -134,7 +136,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   let clock = 0;
   const held = { breath: false, shift: false, scent: false };
   let binos = false;
-  const sound = new FieldSound(o.sound !== false);
+  const sound = new FieldSound(o.sound !== false, o.volume);
   const captions = new Captions(document.getElementById('captions'), o.captions !== false);
   const log: string[] = [];
   let follow: Follow | null = null;

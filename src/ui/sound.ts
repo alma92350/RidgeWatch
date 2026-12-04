@@ -4,11 +4,47 @@
  * flight plus the sound's trip back at 343 m/s): a ring on steel, a thud on the ground. Presentation only,
  * so Math.random is allowed here (never in the simulation).
  */
+/**
+ * The mix (plan part 7.3). Every voice goes through one bus: the player's volume, then a limiter, so the
+ * shot and its thump never clip, and a quiet valley stays quiet. Volume 0-100 is heard on a squared curve
+ * (half the slider is about a quarter of the power), which feels even to the ear.
+ */
+export const masterGain = (volume: number): number => {
+  const v = Math.max(0, Math.min(100, volume)) / 100;
+  return v * v;
+};
+
+/** Peak levels of the mix's layers before the bus, kept in one place so they can be checked against each other. */
+export const MIX = {
+  shot: 0.9,
+  thump: 0.6,
+  echo: 0.22,
+  impactMax: 0.5,
+  alarmMax: 0.3,
+  windMax: 0.12,
+  bird: 0.025,
+  cricket: 0.012,
+  heartMax: 0.35,
+} as const;
+
 export class FieldSound {
   private ctx: AudioContext | null = null;
   private noise: AudioBuffer | null = null;
+  private bus: GainNode | null = null;
+  private onHide = (): void => {
+    const c = this.ctx;
+    if (!c) return;
+    // A hidden tab or a minimised app falls silent (and stops using the audio thread), then resumes.
+    if (document.hidden) void c.suspend().catch(() => {});
+    else void c.resume().catch(() => {});
+  };
 
-  constructor(private enabled: boolean) {}
+  constructor(
+    private enabled: boolean,
+    private volume = 80,
+  ) {
+    if (this.volume <= 0) this.enabled = false;
+  }
 
   /** Call from a user gesture: browsers only start audio after one. */
   wake(): void {
@@ -21,9 +57,30 @@ export class FieldSound {
       this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const limiter = this.ctx.createDynamicsCompressor();
+      limiter.threshold.value = -6;
+      limiter.knee.value = 4;
+      limiter.ratio.value = 12;
+      limiter.attack.value = 0.002;
+      limiter.release.value = 0.2;
+      this.bus = this.ctx.createGain();
+      this.bus.gain.value = masterGain(this.volume);
+      this.bus.connect(limiter).connect(this.ctx.destination);
+      document.addEventListener('visibilitychange', this.onHide);
     } catch {
       this.ctx = null;
     }
+  }
+
+  /** Where every voice goes: the bus (falls back to the speakers before it exists). */
+  private get out(): AudioNode {
+    return (this.bus ?? this.ctx?.destination) as AudioNode;
+  }
+
+  /** Change the volume while playing (0-100). */
+  setVolume(volume: number): void {
+    this.volume = volume;
+    if (this.bus && this.ctx) this.bus.gain.setTargetAtTime(masterGain(volume), this.ctx.currentTime, 0.05);
   }
 
   private burst(at: number, dur: number, from: number, to: number, gain: number): void {
@@ -38,7 +95,7 @@ export class FieldSound {
     const g = c.createGain();
     g.gain.setValueAtTime(gain, at);
     g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    src.connect(f).connect(g).connect(c.destination);
+    src.connect(f).connect(g).connect(this.out);
     src.start(at, Math.random() * 0.5, dur + 0.05);
   }
 
@@ -50,7 +107,7 @@ export class FieldSound {
     const g = c.createGain();
     g.gain.setValueAtTime(gain, at);
     g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    o.connect(g).connect(c.destination);
+    o.connect(g).connect(this.out);
     o.start(at);
     o.stop(at + dur + 0.05);
   }
@@ -59,10 +116,10 @@ export class FieldSound {
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime;
-    this.burst(t, 0.28, 5200, 500, 0.9); // the crack and blast
-    this.tone(t, 58, 0.18, 0.6); // the thump through the stock
+    this.burst(t, 0.28, 5200, 500, MIX.shot); // the crack and blast
+    this.tone(t, 58, 0.18, MIX.thump); // the thump through the stock
     // Echoes off the hillsides: later, softer and duller.
-    [0.42, 0.95, 1.7].forEach((d, i) => this.burst(t + d, 0.5 + i * 0.25, 1100 - i * 250, 200, 0.22 / (i + 1)));
+    [0.42, 0.95, 1.7].forEach((d, i) => this.burst(t + d, 0.5 + i * 0.25, 1100 - i * 250, 200, MIX.echo / (i + 1)));
   }
 
   /** The impact, heard `delayS` seconds after the shot from `distance` metres away. */
@@ -70,7 +127,7 @@ export class FieldSound {
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime + delayS;
-    const g = Math.max(0.05, Math.min(0.5, 60 / Math.max(60, distance)));
+    const g = Math.max(0.05, Math.min(MIX.impactMax, 60 / Math.max(60, distance)));
     if (kind === 'steel') {
       this.tone(t, 1480, 0.7, g * 0.7);
       this.tone(t, 2310, 0.45, g * 0.35);
@@ -94,7 +151,7 @@ export class FieldSound {
     g.gain.setValueAtTime(0.0001, at);
     g.gain.exponentialRampToValueAtTime(gain, at + dur * 0.2);
     g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    o.connect(g).connect(c.destination);
+    o.connect(g).connect(this.out);
     o.start(at);
     o.stop(at + dur + 0.05);
   }
@@ -113,12 +170,12 @@ export class FieldSound {
       filter.frequency.value = 380;
       const gain = c.createGain();
       gain.gain.value = 0;
-      src.connect(filter).connect(gain).connect(c.destination);
+      src.connect(filter).connect(gain).connect(this.out);
       src.start();
       this.bed = { src, gain, filter };
     }
     const t = c.currentTime;
-    this.bed.gain.gain.setTargetAtTime(Math.min(0.12, 0.012 + o.wind * 0.012) * k, t, 0.4);
+    this.bed.gain.gain.setTargetAtTime(Math.min(MIX.windMax, 0.012 + o.wind * 0.012) * k, t, 0.4);
     this.bed.filter.frequency.setTargetAtTime(260 + o.wind * 60, t, 0.6);
     const h = o.hour;
     // Birds: busiest just after first light and before dusk; a few through the day; none at night.
@@ -126,16 +183,16 @@ export class FieldSound {
     if (Math.random() < dt * birds) {
       const f = 2400 + Math.random() * 2200;
       const n = 2 + Math.floor(Math.random() * 4);
-      for (let i = 0; i < n; i++) this.chirp(t + i * 0.13, f, f * (0.75 + Math.random() * 0.5), 0.09, 0.025 * k);
+      for (let i = 0; i < n; i++) this.chirp(t + i * 0.13, f, f * (0.75 + Math.random() * 0.5), 0.09, MIX.bird * k);
     }
     const crickets = h < 5.5 || h > 20.5 ? 1 : 0;
-    if (Math.random() < dt * crickets * 3) this.chirp(t, 4300, 4200, 0.05, 0.012 * k);
+    if (Math.random() < dt * crickets * 3) this.chirp(t, 4300, 4200, 0.05, MIX.cricket * k);
     // Heartbeat when the pulse is up (buck fever): lub-dub, felt more than heard.
     if (o.pulse > 95) {
       this.beatT -= dt;
       if (this.beatT <= 0) {
         this.beatT = 60 / o.pulse;
-        const g = Math.min(0.35, (o.pulse - 95) / 80) * (0.5 + 0.5 * o.duck);
+        const g = Math.min(MIX.heartMax, (o.pulse - 95) / 80) * (0.5 + 0.5 * o.duck);
         this.tone(t, 52, 0.12, g);
         this.tone(t + 0.16, 46, 0.1, g * 0.7);
       }
@@ -147,7 +204,7 @@ export class FieldSound {
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime + distance / 343;
-    const g = Math.max(0.03, Math.min(0.3, 50 / Math.max(50, distance)));
+    const g = Math.max(0.03, Math.min(MIX.alarmMax, 50 / Math.max(50, distance)));
     if (species === 'deer') {
       this.burst(t, 0.18, 1400, 500, g);
       this.burst(t + 0.9, 0.16, 1300, 480, g * 0.8);
@@ -164,6 +221,8 @@ export class FieldSound {
       /* already stopped */
     }
     this.bed = null;
+    document.removeEventListener('visibilitychange', this.onHide);
+    this.bus = null;
     void this.ctx?.close();
     this.ctx = null;
   }

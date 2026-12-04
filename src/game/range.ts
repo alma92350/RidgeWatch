@@ -31,6 +31,8 @@ export interface RangeOptions {
   ammo?: Ammo;
   assist: AssistTier;
   sound?: boolean;
+  /** 0-100 (plan part 7.3). */
+  volume?: number;
   optic?: OpticSpec['id'];
   book?: DataBook;
   /** Called when the data book changes (to save it). */
@@ -220,7 +222,7 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
   const trig = newTrigger();
   let triggerDown = false;
   let recoil = { start: -10, kick: 0, settle: 1 };
-  const sound = new FieldSound(o.sound !== false);
+  const sound = new FieldSound(o.sound !== false, o.volume);
   const wakeSound = () => sound.wake();
   window.addEventListener('pointerdown', wakeSound);
   window.addEventListener('keydown', wakeSound);

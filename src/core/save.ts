@@ -12,7 +12,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 17;
+export const SAVE_VERSION = 18;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -26,7 +26,7 @@ export interface SaveData {
   createdAt: string;
   updatedAt: string;
   profile: { name: string };
-  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string; conditions: Conditions; ammo: Ammo; spotter: Reliability; captions: boolean; lang: 'en' | 'fr' };
+  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string; conditions: Conditions; ammo: Ammo; spotter: Reliability; captions: boolean; lang: 'en' | 'fr'; volume: number };
   stats: { sessions: number; lastExportAt: string | null };
   /** The player's own observed corrections, per rifle (v2). */
   dataBook: DataBook;
@@ -72,7 +72,7 @@ export function newSave(now: Date = new Date()): SaveData {
     createdAt: iso,
     updatedAt: iso,
     profile: { name: 'Marksman' },
-    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en' },
+    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 80 },
     stats: { sessions: 0, lastExportAt: null },
     dataBook: {},
     academy: [],
@@ -200,6 +200,12 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
     if (typeof s.lang !== 'string') s.lang = 'en';
     d.settings = s;
   },
+  // v17 -> v18 (0.43.0): a volume (0-100); sound off becomes volume 0.
+  17: (d) => {
+    const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
+    if (typeof s.volume !== 'number') s.volume = s.sound === false ? 0 : 80;
+    d.settings = s;
+  },
 };
 
 export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
@@ -265,7 +271,7 @@ function normalize(d: AnyRecord): SaveData {
       assist: pickOne(s.assist, ['guided', 'standard', 'purist'] as const, base.settings.assist),
       quality: pickOne(s.quality, ['low', 'high', 'ultra'] as const, base.settings.quality),
       reducedMotion: pickBool(s.reducedMotion, base.settings.reducedMotion),
-      sound: pickBool(s.sound, base.settings.sound),
+      sound: pickBool(s.sound, base.settings.sound) && pickNum(s.volume, 80, 0, 100) > 0,
       rifle: pickOne(s.rifle, ['heron', 'cairn'] as const, base.settings.rifle),
       optic: pickOne(s.optic, ['lark', 'thrush'] as const, base.settings.optic),
       keys: cleanKeys(s.keys),
@@ -277,6 +283,7 @@ function normalize(d: AnyRecord): SaveData {
       spotter: pickOne(s.spotter, ['off', 'steady', 'fair', 'shaky'] as const, 'off'),
       captions: pickBool(s.captions, true),
       lang: pickOne(s.lang, ['en', 'fr'] as const, 'en'),
+      volume: Math.round(pickNum(s.volume, pickBool(s.sound, true) ? 80 : 0, 0, 100)),
     },
     stats: {
       sessions: Math.floor(pickNum(st.sessions, 0, 0)),

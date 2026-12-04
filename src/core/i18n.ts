@@ -94,6 +94,7 @@ const FR: Record<string, string> = {
   'Standard (range card, wind meter)': 'Standard (table de tir, anémomètre)',
   'Purist (no numbers, cold bore)': 'Puriste (sans chiffres, canon froid)',
   'Gyro aim while scoped (phones)': 'Visée gyroscopique à la lunette (téléphones)',
+  'Sound off': 'Son coupé',
   'Captions for sounds (alarm calls, where a round strikes)': 'Sous-titres des sons (cris d\'alarme, impact des balles)',
   'Scope key toggles (press once to raise the scope, again to lower it). Off: hold the key.': 'La touche lunette bascule (un appui pour lever la lunette, un autre pour la baisser). Désactivé : maintenir la touche.',
   'Assists change what you are shown, never where the bullet goes.': 'L\'assistance change ce qu\'on vous montre, jamais la trajectoire de la balle.',

@@ -9,6 +9,8 @@ const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 
 const outDir = process.argv[3] ?? 'e2e/screenshots';
+// The current save version, read from the source so a save bump does not break this test.
+const SAVE_VERSION = Number(/export const SAVE_VERSION = (\d+)/.exec(readFileSync(new URL('../src/core/save.ts', import.meta.url), 'utf8'))?.[1]);
 mkdirSync(outDir, { recursive: true });
 
 let server;
@@ -92,12 +94,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 17 && saved.stats.sessions >= 1, `${name}: save written (v17, sessions counted)`);
+  check(saved.version === SAVE_VERSION && saved.stats.sessions >= 1, `${name}: save written (v${SAVE_VERSION}, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 17, `${name}: export is a tagged v17 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === SAVE_VERSION, `${name}: export is a tagged v${SAVE_VERSION} save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -756,12 +758,20 @@ for (const [name, ctxOpts] of [
   await page.selectOption('#spotter', 'steady');
   await page.click('#hunt-btn');
   await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
-  // The animal walks off the crosshair on a slow machine: keep the scope on it until the calls come (up to 30 s).
+  // The animal walks off the crosshair on a slow machine: keep the scope on it until the calls come. Where two
+  // animals overlap (a doe and her fawn), the target flips between them and the calls start over: after 12 s
+  // without the hold call, try the next group.
   await page.evaluate(() => window.__ridgewatchDebug.setScope(true, 8));
-  for (let i = 0; i < 100; i++) {
-    await page.evaluate(() => window.__ridgewatchField.focus(0));
-    if (await page.evaluate(() => (window.__ridgewatchAi?.calls() ?? []).some((c) => /^Dial|No dial/.test(c)))) break;
-    await page.waitForTimeout(300);
+  const groups = await page.evaluate(() => window.__ridgewatchField.herd.groups.length);
+  const held = () => page.evaluate(() => (window.__ridgewatchAi?.calls() ?? []).some((c) => /^Dial|No dial/.test(c)));
+  search: for (let g = 0; g < Math.min(4, groups); g++) {
+    for (let i = 0; i < 8; i++) {
+      await page.evaluate((g) => window.__ridgewatchField.focus(g), g);
+      for (let k = 0; k < 3; k++) {
+        if (await held()) break search;
+        await page.waitForTimeout(500);
+      }
+    }
   }
   const aiCalls = await page.evaluate(() => window.__ridgewatchAi?.calls() ?? []);
   check(aiCalls.some((c) => c.startsWith('Target:')) && aiCalls.some((c) => /^[A-Z][a-z]+(-[a-z]+)+\.$/.test(c)) && aiCalls.some((c) => /^Dial|No dial/.test(c)), `${name}: the AI spotter names the target, the range and the hold (${aiCalls.slice(0, 3).join(' | ')})`);
