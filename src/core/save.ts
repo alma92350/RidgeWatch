@@ -12,7 +12,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -26,7 +26,7 @@ export interface SaveData {
   createdAt: string;
   updatedAt: string;
   profile: { name: string };
-  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string; conditions: Conditions; ammo: Ammo; spotter: Reliability; captions: boolean; lang: 'en' | 'fr'; volume: number; comfort: ComfortSettings };
+  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string; conditions: Conditions; ammo: Ammo; spotter: Reliability; captions: boolean; lang: 'en' | 'fr'; volume: number; comfort: ComfortSettings; instructor: boolean };
   stats: { sessions: number; lastExportAt: string | null };
   /** The player's own observed corrections, per rifle (v2). */
   dataBook: DataBook;
@@ -72,7 +72,7 @@ export function newSave(now: Date = new Date()): SaveData {
     createdAt: iso,
     updatedAt: iso,
     profile: { name: 'Marksman' },
-    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 80, comfort: { ...STANDARD_COMFORT } },
+    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 80, comfort: { ...STANDARD_COMFORT }, instructor: true },
     stats: { sessions: 0, lastExportAt: null },
     dataBook: {},
     academy: [],
@@ -241,6 +241,12 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
     if (!s.comfort || typeof s.comfort !== 'object') s.comfort = { ...STANDARD_COMFORT };
     d.settings = s;
   },
+  // v19 -> v20 (0.46.0): the field instructor, on for everyone (it can be turned off in the hunt panel).
+  19: (d) => {
+    const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
+    if (typeof s.instructor !== 'boolean') s.instructor = true;
+    d.settings = s;
+  },
 };
 
 export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
@@ -320,6 +326,7 @@ function normalize(d: AnyRecord): SaveData {
       lang: pickOne(s.lang, ['en', 'fr'] as const, 'en'),
       volume: Math.round(pickNum(s.volume, pickBool(s.sound, true) ? 80 : 0, 0, 100)),
       comfort: normalizeComfort(s.comfort),
+      instructor: pickBool(s.instructor, true),
     },
     stats: {
       sessions: Math.floor(pickNum(st.sessions, 0, 0)),

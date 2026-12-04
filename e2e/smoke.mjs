@@ -776,11 +776,17 @@ for (const [name, ctxOpts] of [
   const aiCalls = await page.evaluate(() => window.__ridgewatchAi?.calls() ?? []);
   check(aiCalls.some((c) => c.startsWith('Target:')) && aiCalls.some((c) => /^[A-Z][a-z]+(-[a-z]+)+\.$/.test(c)) && aiCalls.some((c) => /^Dial|No dial/.test(c)), `${name}: the AI spotter names the target, the range and the hold (${aiCalls.slice(0, 3).join(' | ')})`);
   check(await page.evaluate(() => document.querySelectorAll('#coop-log li').length >= 3), `${name}: its calls show as subtitles`);
+  // The field instructor (0.46.0): on by default, it speaks in the same subtitles.
+  const tutor = await page.evaluate(() => (window.__ridgewatchInstructor?.calls() ?? []).map((c) => c.topic));
+  check(tutor.includes('intro') && (await page.evaluate(() => document.querySelectorAll('#coop-log li.instructor').length >= 1)), `${name}: the field instructor speaks (${tutor.join(', ')})`);
   await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
   await page.click('#back');
   await page.selectOption('#spotter', 'off');
   const spotSaved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).settings.spotter);
   check(spotSaved === 'off', `${name}: the AI spotter setting is saved`);
+  await page.uncheck('#instructor-box');
+  check((await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).settings.instructor)) === false, `${name}: the instructor setting is saved`);
+  await page.check('#instructor-box');
 
   // French (plan part 6.6): the menu switches, the choice is saved, English comes back.
   await page.selectOption('#lang', 'fr');

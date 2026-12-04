@@ -20,6 +20,8 @@ export interface FieldApi {
   /** Queue a sound the animals can hear this step (a shot: loudness 1). */
   noise(x: number, z: number, loudness: number): void;
   focus(i: number): void;
+  /** What the animals sensed of the player at the last step (the field instructor reads it). */
+  stim(): Stimulus | null;
   dispose(): void;
 }
 
@@ -41,6 +43,7 @@ export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hou
   let acc = 0;
   let last = valley.eye;
   const noises: Stimulus['noises'] = [];
+  let lastStim: Stimulus | null = null;
   const api: FieldApi = {
     herd,
     wild,
@@ -59,6 +62,7 @@ export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hou
         // A hide breaks up the outline and a high seat lifts the scent (RW-31), on top of the weather.
         const c = o.cover?.(eye, speed) ?? { sight: 0, scent: 0 };
         const stim = { eye, speed, posture: o.posture ? o.posture() : 1, glint: valley.glint, noises: noises.splice(0), predators: wolvesAt(wild), sightMul: (o.weather?.sightMul ?? 1) * (1 - c.sight), hearMul: o.weather?.hearMul, scentMul: (o.weather?.scentMul ?? 1) * (1 - c.scent) };
+        lastStim = stim;
         stepHerd(herd, acc, stim, valley.terrainModel, valley.wind);
         stepWild(wild, acc, stim, valley.terrainModel, valley.wind);
         last = eye;
@@ -75,6 +79,7 @@ export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hou
       const a = g ? herd.animals[g.members[0] as number] : undefined;
       if (a) valley.aimAt(a.x, valley.terrainModel.heightAt(a.x, a.z) + 0.8, a.z);
     },
+    stim: () => lastStim,
     dispose() {
       restoreTrees.forEach((f) => f());
       valley.remove(view.group);

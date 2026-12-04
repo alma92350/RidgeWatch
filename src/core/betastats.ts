@@ -13,7 +13,7 @@ export interface BetaStats {
   version: string;
   saveVersion: number;
   platform: 'pc' | 'phone' | 'vr';
-  settings: { assist: string; quality: string; rifle: string; optic: string; ammo: string; spotter: string; lang: string; captions: boolean; scopeToggle: boolean; gyro: boolean; volume: number; steadyView: boolean; comfort: { sway: number; hold: number; vignette: boolean; contrast: boolean; touch: string } };
+  settings: { assist: string; quality: string; rifle: string; optic: string; ammo: string; spotter: string; instructor: boolean; lang: string; captions: boolean; scopeToggle: boolean; gyro: boolean; volume: number; steadyView: boolean; comfort: { sway: number; hold: number; vignette: boolean; contrast: boolean; touch: string } };
   sessions: number;
   academy: number;
   contracts: { n: number; grades: Record<string, number>; meanScore: number; filled: number; violations: Record<string, number> };
@@ -40,7 +40,7 @@ export function betaStats(save: SaveData, version: string, platform: BetaStats['
     version,
     saveVersion: save.version,
     platform,
-    settings: { assist: s.assist, quality: s.quality, rifle: s.rifle, optic: s.optic, ammo: s.ammo, spotter: s.spotter, lang: s.lang, captions: s.captions, scopeToggle: s.scopeToggle, gyro: s.gyro, volume: s.volume, steadyView: s.reducedMotion, comfort: { ...s.comfort } },
+    settings: { assist: s.assist, quality: s.quality, rifle: s.rifle, optic: s.optic, ammo: s.ammo, spotter: s.spotter, instructor: s.instructor, lang: s.lang, captions: s.captions, scopeToggle: s.scopeToggle, gyro: s.gyro, volume: s.volume, steadyView: s.reducedMotion, comfort: { ...s.comfort } },
     sessions: save.stats.sessions,
     academy: save.academy.length,
     contracts: { n: save.contracts.length, grades, meanScore: mean(save.contracts.map((c) => c.score)), filled: save.contracts.reduce((t, c) => t + c.filled, 0), violations },

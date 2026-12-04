@@ -2,6 +2,21 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.46.0 — 2026-12-04
+
+**A field instructor** beside you on every solo outing (on by default; Hunt panel, "Field instructor"). Where the AI spotter helps with the shot, the instructor teaches the stalk. It reads the same sight, scent and hearing numbers the animals use, so its warnings are exactly what they would notice:
+
+- **Freeze** when a head comes up and looks your way, and **move** again when the heads go down.
+- **Wind:** when your scent is drifting to a group, which way to circle so the breeze blows from them to you. It also warns when the air is too still to hide your scent.
+- **Noise:** when they can hear your steps, slow down.
+- **Outline:** when you show against them standing, get low and keep cover behind you. It also warns when the sun makes your scope flash.
+- **A good stalk:** within range and unnoticed, settle into a rest and wait for a broadside adult. Too far: close in, or take a steadier position.
+- **Sign:** it points out sign at your feet, and after you read it, explains what slots, droppings and rooting say.
+- **After a group bolts:** which sense gave you away (scent, sight or sound).
+- **Tips** when nothing is near: glassing, wind checks, where animals are at each time of day.
+
+It speaks in the spotter's subtitles, a few seconds apart, with no new buttons on screen. On the purist tier it gives no distances. Save v20 (`settings.instructor`; existing saves get it on).
+
 ## 0.45.0 — 2026-12-04
 
 Phase 7, part 7.5: **release preparation.** Phase 7's build work is done. The 1.0.0 release waits for the beta's feedback and the checks only people and devices can do (see `docs/ACCEPTANCE.md`).

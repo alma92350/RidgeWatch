@@ -63,6 +63,13 @@ spotterSelect.addEventListener('change', () => {
   save.settings.spotter = v === 'steady' || v === 'fair' || v === 'shaky' ? v : 'off';
   store.write(save);
 });
+// The field instructor: teaches the stalk and reading sign, in the same subtitles as the spotter.
+const instructorBox = $<HTMLInputElement>('instructor-box');
+instructorBox.checked = save.settings.instructor;
+instructorBox.addEventListener('change', () => {
+  save.settings.instructor = instructorBox.checked;
+  store.write(save);
+});
 const ammoSelect = $<HTMLSelectElement>('ammo');
 ammoSelect.value = save.settings.ammo;
 ammoSelect.addEventListener('change', () => {
@@ -215,6 +222,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   // Co-op (plan part 6.1): the host shoots; the spotter's browser builds the same valley from this outing.
   let coop: import('./game/coop').Coop | null = null;
   let ai: import('./game/aispotter').AiSpotterView | null = null;
+  let tutor: import('./game/instructor').InstructorView | null = null;
   let vr: import('./game/vr').VrGlue | null = null;
   const coopMod = mode?.coop ? await import('./game/coop') : null;
   mode?.coop?.send({ t: 'start', s: { district: D.id, seed, conditions: save.settings.conditions, rifle: save.settings.rifle, ammo: save.settings.ammo } });
@@ -243,6 +251,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
       k?.frame(dt);
       coop?.frame(dt);
       ai?.frame(dt);
+      tutor?.frame(dt);
     },
   });
   applyComfort(v);
@@ -297,6 +306,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, volume: save.settings.volume, comfort: save.settings.comfort, captions: save.settings.captions, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats, onFire: (f) => {
       coop?.fired(f);
       ai?.fired(f);
+      tutor?.fired();
       vr?.fired();
     } });
   if (coopMod && mode?.coop) {
@@ -311,6 +321,14 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
     const hh = h;
     ai = runAiSpotter(v, { seed, reliability: spot, rifle: { ...base, muzzleVelocity: base.muzzleVelocity * weather.mvFactor }, purist: save.settings.assist === 'purist', aimed: () => hh.aimed() });
     (window as Window & { __ridgewatchAi?: unknown }).__ridgewatchAi = ai;
+  }
+  // The field instructor: how to approach and read sign, on any solo outing in the valley (not the course or co-op).
+  if (save.settings.instructor && !mode?.coop && !course) {
+    const { runInstructor } = await import('./game/instructor');
+    const kb = bindings(save.settings.keys);
+    const touch = matchMedia('(pointer: coarse)').matches;
+    tutor = runInstructor(v, field, h, { purist: save.settings.assist === 'purist', keys: touch ? { stance: 'POS', support: 'SUP', act: 'the action button', binos: 'Binos', scent: 'Scent' } : { stance: keyLabel(kb.stance), support: keyLabel(kb.support), act: keyLabel('KeyE'), binos: keyLabel('KeyB'), scent: keyLabel('KeyQ') } });
+    (window as Window & { __ridgewatchInstructor?: unknown }).__ridgewatchInstructor = tutor;
   }
   if (observe) h.say('Observation: a camera instead of the rifle. Fire takes a photograph of what is in the middle of the view. Count, photograph, learn.');
   if (course) h.say(course.intro);
@@ -362,6 +380,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
     }
     coop?.dispose();
     ai?.dispose();
+    tutor?.dispose();
     mode?.coop?.close();
     k?.dispose();
     h?.dispose();

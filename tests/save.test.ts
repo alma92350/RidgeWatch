@@ -17,7 +17,7 @@ class MemoryStore implements KeyValueStore {
 describe('saves', () => {
   it('starts at the current version with the standard assist tier', () => {
     const s = newSave();
-    expect(SAVE_VERSION).toBe(19);
+    expect(SAVE_VERSION).toBe(20);
     expect(s.version).toBe(SAVE_VERSION);
     expect(s.settings.assist).toBe('standard');
   });
@@ -50,7 +50,7 @@ describe('saves', () => {
     const r = deserialize(JSON.stringify(junk));
     if (!r.ok) throw new Error('should load');
     expect(r.save.profile.name).toBe('Marksman');
-    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 80, comfort: { sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right' } });
+    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 80, comfort: { sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right' }, instructor: true });
     expect(r.save.stats).toEqual({ sessions: 0, lastExportAt: null });
   });
 
@@ -78,7 +78,7 @@ describe('saves', () => {
     expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.profile.name).toBe('Alder');
     expect(r.save.academy).toEqual([]);
-    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 0, comfort: { sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right' } });
+    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 0, comfort: { sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right' }, instructor: true });
     expect(r.save.stats.sessions).toBe(4);
     expect(r.save.dataBook).toEqual({});
   });
@@ -234,6 +234,16 @@ describe('saves', () => {
     expect(kept.ok && kept.save.settings.spotter).toBe('shaky');
     const bad = deserialize(JSON.stringify({ version: 15, settings: { spotter: 'psychic' } }));
     expect(bad.ok && bad.save.settings.spotter).toBe('off');
+  });
+
+  it('migrates a v19 save to v20: the field instructor on; a saved choice is kept, junk becomes on', () => {
+    const r = deserialize(JSON.stringify({ version: 19, settings: { volume: 40 } }));
+    expect(r.ok && r.save.settings.instructor).toBe(true);
+    expect(r.ok && r.save.settings.volume).toBe(40);
+    const off = deserialize(JSON.stringify({ version: 20, settings: { instructor: false } }));
+    expect(off.ok && off.save.settings.instructor).toBe(false);
+    const junk = deserialize(JSON.stringify({ version: 20, settings: { instructor: 'no' } }));
+    expect(junk.ok && junk.save.settings.instructor).toBe(true);
   });
 
   it('migrates a v18 save to v19: standard comfort; saved comfort is kept, clamped and rounded', () => {
