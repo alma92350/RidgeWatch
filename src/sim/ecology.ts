@@ -49,6 +49,8 @@ export interface Harvest {
   wolves?: number;
   /** Other rule breaks recorded in the field this season (over the plan, closed period, unsafe shots). */
   breaks?: number;
+  /** Wolves taken under a problem-animal permit (plan part 5.4): not a rule break. */
+  permitWolves?: number;
   /** Adult deer females under fertility control this season (part 3.5): they bear no young. */
   fertility?: number;
   /** Animals lost with no record (poaching; Phase 4 cases): removed like a harvest, but nobody books them. */
@@ -148,7 +150,7 @@ export function stepSeason(prev: District, harvest: Harvest = {}): District {
   const wolvesShot = Math.min(d.wolves, Math.max(0, Math.round(harvest.wolves ?? 0)));
   d.wolves -= wolvesShot;
   let broken = 0;
-  if (wolvesShot > 0) broken++;
+  if (wolvesShot > Math.max(0, Math.round(harvest.permitWolves ?? 0))) broken++;
   if (lead > 0) {
     broken++;
     d.sounderBreak = 6;

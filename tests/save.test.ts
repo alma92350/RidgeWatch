@@ -17,8 +17,8 @@ class MemoryStore implements KeyValueStore {
 describe('saves', () => {
   it('starts at the current version with the standard assist tier', () => {
     const s = newSave();
-    expect(SAVE_VERSION).toBe(11);
-    expect(s.version).toBe(11);
+    expect(SAVE_VERSION).toBe(12);
+    expect(s.version).toBe(12);
     expect(s.settings.assist).toBe('standard');
   });
 
@@ -75,7 +75,7 @@ describe('saves', () => {
     const v1 = { version: 1, createdAt: '2026-11-29T00:00:00.000Z', profile: { name: 'Alder' }, settings: { assist: 'purist', quality: 'low', reducedMotion: true, sound: false }, stats: { sessions: 4, lastExportAt: null } };
     const r = deserialize(JSON.stringify(v1));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(11);
+    expect(r.save.version).toBe(12);
     expect(r.save.profile.name).toBe('Alder');
     expect(r.save.academy).toEqual([]);
     expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge' });
@@ -97,7 +97,7 @@ describe('saves', () => {
     const v4 = { version: 4, academy: ['zero', 'trigger'], settings: { assist: 'purist' } };
     const r = deserialize(JSON.stringify(v4));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(11);
+    expect(r.save.version).toBe(12);
     expect(r.save.academy).toEqual(['zero', 'trigger']);
     expect(r.save.contracts).toEqual([]);
     const good = { id: 'c1-0', title: 'Pine Ridge: thin the deer', at: '2026-11-30T06:00:00.000Z', grade: 'B', score: 78, filled: 1, allowed: 1, violations: [] };
@@ -110,7 +110,7 @@ describe('saves', () => {
     const v5 = { version: 5, contracts: [{ id: 'c1-0', title: 'T', at: '', grade: 'A', score: 90, filled: 1, allowed: 1, violations: [] }] };
     const r = deserialize(JSON.stringify(v5));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(11);
+    expect(r.save.version).toBe(12);
     expect(r.save.contracts.length).toBe(1);
     expect(r.save.season).toBeNull();
     const s = newSave();
@@ -128,7 +128,7 @@ describe('saves', () => {
     v6season.history = (v6season.history as Array<Record<string, unknown>>).map(({ deerEst, boarEst, impactPlot, funds, ...rest }) => (void [deerEst, boarEst, impactPlot, funds], rest));
     const r = deserialize(JSON.stringify({ version: 6, season: v6season }));
     if (!r.ok || !r.save.season) throw new Error('should load');
-    expect(r.save.version).toBe(11);
+    expect(r.save.version).toBe(12);
     expect(r.save.season.district).toEqual(s.district);
     expect(r.save.season.plan).toEqual(s.plan);
     expect(r.save.season.methods).toEqual([]);
@@ -145,7 +145,7 @@ describe('saves', () => {
     v7.history = (v7.history as Array<Record<string, unknown>>).map(({ missing, ...rest }) => (void missing, rest));
     const r = deserialize(JSON.stringify({ version: 7, season: v7 }));
     if (!r.ok || !r.save.season) throw new Error('should load');
-    expect(r.save.version).toBe(11);
+    expect(r.save.version).toBe(12);
     expect(r.save.season.moved).toEqual({ deer: { f: [0, 0, 0, 0], m: [0, 0, 0, 0] }, boar: { f: [0, 0, 0, 0], m: [0, 0, 0, 0] } });
     expect(r.save.season.history[0]?.missing).toBe(0);
     expect(r.save.season.district).toEqual(s.district);
@@ -154,7 +154,7 @@ describe('saves', () => {
   it('migrates a v8 save to v9: adds the Quiet Bench with no Exposure; cleans bad case files', () => {
     const r = deserialize(JSON.stringify({ version: 8, academy: ['zero'] }));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(11);
+    expect(r.save.version).toBe(12);
     expect(r.save.bench).toEqual({ exposure: 0, cases: {} });
     expect(r.save.academy).toEqual(['zero']);
     const junk = deserialize(JSON.stringify({ version: 9, bench: { exposure: 250, cases: { 'snare-1': { status: 'closed', score: 81, attempts: 2 }, 'BAD ID!': {}, x: { status: 'weird', score: 'a' } } } }));
@@ -163,7 +163,7 @@ describe('saves', () => {
 
   it('migrates a v9 save to v10: the scope key toggles by default; a saved choice is kept', () => {
     const r = deserialize(JSON.stringify({ version: 9, settings: { assist: 'purist' } }));
-    expect(r.ok && r.save.version).toBe(11);
+    expect(r.ok && r.save.version).toBe(12);
     expect(r.ok && r.save.settings.scopeToggle).toBe(true);
     expect(r.ok && r.save.settings.assist).toBe('purist');
     const hold = deserialize(JSON.stringify({ version: 10, settings: { scopeToggle: false } }));
@@ -172,13 +172,28 @@ describe('saves', () => {
 
   it('migrates a v10 save to v11: the valley is Pine Ridge; a saved valley is kept, an unknown one is not', () => {
     const r = deserialize(JSON.stringify({ version: 10, settings: { scopeToggle: false } }));
-    expect(r.ok && r.save.version).toBe(11);
+    expect(r.ok && r.save.version).toBe(12);
     expect(r.ok && r.save.settings.district).toBe('pine-ridge');
     expect(r.ok && r.save.settings.scopeToggle).toBe(false);
     const w = deserialize(JSON.stringify({ version: 11, settings: { district: 'winter-valley' } }));
     expect(w.ok && w.save.settings.district).toBe('winter-valley');
     const bad = deserialize(JSON.stringify({ version: 11, settings: { district: 'atlantis' } }));
     expect(bad.ok && bad.save.settings.district).toBe('pine-ridge');
+  });
+
+  it('migrates a v11 season to v12: predator conflict starts empty, the district is kept', async () => {
+    const { newSeasonState } = await import('../src/sim/season');
+    const s = newSeasonState(6);
+    const v11: Record<string, unknown> = JSON.parse(JSON.stringify(s));
+    delete v11.predators;
+    delete v11.wolvesTaken;
+    delete v11.permitWolves;
+    const r = deserialize(JSON.stringify({ version: 11, season: v11 }));
+    if (!r.ok || !r.save.season) throw new Error('should load');
+    expect(r.save.version).toBe(12);
+    expect(r.save.season.predators).toEqual({ tools: { guard: false, fence: false, attractants: false }, attacks: [], permit: false, permitUsed: false });
+    expect(r.save.season.wolvesTaken).toBe(0);
+    expect(r.save.season.district).toEqual(s.district);
   });
 
   it('keeps a valid data book and drops malformed rows', () => {

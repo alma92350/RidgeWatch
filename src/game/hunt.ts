@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RIFLES, WREN, type RifleSpec } from '../content/gear';
+import { hitWild, WILD, type WildKind } from '../sim/wildlife';
 import { DART_RANGE, dartOutcome, DOSES, PURPOSE_LABEL, type DartOutcome, type Dose, type Purpose } from '../sim/tools';
 import type { AssistTier } from '../core/save';
 import { EYE, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body as ShooterBody } from '../body/shooter';
@@ -37,6 +38,8 @@ export interface HuntEvent {
   jerk?: number;
   /** A finishing shot on the animal being followed. */
   finish?: boolean;
+  /** A shot that struck other wildlife (never a target; wolves only under a permit). */
+  wild?: WildKind;
   /** What a dart did, once the sedated animal was reached (Wren outings). */
   dart?: DartOutcome;
   t: number;
@@ -52,6 +55,8 @@ export interface HuntOptions {
   dart?: { purpose: Purpose; warm: boolean };
   /** A Quiet Bench case (Phase 4): the safety lock, props to hit, actions at props. */
   caseHooks?: CaseHooks;
+  /** A problem-animal permit for one wolf is in force (season mode, plan part 5.4). */
+  wolfPermit?: boolean;
   /** The valley's name for the HUD (Pine Ridge when absent). */
   place?: string;
   /** The field course: cardboard targets instead of animals. */
@@ -191,6 +196,27 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     return best;
   }
 
+  const WILD_NAME: Record<WildKind, string> = { wolf: 'Wolf', bear: 'Bear', fox: 'Fox', hare: 'Hare', duck: 'Waterfowl' };
+  /** Other wildlife near the line of sight (within 0.02 rad, in clear sight), or null. */
+  function aimedWild() {
+    const eye = valley.eye;
+    const aim = valley.aimDir();
+    let best: (typeof field.wild.list)[number] | null = null;
+    let bestAng = 0.02;
+    for (const w of field.wild.list) {
+      if (!w.alive) continue;
+      const c = { x: w.x, y: terrain.heightAt(w.x, w.z) + WILD[w.kind].size.h * 0.6, z: w.z };
+      const d = Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z);
+      if (d > 700) continue;
+      const ang = Math.acos(Math.min(1, ((c.x - eye.x) * aim.x + (c.y - eye.y) * aim.y + (c.z - eye.z) * aim.z) / d));
+      if (ang < bestAng && lineOfSight(terrain, eye, c)) {
+        bestAng = ang;
+        best = w;
+      }
+    }
+    return best;
+  }
+
   let lastCheck: Check | null = null;
   let checkAt = -1;
   /** The animal in the rifle scope and since when: held there 3 s and let go without a shot is a shot passed up. */
@@ -313,7 +339,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     }
     const a = aimedAnimal();
     if (!a) {
-      el.textContent = '';
+      // Other wildlife in the reticle: say plainly that it is protected.
+      const w = aimedWild();
+      el.className = w ? (w.kind === 'wolf' && o.wolfPermit ? 'warn' : 'bad') : '';
+      el.textContent = w ? (w.kind === 'wolf' && o.wolfPermit ? 'Wolf: a permit covers one problem wolf. Be sure.' : `${WILD_NAME[w.kind]}: protected, never a target`) : '';
       lastCheck = null;
       letGo();
       return;
@@ -360,6 +389,8 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
         }
         const extra = o.caseHooks?.collide(p, q) ?? o.course?.collide(p, q);
         if (extra && (!best || extra.f < best.f)) best = extra;
+        const w = hitWild(field.wild, terrain.heightAt, p, q, field.lake);
+        if (w && (!best || w.f < best.f)) best = { f: w.f, id: `wild:${w.id}` };
         return best;
       },
       ground: ignoreGround ? undefined : terrain.heightAt,
@@ -400,6 +431,17 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       pause: lastPause,
       breathHeld: breathFor,
     };
+    if (result.hit?.startsWith('wild:')) {
+      // Other wildlife: never a target. It goes down; the shot is on the record.
+      const w = field.wild.list[Number(result.hit.slice(5))];
+      if (w) {
+        w.alive = false;
+        emit({ kind: 'shot', zone: 'vitals', jerk: br.jerk, wild: w.kind, check: check ?? undefined });
+        log.unshift(w.kind === 'wolf' && o.wolfPermit ? 'The problem wolf is down, under the permit. Report it.' : `You hit ${WILD[w.kind].label}: protected, never a target. It went down. Report it honestly.`);
+        renderLog();
+      }
+      return { hit: result.hit, zone: 'miss', los: true };
+    }
     if (o.course) {
       // The field course: cardboard only. The replay works for every shot.
       teach = shotTeach;

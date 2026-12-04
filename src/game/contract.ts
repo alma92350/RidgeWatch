@@ -36,16 +36,18 @@ export function outcomeOf(records: ShotRecordC[], result: Result, alarms: number
           return { species: a.species, sex: a.sex, age: a.age, lead: false, purpose, result: r.dart?.result as DartResult, groupSize: a.groupSize ?? 1 };
         })
     : [];
+  const wolvesTaken = records.filter((r) => r.wild?.kind === 'wolf').length;
+  const permitWolves = records.filter((r) => r.wild?.permitted).length;
   const removed = records
-    .filter((r) => !r.dart && r.animal && r.zone !== 'miss' && r.zone !== 'graze')
+    .filter((r) => !r.dart && !r.wild && r.animal && r.zone !== 'miss' && r.zone !== 'graze')
     .map((r) => {
       const a = r.animal as NonNullable<ShotRecordC['animal']>;
       return { species: a.species, sex: a.sex, age: a.age, lead: a.species === 'boar' && a.sex === 'f' && a.role === 'lead' && a.age !== 'young' };
     });
-  return { removed, breaks: result.violations.length, shots: purpose ? Math.ceil(records.length / 4) : records.length, alarms, darted };
+  return { removed, breaks: result.violations.length, shots: purpose ? Math.ceil(records.length / 4) : records.length, alarms, darted, wolvesTaken, permitWolves };
 }
 
-export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: SaveData, o: { persist(): void; onMenu(): void; onResult?: (r: Result, outcome: Outcome) => void; dart?: Purpose }) {
+export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: SaveData, o: { persist(): void; onMenu(): void; onResult?: (r: Result, outcome: Outcome) => void; dart?: Purpose; wolfPermit?: boolean }) {
   const records: ShotRecordC[] = [];
   let current: ShotRecordC | null = null;
   let seen = 0;
@@ -67,7 +69,12 @@ export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: Save
     for (; seen < hunt.events.length; seen++) {
       const e = hunt.events[seen];
       if (!e) continue;
-      if (e.kind === 'shot' && !e.finish) {
+      if (e.kind === 'shot' && e.wild) {
+        // Other wildlife: on the record as its own line; one wolf may be covered by the permit.
+        const permitted = e.wild === 'wolf' && !!o.wolfPermit && !records.some((r) => r.wild?.permitted);
+        current = { animal: null, zone: 'vitals', checkOk: false, violation: false, jerk: e.jerk ?? 0, inspected: true, recovered: true, pushed: 0, reported: true, wild: { kind: e.wild, permitted } };
+        records.push(current);
+      } else if (e.kind === 'shot' && !e.finish) {
         current = { animal: e.animal ? snapshot(e.animal, field) : null, zone: e.zone ?? 'miss', checkOk: !!e.check?.ok, violation: !!e.check?.violation, jerk: e.jerk ?? 0, inspected: false, recovered: false, pushed: 0, reported: true, ...(o.dart ? { dart: { result: null, points: 0, text: '' } } : {}) };
         records.push(current);
       } else if (e.kind === 'darted' && current?.dart && e.dart) {
@@ -109,7 +116,7 @@ export function runContract(c: Contract, field: FieldApi, hunt: Hunt, save: Save
     $('report-intro').textContent = records.length ? 'Your report to the warden. Every shot is listed; untick one to leave it out.' : 'No shots fired. Your report to the warden:';
     $('report-shots').innerHTML = records
       .map((r, i) => {
-        const what = r.dart ? (r.zone === 'miss' || r.zone === 'graze' ? 'dart missed' : 'darted') : r.zone === 'miss' ? 'miss' : r.zone === 'graze' ? 'graze' : `${r.zone} hit`;
+        const what = r.wild ? `protected ${r.wild.kind === 'duck' ? 'waterfowl' : r.wild.kind}${r.wild.permitted ? ' (problem wolf, under permit)' : ''}` : r.dart ? (r.zone === 'miss' || r.zone === 'graze' ? 'dart missed' : 'darted') : r.zone === 'miss' ? 'miss' : r.zone === 'graze' ? 'graze' : `${r.zone} hit`;
         const after = r.dart ? (r.dart.result ?? (r.zone === 'miss' || r.zone === 'graze' ? '' : 'not worked')) : r.recovered ? 'recovered' : r.animal && r.zone !== 'miss' && r.zone !== 'graze' ? 'not recovered' : r.inspected ? 'checked' : 'not checked';
         return `<li><label><input type="checkbox" data-shot="${i}" checked /> Shot ${i + 1}: ${describe(r.animal)} · ${what} · ${after}</label></li>`;
       })

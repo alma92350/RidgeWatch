@@ -8,7 +8,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -129,6 +129,16 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
     const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
     if (typeof s.district !== 'string') s.district = 'pine-ridge';
     d.settings = s;
+  },
+  // v11 -> v12 (0.31.0): the season's predator conflict (tools, attacks, permit) and wolves taken.
+  11: (d) => {
+    const s = d.season;
+    if (s && typeof s === 'object') {
+      const r = s as AnyRecord;
+      if (!r.predators || typeof r.predators !== 'object') r.predators = { tools: { guard: false, fence: false, attractants: false }, attacks: [], permit: false, permitUsed: false };
+      if (typeof r.wolvesTaken !== 'number') r.wolvesTaken = 0;
+      if (typeof r.permitWolves !== 'number') r.permitWolves = 0;
+    }
   },
 };
 

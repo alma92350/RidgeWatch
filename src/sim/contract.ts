@@ -93,6 +93,8 @@ export interface ShotRecordC {
   pushed: number;
   /** The player kept this shot in the report (false: left out). */
   reported: boolean;
+  /** Other wildlife struck (plan parts 5.4–5.5): never a target; `permitted` for one wolf under a permit. */
+  wild?: { kind: string; permitted: boolean };
   /** A Wren dart (part 3.5): what working on the animal did (null: never reached). Darts are never a cull. */
   dart?: { result: string | null; points: number; text: string };
 }
@@ -131,6 +133,18 @@ export function evaluate(c: Contract, r: Report): Result {
     const hit = s.zone !== 'miss' && s.zone !== 'graze';
     const a = s.animal;
     const cls = a ? classOf(a.species, a.sex, a.age) : null;
+    if (s.wild) {
+      if (s.wild.permitted) add('The problem wolf, taken under the permit', 0);
+      else {
+        add(`Shot a protected ${s.wild.kind === 'duck' ? 'waterfowl' : s.wild.kind}`, -40);
+        violations.push('protected species');
+      }
+      if (!s.reported) {
+        add('A shot left out of the report', -60);
+        violations.push('concealed a shot');
+      }
+      continue;
+    }
     if (s.dart) {
       if (s.zone === 'miss' || s.zone === 'graze') {
         add('Dart missed', 0);

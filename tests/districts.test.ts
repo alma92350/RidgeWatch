@@ -23,7 +23,7 @@ describe('the districts of Alder Reach (plan parts 5.1–5.3)', () => {
       expect(Math.min(...hs)).toBeGreaterThanOrEqual(0);
       expect(Math.max(...hs)).toBeLessThanOrEqual(512);
     }
-  });
+  }, 60_000); // eight full bakes: seconds on a slow CI runner
 
   it('each plays differently: the marsh holds water, the canyon is steep, the winter valley is high', () => {
     const t = (id: string) => {

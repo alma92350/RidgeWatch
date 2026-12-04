@@ -7,6 +7,7 @@ import { METHODS, type Method } from '../sim/census';
 import { chart, reportHtml } from './report';
 import { canUseTool, toolContract } from '../sim/season';
 import { TOOL_COST, type Purpose } from '../sim/tools';
+import { indicators, livestockAttacks, PREDATOR_TOOLS, toolCost, type PredatorTool } from '../sim/predators';
 
 /**
  * The season board (plan part 3.2; PRD "The cull plan"): the valley's health and its cause, the cull plan by
@@ -122,14 +123,29 @@ function renderCensus(s: SeasonState): void {
     <tr><th>Boar</th><td>${band(c.boar)}</td></tr>
     <tr><th>Wolves</th><td><b>${c.wolves}</b> <span class="band">(tracked pack)</span></td></tr>
     <tr><th>Browse plots</th><td><b class="${c.impact > 0.95 ? 'over' : ''}">${c.impact.toFixed(2)}</b> <span class="band">(${c.impactBand[0].toFixed(2)}–${c.impactBand[1].toFixed(2)}; limit 0.95)</span></td></tr>
+    <tr><th>Small game</th><td>${indicators(s.district).map((i) => `${i.label} <b class="${i.good ? '' : 'over'}">${i.word}</b>`).join(' · ')}</td></tr>
     ${s.tools.collared.deer + s.tools.collared.boar > 0 ? `<tr><th>Collared</th><td>${s.tools.collared.deer} deer, ${s.tools.collared.boar} boar</td></tr>` : ''}
   </tbody>`;
   $('board-census-note').textContent = `Estimates with a 95% band from: ${used}. Better methods narrow the band.`;
   $('board-methods').innerHTML = `<p class="note">Next season's census (paid at the season's end) · funds <b>${s.funds}</b></p>${(['dung', 'camera'] as Method[])
     .map((m) => `<label class="check"><input type="checkbox" data-method="${m}" ${s.methods.includes(m) ? 'checked' : ''} /> ${METHODS[m].label} (${METHODS[m].cost}) <small>${METHODS[m].note}</small></label>`)
     .join('')}`;
+  renderPredators(s);
   const hist = s.history;
   $('board-trend').innerHTML = hist.length > 1 ? chart('Deer estimate by season', hist, (r) => r.deerEst[1], { band: (r) => [r.deerEst[0], r.deerEst[2]] }) + chart('Browse plots by season', hist, (r) => r.impactPlot, { limit: 0.95 }) : '';
+}
+
+/** Predator conflict (part 5.4): livestock attacks, the non-lethal tools, the problem-animal permit. */
+function renderPredators(s: SeasonState): void {
+  const p = s.predators;
+  const last = p.attacks.length ? p.attacks.slice(-4).join(' → ') : 'none reported yet';
+  const expect = livestockAttacks(s.district, p.tools);
+  const permit = p.permit
+    ? '<p class="ok"><b>Problem-animal permit granted:</b> one wolf that keeps taking sheep may be shot this season. Any other wolf is still a rule break.</p>'
+    : '<p class="note">Wolves are protected. A permit for one problem wolf is granted only if attacks stay at 4 or more for two seasons with tools in place.</p>';
+  $('board-predators').innerHTML = `<p class="note"><b>Wolves and the farms</b> · attacks on livestock: ${last} · expected next season ${expect} · tools cost ${toolCost(p.tools)} a season</p>${(Object.keys(PREDATOR_TOOLS) as PredatorTool[])
+    .map((t) => `<label class="check"><input type="checkbox" data-ptool="${t}" ${p.tools[t] ? 'checked' : ''} /> ${PREDATOR_TOOLS[t].label} (${PREDATOR_TOOLS[t].cost}) <small>${PREDATOR_TOOLS[t].note}</small></label>`)
+    .join('')}${permit}`;
 }
 
 export function openBoard(h: BoardHooks): void {
@@ -157,6 +173,13 @@ export function wireBoard(): void {
     const s = hooks.get();
     const m = el.dataset.method as Method;
     hooks.set({ ...s, methods: el.checked ? [...new Set([...s.methods, m])] : s.methods.filter((x) => x !== m) });
+    renderBoard();
+  });
+  $('board-predators').addEventListener('change', (e) => {
+    const el = e.target as HTMLInputElement;
+    if (!hooks || !el.dataset.ptool) return;
+    const s = hooks.get();
+    hooks.set({ ...s, predators: { ...s.predators, tools: { ...s.predators.tools, [el.dataset.ptool]: el.checked } } });
     renderBoard();
   });
   $('board-end').addEventListener('click', () => void onEnd());

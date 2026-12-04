@@ -67,6 +67,8 @@ export interface Stimulus {
   glint: boolean;
   /** Sounds this step: a shot is loudness 1, a footstep ~0.02 walking, ~0.08 running. */
   noises: Array<{ x: number; z: number; loudness: number }>;
+  /** Wolves nearby (plan part 5.4): the landscape of fear. */
+  predators?: Array<{ x: number; z: number }>;
 }
 
 export const SENSES: Record<Species, { sight: number; sightRange: number; hearing: number; smell: number; smellRange: number }> = {
@@ -199,6 +201,20 @@ export function stepHerd(h: Herd, dt: number, s: Stimulus, terrain: Terrain, win
   h.t += dt;
   h.hour = (h.hour + dt / 3600) % 24;
   for (const g of h.groups) g.alarm = Math.max(0, g.alarm - dt);
+  // The landscape of fear (PRD, plan part 5.4): grazers drift their range away from wolves within 300 m.
+  if (s.predators?.length) {
+    for (const g of h.groups) {
+      let near: { x: number; z: number; d: number } | null = null;
+      for (const p of s.predators) {
+        const d = Math.hypot(p.x - g.home.x, p.z - g.home.z);
+        if (d < 300 && (!near || d < near.d)) near = { ...p, d };
+      }
+      if (near) {
+        const k = (dt * 1.5) / Math.max(1, near.d);
+        g.home = { x: g.home.x + (g.home.x - near.x) * k, z: g.home.z + (g.home.z - near.z) * k };
+      }
+    }
+  }
   for (const a of h.animals) {
     if (!a.alive) continue;
     const g = h.groups[a.group] as Group;
@@ -209,6 +225,19 @@ export function stepHerd(h: Herd, dt: number, s: Stimulus, terrain: Terrain, win
     for (const n of s.noises) gain += hearRate(sense.hearing, a, n);
     gain *= h.wariness ?? 1;
     if (gain > 0.004) a.threat = { x: s.eye.x, z: s.eye.z };
+    // A wolf close by alarms them like a hunter would, and they flee from the wolf.
+    let wolfGain = 0;
+    for (const p of s.predators ?? []) {
+      const d = Math.hypot(p.x - a.x, p.z - a.z);
+      if (d < 120) {
+        const g2 = dt * 0.9 * (1 - d / 120);
+        if (g2 > wolfGain) {
+          wolfGain = g2;
+          if (g2 > gain) a.threat = { x: p.x, z: p.z };
+        }
+      }
+    }
+    gain += wolfGain;
     if (g.alarm > 0) gain = Math.max(gain, dt * 0.9);
     // A leaky score: faint, distant hints settle below the thresholds; only a strong or growing signal crosses them.
     a.awareness = Math.max(0, Math.min(1, a.awareness + gain - dt * 0.12));
