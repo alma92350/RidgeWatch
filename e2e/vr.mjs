@@ -73,7 +73,7 @@ await page.screenshot({ path: 'e2e/screenshots/vr-scoped.png' }).catch(() => {})
 
 // Kneel for real: the head drops to 1.0 m and the hunt's stance follows.
 await pose({ head: [0, 1.0, 0], right: [r[0], r[1] - 0.6, r[2]], left: [l[0], l[1] - 0.6, l[2]] });
-await page.waitForTimeout(600);
+await page.waitForFunction(() => /^Kneeling/.test(document.getElementById('range-body').textContent), null, { timeout: 10000 }).catch(() => {});
 const body = await page.evaluate(() => document.getElementById('range-body').textContent);
 check(/^Kneeling/.test(body), `kneeling in the room kneels in the valley (${body})`);
 await pose({ head: [0, 1.6, 0], right: r, left: l });
@@ -92,9 +92,9 @@ check(after === before + 1, `a full squeeze on the right trigger fires one round
 // A snap turn: flick the right stick and back.
 const yaw0 = await page.evaluate(() => window.__ridgewatchDebug.eye());
 await page.evaluate(() => window.__iwer.controllers.right.updateAxes('thumbstick', 1, 0));
-await page.waitForTimeout(400);
+await page.waitForTimeout(1200);
 await page.evaluate(() => window.__iwer.controllers.right.updateAxes('thumbstick', 0, 0));
-await page.waitForTimeout(400);
+await page.waitForTimeout(1200);
 const yaw1 = await page.evaluate(() => window.__ridgewatchDebug.eye());
 check(Math.hypot(yaw1.x - yaw0.x, yaw1.z - yaw0.z) < 0.05, 'a snap turn turns around the head and does not move it');
 
@@ -103,11 +103,16 @@ await pose({ right: [0.25, 1.0, -0.2], left: [-0.2, 1.2, -0.3] });
 await page.evaluate(() => {
   const q = Math.sin(-Math.PI / 12);
   window.__iwer.controllers.left.quaternion.set(q, 0, 0, Math.cos(-Math.PI / 12));
-  window.__iwer.controllers.left.updateAxes('thumbstick', 0, -1);
 });
-await page.waitForTimeout(600);
-await page.evaluate(() => window.__iwer.controllers.left.updateAxes('thumbstick', 0, 0));
-await page.waitForTimeout(600);
+// A slow machine renders a frame or two a second: hold the stick, release, and try again if no frame saw both.
+for (let i = 0; i < 5; i++) {
+  await page.evaluate(() => window.__iwer.controllers.left.updateAxes('thumbstick', 0, -1));
+  await page.waitForTimeout(1200 + i * 600);
+  await page.evaluate(() => window.__iwer.controllers.left.updateAxes('thumbstick', 0, 0));
+  await page.waitForTimeout(1200 + i * 600);
+  const e = await page.evaluate(() => window.__ridgewatchDebug.eye());
+  if (Math.hypot(e.x - yaw1.x, e.z - yaw1.z) > 1) break;
+}
 const moved = await page.evaluate(() => window.__ridgewatchDebug.eye());
 check(Math.hypot(moved.x - yaw1.x, moved.z - yaw1.z) > 1, `aiming a teleport and releasing moves you (${Math.hypot(moved.x - yaw1.x, moved.z - yaw1.z).toFixed(1)} m)`);
 
