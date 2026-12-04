@@ -345,3 +345,27 @@ describe('Arcs 2 and 3: The Buyer and Clean Numbers (parts 5.8–5.9, RW-13)', (
     expect(d.arrests).toBe(3);
   });
 });
+
+describe('Arcs 2 and 3: every case fails when a rule is broken (plan part 7.5, PRD "Cases")', () => {
+  const waitOut: Array<[string, CaseDef, RegExp]> = [
+    ['B3. fails when the convoy leaves untagged', b3, /left untagged/],
+    ['B4. fails when the buyer drives off before the gate is closed', b4, /before the gate/],
+    ['C3. fails when the buyer leaves untagged', n3, /left untagged/],
+    ['C4. fails when they all drive off before the rangers are called', n4, /before the rangers/],
+  ];
+  for (const [name, def, why] of waitOut)
+    it(name, () => {
+      const s = new Script(def);
+      s.wait(3600, () => s.run.failed !== null);
+      expect(s.run.failed).toMatch(why);
+      expect(debrief(s.run, s.c, 0).outcome).not.toBe('closed');
+    });
+
+  for (const def of [b1, b2, b3, b4, n1, n2, n3, n4])
+    it(`${def.title}: fails when the player is seen twice`, () => {
+      const s = new Script(def);
+      s.c.seen = 2;
+      s.tick();
+      expect(s.run.failed).toMatch(/saw you|found you|found your scent|seen/i);
+    });
+});

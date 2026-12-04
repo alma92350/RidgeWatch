@@ -1,0 +1,35 @@
+{
+ "version": 2,
+ "createdAt": "2026-12-01T09:00:00.000Z",
+ "updatedAt": "2026-12-01T09:00:00.000Z",
+ "profile": {
+  "name": "Fixture v2"
+ },
+ "settings": {
+  "assist": "purist",
+  "quality": "low",
+  "reducedMotion": true,
+  "sound": true,
+  "rifle": "heron",
+  "optic": "lark"
+ },
+ "stats": {
+  "sessions": 5,
+  "lastExportAt": null
+ },
+ "dataBook": {
+  "heron": {
+   "zero": 100,
+   "rows": {
+    "300": {
+     "elev": 2.4,
+     "wind": 0.6,
+     "windSpeed": 3,
+     "hits": 1,
+     "at": "2026-12-01T09:00:00.000Z"
+    }
+   },
+   "coldBore": []
+  }
+ }
+}

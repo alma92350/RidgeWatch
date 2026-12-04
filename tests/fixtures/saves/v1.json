@@ -1,0 +1,18 @@
+{
+ "version": 1,
+ "createdAt": "2026-12-01T09:00:00.000Z",
+ "updatedAt": "2026-12-01T09:00:00.000Z",
+ "profile": {
+  "name": "Fixture v1"
+ },
+ "settings": {
+  "assist": "purist",
+  "quality": "low",
+  "reducedMotion": true,
+  "sound": true
+ },
+ "stats": {
+  "sessions": 4,
+  "lastExportAt": null
+ }
+}
