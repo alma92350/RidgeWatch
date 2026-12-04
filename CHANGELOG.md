@@ -2,6 +2,21 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.40.0 — 2026-12-04
+
+Phase 6, part 6.6: **French, captions and an accessibility audit.** Phase 6 is now built.
+
+- **Français:** choose it in Settings. A French browser starts in French; an existing player stays in English until they choose.
+  - Translated: the menus, the hunt's on-screen information, the buttons, the spotter's and the AI spotter's calls (ranges said in French digits, "Tourelle en haut deux virgule quatre"), the captions and the Daily Contract.
+  - Still in English: the long texts (lessons, cases, the field log's stories). Settings says so; they will be translated for the public beta.
+- **Captions for sounds** (on by default, in Settings):
+  - an alarm call, what it was, how far and which way ("[Deer alarm bark, far off, south-west]");
+  - where a round struck, shown when the sound arrives.
+- **Never colour alone:** the clean-shot check now shows ✓, ! or ✕ beside its colour.
+- **Accessibility audit:** a new `e2e/a11y.mjs` runs the axe checks (WCAG 2.1 AA) on the menu and in the hunt, on PC and on a phone. It found no serious problems and now runs in CI. One meter's label was fixed.
+- **Phone:** in French, the round touch buttons use a smaller label so "Jumelles" and "Marcher" fit.
+- **Saves:** save version 17 adds the captions and language settings. Old saves load with captions on and English.
+
 ## 0.39.0 — 2026-12-04
 
 Phase 6, part 6.5: **the Daily Contract.**

@@ -1,6 +1,7 @@
 import './style.css';
 import { exportText, importText, SaveStore, shouldRemindExport, type SaveData } from './core/save';
 import { requestPersistentStorage } from './core/storage';
+import { defaultLang, setLang } from './core/i18n';
 import { APP_VERSION } from './core/version';
 import { canPromptInstall, isIOS, isStandalone, onInstallAvailabilityChange, promptInstall, watchInstallPrompt } from './ui/install';
 import { watchForUpdates } from './ui/updater';
@@ -29,6 +30,8 @@ save.stats.sessions += 1;
 if (save.stats.sessions === 1) {
   const nav = navigator as Navigator & { deviceMemory?: number };
   save.settings.quality = defaultTier({ coarsePointer: matchMedia('(pointer: coarse)').matches, deviceMemoryGb: nav.deviceMemory, cores: nav.hardwareConcurrency });
+  // A French browser starts in French (plan part 6.6).
+  save.settings.lang = defaultLang(navigator.language);
   // PRD: Guided is the default on phones, Standard on PC.
   if (matchMedia('(pointer: coarse)').matches) save.settings.assist = 'guided';
 }
@@ -280,7 +283,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   const { highSeats } = await import('./sim/hide');
   const seats = course ? [] : highSeats(field.herd.groups.map((g) => g.home), v.eye);
   const observe = !!mode?.observe;
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats, onFire: (f) => {
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, captions: save.settings.captions, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats, onFire: (f) => {
       coop?.fired(f);
       ai?.fired(f);
       vr?.fired();
@@ -863,6 +866,25 @@ assistSelect.addEventListener('change', () => {
   save.settings.assist = assistSelect.value as SaveData['settings']['assist'];
   store.write(save);
 });
+// Language (plan part 6.6): the page is written in English; French is a translation layer over it.
+const langSel = $<HTMLSelectElement>('lang');
+langSel.value = save.settings.lang;
+const applyLang = () => {
+  setLang(save.settings.lang);
+  $('lang-note').hidden = save.settings.lang === 'en';
+};
+langSel.addEventListener('change', () => {
+  save.settings.lang = langSel.value === 'fr' ? 'fr' : 'en';
+  store.write(save);
+  applyLang();
+});
+applyLang();
+const captionsBox = $<HTMLInputElement>('captions-box');
+captionsBox.checked = save.settings.captions;
+captionsBox.addEventListener('change', () => {
+  save.settings.captions = captionsBox.checked;
+  store.write(save);
+});
 const scopeToggleBox = $<HTMLInputElement>('scope-toggle');
 scopeToggleBox.checked = save.settings.scopeToggle;
 scopeToggleBox.addEventListener('change', () => {
@@ -1010,7 +1032,7 @@ async function enterCase(id: string): Promise<void> {
     },
     onMenu: leaveValley,
   });
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, caseHooks: k.hooks, place: D.name, weather });
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, captions: save.settings.captions, keys: save.settings.keys, caseHooks: k.hooks, place: D.name, weather });
   if (def.night) h.say('Night: the scope is a thermal optic. People and animals show white; nobody is ever a target.');
   endQuiz = () => {
     if (k && !k.ended) k.end();

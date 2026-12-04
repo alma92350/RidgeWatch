@@ -87,12 +87,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 16 && saved.stats.sessions >= 1, `${name}: save written (v16, sessions counted)`);
+  check(saved.version === 17 && saved.stats.sessions >= 1, `${name}: save written (v17, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 16, `${name}: export is a tagged v16 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 17, `${name}: export is a tagged v17 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -242,6 +242,9 @@ for (const [name, ctxOpts] of [
     }
   });
   check((await page.evaluate(() => window.__ridgewatchHunt.follow?.zone)) === 'vitals', `${name}: a shot through the chest is a vitals hit`);
+  // Captions for sounds (plan part 6.6): the strike is heard, and written, a moment later.
+  await page.waitForFunction(() => /dull thump/.test(document.getElementById('captions').textContent), null, { timeout: 5000 }).catch(() => {});
+  check(await page.evaluate(() => /dull thump/.test(document.getElementById('captions').textContent)), `${name}: the strike shows as a caption`);
   if (name === 'phone') {
     await page.waitForTimeout(300);
     const lay = await layoutCheck(page, name, 'hunt after a shot');
@@ -763,6 +766,13 @@ for (const [name, ctxOpts] of [
   await page.selectOption('#spotter', 'off');
   const spotSaved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).settings.spotter);
   check(spotSaved === 'off', `${name}: the AI spotter setting is saved`);
+
+  // French (plan part 6.6): the menu switches, the choice is saved, English comes back.
+  await page.selectOption('#lang', 'fr');
+  const fr = await page.evaluate(() => ({ lang: document.documentElement.lang, hunt: document.getElementById('hunt-btn').textContent, saved: JSON.parse(localStorage.getItem('ridgewatch.save')).settings.lang }));
+  check(fr.lang === 'fr' && fr.hunt === 'Chasse libre (sans contrat)' && fr.saved === 'fr', `${name}: French translates the menu and is saved (${fr.hunt})`);
+  await page.selectOption('#lang', 'en');
+  check((await page.locator('#hunt-btn').textContent()) === 'Practice hunt (no contract)', `${name}: English comes back`);
 
   // Observation mode (plan part 5.10): a camera instead of a rifle; photographs go into the field journal.
   await page.selectOption('#ammo', 'lead-free');

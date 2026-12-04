@@ -82,7 +82,7 @@
       <section class="panel" id="bench-panel">
         <h2>The Quiet Bench</h2>
         <p id="bench-standing"></p>
-        <div class="meter" aria-label="Exposure"><span>Exposure</span><i><b id="bench-exposure-bar"></b></i><span id="bench-exposure"></span></div>
+        <div class="meter"><span>Exposure</span><i><b id="bench-exposure-bar"></b></i><span id="bench-exposure"></span></div>
         <ul id="bench-cases"></ul>
         <div id="case-brief" hidden>
           <h3 id="case-title"></h3>
@@ -186,6 +186,9 @@
             </select>
           </label>
           <label class="select" id="gyro-row"><input type="checkbox" id="gyro" /> Gyro aim while scoped (phones)</label>
+          <label class="select">Language <select id="lang"><option value="en">English</option><option value="fr">Français</option></select></label>
+          <p class="note" id="lang-note" hidden>Long texts (lessons, cases, the field log) are still in English: they will be translated for the public beta.</p>
+          <label class="select"><input type="checkbox" id="captions-box" /> Captions for sounds (alarm calls, where a round strikes)</label>
           <label class="select"><input type="checkbox" id="scope-toggle" /> Scope key toggles (press once to raise the scope, again to lower it). Off: hold the key.</label>
         </div>
         <p class="note">Assists change what you are shown, never where the bullet goes.</p>
@@ -262,6 +265,7 @@
       </svg>
       <div id="aimdot" hidden></div>
       <div id="pin-caret" hidden aria-hidden="true"></div>
+      <div id="captions" aria-live="polite" hidden></div>
       <div id="coop-ui" hidden>
         <div id="coop-read" aria-live="polite"></div>
         <div id="coop-wheel" role="group" aria-label="Calls"></div>

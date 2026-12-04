@@ -17,7 +17,7 @@ class MemoryStore implements KeyValueStore {
 describe('saves', () => {
   it('starts at the current version with the standard assist tier', () => {
     const s = newSave();
-    expect(SAVE_VERSION).toBe(16);
+    expect(SAVE_VERSION).toBe(17);
     expect(s.version).toBe(SAVE_VERSION);
     expect(s.settings.assist).toBe('standard');
   });
@@ -50,7 +50,7 @@ describe('saves', () => {
     const r = deserialize(JSON.stringify(junk));
     if (!r.ok) throw new Error('should load');
     expect(r.save.profile.name).toBe('Marksman');
-    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off' });
+    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en' });
     expect(r.save.stats).toEqual({ sessions: 0, lastExportAt: null });
   });
 
@@ -78,7 +78,7 @@ describe('saves', () => {
     expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.profile.name).toBe('Alder');
     expect(r.save.academy).toEqual([]);
-    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off' });
+    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en' });
     expect(r.save.stats.sessions).toBe(4);
     expect(r.save.dataBook).toEqual({});
   });
@@ -87,7 +87,7 @@ describe('saves', () => {
     const v2 = { version: 2, settings: { assist: 'guided', rifle: 'cairn', optic: 'thrush' }, dataBook: {} };
     const r = deserialize(JSON.stringify(v2));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.settings).toMatchObject({ assist: 'guided', rifle: 'cairn', optic: 'thrush', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off' });
+    expect(r.save.settings).toMatchObject({ assist: 'guided', rifle: 'cairn', optic: 'thrush', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en' });
     const junk = deserialize(JSON.stringify({ version: 3, settings: { keys: { stance: 'KeyV', 'x y': 'KeyA', breath: '<b>' } }, academy: ['zero', 'zero', 42, 'BAD ID'] }));
     expect(junk.ok && junk.save.academy).toEqual(['zero']);
     expect(junk.ok && junk.save.settings.keys).toEqual({ stance: 'KeyV' });
@@ -234,6 +234,17 @@ describe('saves', () => {
     expect(kept.ok && kept.save.settings.spotter).toBe('shaky');
     const bad = deserialize(JSON.stringify({ version: 15, settings: { spotter: 'psychic' } }));
     expect(bad.ok && bad.save.settings.spotter).toBe('off');
+  });
+
+  it('migrates a v16 save to v17: captions on, English kept; saved choices are kept, unknown languages are not', () => {
+    const r = deserialize(JSON.stringify({ version: 16, settings: { spotter: 'fair' } }));
+    expect(r.ok && r.save.settings.captions).toBe(true);
+    expect(r.ok && r.save.settings.lang).toBe('en');
+    const off = deserialize(JSON.stringify({ version: 17, settings: { captions: false, lang: 'fr' } }));
+    expect(off.ok && off.save.settings.captions).toBe(false);
+    expect(off.ok && off.save.settings.lang).toBe('fr');
+    const bad = deserialize(JSON.stringify({ version: 17, settings: { lang: 'klingon' } }));
+    expect(bad.ok && bad.save.settings.lang).toBe('en');
   });
 
   it('migrates a v15 save to v16: no Daily Contracts yet; bad rows are dropped', () => {
