@@ -87,12 +87,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 11 && saved.stats.sessions >= 1, `${name}: save written (v11, sessions counted)`);
+  check(saved.version === 12 && saved.stats.sessions >= 1, `${name}: save written (v12, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 11, `${name}: export is a tagged v11 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 12, `${name}: export is a tagged v12 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -648,6 +648,8 @@ for (const [name, ctxOpts] of [
   await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
   const valleyNow = await page.evaluate(() => ({ hud: document.getElementById('range-rifle').textContent, n: window.__ridgewatchField.herd.animals.length }));
   check(/Canyon Rim/.test(valleyNow.hud) && valleyNow.n > 0, `${name}: the chosen valley (Canyon Rim) loads with its herd (${valleyNow.hud}, ${valleyNow.n} animals)`);
+  const wildNow = await page.evaluate(() => [...new Set(window.__ridgewatchField.wild.list.map((w) => w.kind))].sort().join(','));
+  check(/bear/.test(wildNow) && /hare/.test(wildNow), `${name}: other wildlife shares the valley, never as targets (${wildNow})`);
   await page.click('#back');
   await page.selectOption('#district', 'pine-ridge');
 

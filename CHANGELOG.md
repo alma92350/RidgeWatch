@@ -2,6 +2,19 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.31.0 — 2026-12-04
+
+Phase 5, parts 5.4 and 5.5: wolves and the wild neighbours.
+
+- **Wolves are now in the valley.** A pack patrols its range. Deer and boar keep away from it, and they bolt when a wolf comes close: the landscape of fear. Without wolves, the same culls leave more browse damage and poorer habitat.
+- **Wolves and the farms (season board):**
+  - Wolves sometimes take sheep at the valley's edge, more when wild prey is scarce or a pack has been broken.
+  - Three tools reduce the attacks without shooting: guard dogs, electric fencing, and removing carcasses and feed. Each costs funds every season.
+  - If attacks stay high for two seasons with tools in place, a **problem-animal permit** lets you take one wolf. Any other wolf shot is a rule break.
+- **Bear, foxes, hares and ducks** share the valleys and flee you. They are protected and never targets: the scope names them as protected, and a shot at one costs the contract 40 points and counts as a rule break.
+- **Small game on the census:** hares, foxes and waterfowl show how the ground and the wetland are doing.
+- Saves move to version 12 (the season's predator record).
+
 ## 0.30.0 — 2026-12-04
 
 Phase 5, parts 5.1 to 5.3: three new valleys of Alder Reach.

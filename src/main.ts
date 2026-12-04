@@ -204,7 +204,11 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   // The field course: cardboard targets, no animals (owner request).
   const courseMod = mode?.course ? await import('./game/course') : null;
   const course = courseMod ? courseMod.runCourse(v, seed, D.lake, () => (h ? (t: string) => h?.say(t) : null)) : null;
-  field = runField(v, { seed, plan: course ? { deerGroups: 0, boarGroups: 0, solitary: 0 } : season?.plan ?? { ...D.herd, inView: true }, hour: contract?.hour ?? 6.5, lake: D.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness });
+  // Other wildlife (parts 5.4–5.5): wolves, a bear, foxes, hares, ducks; never targets. A season follows its own wolf count.
+  const noWild = { wolves: 0, bears: 0, foxes: 0, hares: 0, ducks: 0 };
+  const wild = course ? noWild : season && save.season ? { ...D.wild, wolves: Math.min(8, save.season.district.wolves) } : D.wild;
+  const wolfPermit = !!season && !!save.season?.predators.permit && !save.season.predators.permitUsed && (save.season.permitWolves ?? 0) === 0;
+  field = runField(v, { seed, plan: course ? { deerGroups: 0, boarGroups: 0, solitary: 0 } : season?.plan ?? { ...D.herd, inView: true }, hour: contract?.hour ?? 6.5, lake: D.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness, wild });
   // A field clue (part 4.5): once the Bench has invited the player, wire on a game trail ahead opens the first case.
   let clue: { dispose(): void; extra: { interact(): boolean; contextLabel(): string | null } } | null = null;
   if (!course && D.id === 'pine-ridge' && benchInvited() && !save.bench.cases['snare-1']) {
@@ -237,7 +241,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
       },
     };
   }
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra, course: course?.hooks, place: D.name });
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra, course: course?.hooks, place: D.name, wolfPermit });
   if (course) h.say(course.intro);
   if (contract)
     k = contracts.runContract(contract, field, h, save, {
@@ -246,6 +250,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
       // Season outings book what happened against the counts (ADR-04).
       onResult: season ? (_r, outcome) => save.season && (save.season = reconcile(save.season, outcome).state) : undefined,
       dart: season?.dart?.purpose,
+      wolfPermit,
     });
   if (season) backToBoard = true;
   endQuiz = () => {
