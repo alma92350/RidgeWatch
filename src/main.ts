@@ -907,6 +907,14 @@ const PRESETS = {
   standard: { sway: 1, hold: 3, steady: false, vignette: false },
   comfortable: { sway: 0.5, hold: 6, steady: true, vignette: true },
 } as const;
+const comfortTouch = $<HTMLSelectElement>('comfort-touch');
+comfortTouch.value = save.settings.comfort.touch;
+document.body.dataset.touch = save.settings.comfort.touch;
+comfortTouch.addEventListener('change', () => {
+  save.settings.comfort = { ...save.settings.comfort, touch: comfortTouch.value as typeof save.settings.comfort.touch };
+  document.body.dataset.touch = save.settings.comfort.touch;
+  store.write(save);
+});
 const comfortIn = { preset: $<HTMLSelectElement>('comfort-preset'), sway: $<HTMLInputElement>('comfort-sway'), hold: $<HTMLInputElement>('comfort-hold'), steady: $<HTMLInputElement>('comfort-steady'), contrast: $<HTMLInputElement>('comfort-contrast'), vignette: $<HTMLInputElement>('comfort-vignette') };
 function showComfort(): void {
   const c = save.settings.comfort;

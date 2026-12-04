@@ -88,7 +88,8 @@ type AnyRecord = Record<string, unknown>;
 
 /**
  * Comfort and accessibility (plan part 7.4; PRD accessibility and VR comfort). `sway` and `hold` change the
- * aim (0.5–1 and 3–6 s); `vignette` darkens the edge of a headset's view; `contrast` outlines the reticle.
+ * aim (0.5–1 and 3–6 s); `vignette` darkens the edge of a headset's view; `contrast` outlines the reticle;
+ * `touch` is the phone layout (RW-15): right- or left-handed, both thumbs or one.
  * The steady view (sway moves the reticle, not the world) is the older `reducedMotion` setting.
  */
 export interface ComfortSettings {
@@ -96,9 +97,11 @@ export interface ComfortSettings {
   hold: number;
   vignette: boolean;
   contrast: boolean;
+  touch: TouchLayout;
 }
 
-export const STANDARD_COMFORT: ComfortSettings = { sway: 1, hold: 3, vignette: false, contrast: false };
+export type TouchLayout = 'right' | 'left' | 'one-right' | 'one-left';
+export const STANDARD_COMFORT: ComfortSettings = { sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right' };
 
 function normalizeComfort(v: unknown): ComfortSettings {
   const c = (v && typeof v === 'object' ? v : {}) as AnyRecord;
@@ -108,6 +111,7 @@ function normalizeComfort(v: unknown): ComfortSettings {
     hold: Math.round(num(c.hold, 3, 3, 6) * 2) / 2,
     vignette: typeof c.vignette === 'boolean' ? c.vignette : false,
     contrast: typeof c.contrast === 'boolean' ? c.contrast : false,
+    touch: (['right', 'left', 'one-right', 'one-left'] as const).find((t) => t === c.touch) ?? 'right',
   };
 }
 

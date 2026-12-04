@@ -13,6 +13,10 @@ Phase 7, part 7.4: **comfort and accessibility.** It's in Settings, under "Comfo
 - **Steady view:** behind the scope, the reticle sways across a still picture instead of the whole picture moving. The bullet goes where the reticle is, as before.
 - **High-contrast reticle:** a light halo around the lines, readable on dark ground (on screen and in the headset).
 - **VR: a fixed dark edge** on the view, for players who feel motion in a headset.
+- **Touch layouts for phones:**
+  - **Right hand** (as before) or **Left hand**, which mirrors the controls so FIRE is on the left.
+  - **One thumb** (right or left): Walk, the "⋯" tray and the context buttons join Scope and FIRE on one side.
+  - The labels stay readable, and the controls still cover about 7% of the screen.
 - **Keyboard:** a test now checks that Tab reaches every main button and that each focused control shows a focus ring.
 - The beta stats file now includes the comfort settings and the volume.
 - Save version 19 (comfort settings). Older saves load with the standard values.

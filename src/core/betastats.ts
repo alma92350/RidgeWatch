@@ -13,7 +13,7 @@ export interface BetaStats {
   version: string;
   saveVersion: number;
   platform: 'pc' | 'phone' | 'vr';
-  settings: { assist: string; quality: string; rifle: string; optic: string; ammo: string; spotter: string; lang: string; captions: boolean; scopeToggle: boolean; gyro: boolean; volume: number; steadyView: boolean; comfort: { sway: number; hold: number; vignette: boolean; contrast: boolean } };
+  settings: { assist: string; quality: string; rifle: string; optic: string; ammo: string; spotter: string; lang: string; captions: boolean; scopeToggle: boolean; gyro: boolean; volume: number; steadyView: boolean; comfort: { sway: number; hold: number; vignette: boolean; contrast: boolean; touch: string } };
   sessions: number;
   academy: number;
   contracts: { n: number; grades: Record<string, number>; meanScore: number; filled: number; violations: Record<string, number> };
