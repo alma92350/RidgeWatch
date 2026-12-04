@@ -17,7 +17,7 @@ class MemoryStore implements KeyValueStore {
 describe('saves', () => {
   it('starts at the current version with the standard assist tier', () => {
     const s = newSave();
-    expect(SAVE_VERSION).toBe(19);
+    expect(SAVE_VERSION).toBe(20);
     expect(s.version).toBe(SAVE_VERSION);
     expect(s.settings.assist).toBe('standard');
   });
