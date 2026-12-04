@@ -97,6 +97,11 @@ declare global {
   }
 }
 
+/** Heading of a view yaw, degrees clockwise from north: forward is (−sin yaw, −cos yaw), north is −z. */
+export const headingDeg = (yaw: number): number => ((((-yaw * 180) / Math.PI) % 360) + 360) % 360;
+/** The 8-point name of a heading. */
+export const compassPoint = (deg: number): string => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round((((deg % 360) + 360) % 360) / 45) % 8] ?? 'N';
+
 export class Valley {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -112,6 +117,9 @@ export class Valley {
   private pitch = -0.05;
   private readonly keys = new Set<string>();
   private walkTouch = false;
+  /** Whether the arrow keys turn the rifle's dial while the scope is up (false with the binoculars up: they walk). */
+  arrowsDial = true;
+  private compassDeg = NaN;
   private raf = 0;
   private last = 0;
   private frameMs = 16.7;
@@ -204,6 +212,8 @@ export class Valley {
     $('hint').textContent = opts.hint ?? 'Click to look · W A S D walk · hold right mouse or Z: scope · wheel: zoom · F3: stats · Esc: free the mouse';
     $('t-fire').hidden = !opts.onPrimary;
     $('t-walk').hidden = !!(opts.noWalk || opts.locked);
+    // A menu control left focused would take the arrow keys (and the valley ignores keys aimed at controls).
+    (document.activeElement as HTMLElement | null)?.blur?.();
     this.bindInput();
     this.resize();
     window.__ridgewatchStats = () => this.stats;
@@ -461,6 +471,21 @@ export class Valley {
     return this.scope.lensPx(this.canvas.clientWidth, this.canvas.clientHeight);
   }
 
+  /** Where the view points, in degrees clockwise from north (north is −z, east is +x, as in the hints). */
+  heading(): number {
+    return headingDeg(this.yaw);
+  }
+
+  private updateCompass(): void {
+    const deg = Math.round(this.heading());
+    if (deg === this.compassDeg) return;
+    this.compassDeg = deg;
+    document.getElementById('compass-card')?.setAttribute('transform', `rotate(${-deg})`);
+    const read = document.getElementById('compass-read');
+    if (read) read.textContent = `${compassPoint(deg)} ${deg}°`;
+    document.getElementById('compass')?.setAttribute('aria-label', `Compass: facing ${compassPoint(deg)}, ${deg} degrees`);
+  }
+
   private bindInput(): void {
     const on = <K extends keyof WindowEventMap>(target: EventTarget, type: K | string, fn: (e: never) => void, opts?: AddEventListenerOptions) => {
       target.addEventListener(type, fn as EventListener, opts);
@@ -474,7 +499,18 @@ export class Valley {
       this.lookDelta.y -= dy * k;
     };
     on(window, 'resize', () => this.resize());
+    // A key whose release the page never sees stays "held" and walks the player on its own (owner report: ↑
+    // sometimes walked sideways, a stuck ←/→). Releases are lost when the window loses focus, when the OS
+    // takes the keyboard (Cmd on a Mac swallows other keys' keyup), or while a form control has focus.
+    const release = () => this.keys.clear();
+    on(window, 'blur', release);
+    on(document, 'visibilitychange', release);
+    on(document, 'pointerlockchange', release);
     on(window, 'keydown', (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      if (e.metaKey) return;
+      if (e.code.startsWith('Arrow')) e.preventDefault(); // never scroll or move a focused control
       this.keys.add(e.code);
       if (e.code === (this.opts.scopeKey ?? 'KeyZ') && !this.opts.locked && !e.repeat) this.setScoped(this.opts.scopeToggle ? !this.scope.active : true);
       if (e.code === 'F3') {
@@ -485,6 +521,7 @@ export class Valley {
     });
     on(window, 'keyup', (e: KeyboardEvent) => {
       this.keys.delete(e.code);
+      if (e.key === 'Meta' || e.key === 'OS') release();
       if (e.code === (this.opts.scopeKey ?? 'KeyZ') && !this.opts.locked && !this.opts.scopeToggle) this.setScoped(false);
     });
     on(this.canvas, 'contextmenu', (e: Event) => e.preventDefault());
@@ -574,7 +611,7 @@ export class Valley {
     // Walk (spike: no collision, follows the ground at eye height).
     // The arrow keys walk only while the scope is down; with the scope up they turn the dial (owner report:
     // walking with ↑ also clicked the elevation dial up, and the next shot flew over the target).
-    const arrows = !this.scope.active;
+    const arrows = !this.scope.active || !this.arrowsDial;
     const fwd = (this.keys.has('KeyW') || (arrows && this.keys.has('ArrowUp')) || this.walkTouch ? 1 : 0) - (this.keys.has('KeyS') || (arrows && this.keys.has('ArrowDown')) ? 1 : 0);
     const side = (this.keys.has('KeyD') || (arrows && this.keys.has('ArrowRight')) ? 1 : 0) - (this.keys.has('KeyA') || (arrows && this.keys.has('ArrowLeft')) ? 1 : 0);
     const speed = this.opts.locked || this.opts.noWalk ? 0 : (this.keys.has('ShiftLeft') ? 9 : 3) * dt;
@@ -586,6 +623,7 @@ export class Valley {
     this.opts.onFrame?.(dt, now);
     this.camera.rotation.set(this.pitch + this.viewOffset.pitch, this.yaw + this.viewOffset.yaw, 0, 'YXZ');
     this.camera.updateMatrixWorld();
+    this.updateCompass();
 
     const r = this.renderer;
     r.info.reset();

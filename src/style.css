@@ -38,6 +38,15 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 #reticle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
 #valley-top { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); display: flex; gap: 12px; align-items: center; }
 #valley-top .ghost { background: #0009; }
+#compass { display: flex; align-items: center; gap: 6px; background: #0009; border-radius: 22px; padding: 2px 10px 2px 2px; color: #fff; font-variant-numeric: tabular-nums; font-size: 0.85rem; pointer-events: none; }
+#compass svg { width: 40px; height: 40px; }
+#compass .ring { fill: #0006; stroke: #fff8; stroke-width: 1.5; }
+#compass text { fill: #fff; font: 700 10px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+#compass text.n { fill: #ff6b5a; }
+#compass .north { fill: #e0302a; }
+#compass .lubber { stroke: #ffd54a; stroke-width: 2.5; }
+#compass-read { min-width: 4.2em; }
+@media (max-width: 600px) { #compass { padding-right: 6px; font-size: 0.75rem; } #compass svg { width: 32px; height: 32px; } }
 #mag { color: #fff; background: #0009; border-radius: 6px; padding: 4px 8px; font-variant-numeric: tabular-nums; }
 #stats { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); margin: 0; padding: 8px 10px; background: #000a; color: #d8f0d0; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; border-radius: 8px; white-space: pre; cursor: pointer; }
 #hint { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; color: #fffc; background: #0008; padding: 4px 10px; border-radius: 6px; font-size: 0.8rem; white-space: nowrap; }

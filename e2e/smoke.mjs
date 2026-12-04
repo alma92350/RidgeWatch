@@ -690,6 +690,36 @@ for (const [name, ctxOpts] of [
   await page.click('#back');
   await page.selectOption('#conditions', 'dawn');
 
+  // The compass and walking keys (owner report: no compass; ↑ sometimes walked sideways).
+  await page.click('#hunt-btn');
+  await page.waitForFunction(() => window.__ridgewatchHunt != null, null, { timeout: 30000 }).catch(() => {});
+  const east = await page.evaluate(async () => {
+    const e = window.__ridgewatchDebug.eye();
+    window.__ridgewatchDebug.aimAt(e.x + 100, e.y, e.z);
+    await new Promise((r) => setTimeout(r, 300));
+    return document.getElementById('compass-read').textContent;
+  });
+  check(/^E (8[6-9]|9[0-4])°$/.test(east), `${name}: the compass reads east when facing +x (${east})`);
+  const eyeAt = () => page.evaluate(() => window.__ridgewatchDebug.eye());
+  await page.keyboard.down('ArrowLeft');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur'))); // the release is lost with the focus
+  const a0 = await eyeAt();
+  await page.waitForTimeout(800);
+  const a1 = await eyeAt();
+  await page.keyboard.up('ArrowLeft');
+  check(Math.hypot(a1.x - a0.x, a1.z - a0.z) < 0.05, `${name}: a key whose release was lost does not keep walking`);
+  await page.keyboard.press('KeyB');
+  const b0 = await eyeAt();
+  await page.keyboard.down('ArrowUp');
+  await page.waitForTimeout(800);
+  await page.keyboard.up('ArrowUp');
+  const b1 = await eyeAt();
+  await page.keyboard.press('KeyB');
+  // Facing east, ↑ walks along +x and not sideways.
+  check(b1.x - b0.x > 0.5 && Math.abs(b1.z - b0.z) < 0.2 * (b1.x - b0.x), `${name}: with the binoculars up, ↑ walks straight ahead (${(b1.x - b0.x).toFixed(2)}, ${(b1.z - b0.z).toFixed(2)})`);
+  await page.click('#back');
+
   // Observation mode (plan part 5.10): a camera instead of a rifle; photographs go into the field journal.
   await page.selectOption('#ammo', 'lead-free');
   await page.click('#observe-btn');

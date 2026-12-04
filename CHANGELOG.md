@@ -2,6 +2,12 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.35.0 — 2026-12-04
+
+- **A compass** next to the Menu button: a dial with north in red and the heading you face (for example "NE 31°"), so the directions in the hints and tracks ("the freshest toward the north-east") can be followed.
+- **Fixed: walking with the arrow keys sometimes went sideways or did not stop.** A key could stay "held" when the browser lost its release: when the window lost focus, the mouse was freed, or Cmd was held on a Mac. Every key now lets go in those cases. The arrow keys also no longer move a menu list left focused.
+- **The arrow keys now walk with the binoculars up**, like W A S D. They still turn the dial with the rifle scope up.
+
 ## 0.34.0 — 2026-12-04
 
 Phase 5, part 5.10: observation, hides and lead-free ammunition. **Phase 5 is complete.**
