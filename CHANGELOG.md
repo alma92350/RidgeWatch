@@ -2,6 +2,13 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.47.0 — 2026-12-04
+
+**Fix: the finishing shot on a wounded animal.** A wounded animal found lying up is drawn low in the grass, but the bullet was still checked against its standing body, about half a metre higher. A careful shot at the chest you could see passed under it, even from a few metres. The game then treated the miss as a new shot, and the animal "ran off with the group".
+
+- A bedded animal (wounded, or resting at midday) is now hit where it is drawn.
+- A missed finishing shot keeps the same follow-up: the animal gets up and goes on, still wounded, and you follow it again.
+
 ## 0.46.0 — 2026-12-04
 
 **A field instructor** beside you on every solo outing (on by default; Hunt panel, "Field instructor"). Where the AI spotter helps with the shot, the instructor teaches the stalk. It reads the same sight, scent and hearing numbers the animals use, so its warnings are exactly what they would notice:
