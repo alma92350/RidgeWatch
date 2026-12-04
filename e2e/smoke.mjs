@@ -849,6 +849,42 @@ for (const [name, ctxOpts] of [
   await ctx.close();
 }
 
+// Touch layouts (plan part 7.4, RW-15): left-handed and one-thumb layouts keep the controls apart, the fire
+// button on the chosen side, and (one thumb) walking on the same side as the fire button.
+{
+  const ctx = await browser.newContext({ ...devices['Pixel 7'], viewport: { width: 915, height: 412 } });
+  const page = await ctx.newPage();
+  for (const layout of ['left', 'one-right', 'one-left']) {
+    await page.goto(`${base}?calm`);
+    await page.evaluate((l) => {
+      const s = document.getElementById('comfort-touch');
+      s.value = l;
+      s.dispatchEvent(new Event('change'));
+    }, layout);
+    await page.click('#hunt-btn');
+    await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
+    await page.evaluate(() => window.__ridgewatchDebug.setScope(true, 8));
+    await page.waitForTimeout(400);
+    await layoutCheck(page, `phone ${layout}`, 'hunt, scoped');
+    const pos = await page.evaluate(() => {
+      const mid = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.width ? (b.left + b.right) / 2 / innerWidth : null; };
+      return { fire: mid('t-scope'), walk: mid('t-walk'), label: document.getElementById('t-scope').getBoundingClientRect().width > 0 && getComputedStyle(document.getElementById('touch-ui')).transform };
+    });
+    const leftSide = layout.endsWith('left');
+    check(pos.fire !== null && (leftSide ? pos.fire < 0.5 : pos.fire > 0.5), `phone ${layout}: the scope and fire buttons are on the ${leftSide ? 'left' : 'right'} (${pos.fire?.toFixed(2)})`);
+    if (layout.startsWith('one')) check(pos.walk !== null && (leftSide ? pos.walk < 0.5 : pos.walk > 0.5), `phone ${layout}: Walk is on the same side, under the same thumb (${pos.walk?.toFixed(2)})`);
+    await page.click('#back');
+    // The range has the dial pad and the tray: no overlaps there either.
+    await page.click('#range-btn');
+    await page.waitForFunction(() => window.__ridgewatchRange != null, null, { timeout: 30000 }).catch(() => {});
+    await page.evaluate(() => window.__ridgewatchDebug.setScope(true, 8));
+    await page.waitForTimeout(400);
+    await layoutCheck(page, `phone ${layout}`, 'range, scoped');
+    await page.click('#back');
+  }
+  await ctx.close();
+}
+
 await browser.close();
 server?.kill();
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');

@@ -382,3 +382,24 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #captions div { background: #000b; color: #fff; font-size: 0.85rem; font-style: italic; border-radius: 6px; padding: 3px 10px; text-align: center; }
 /* French words are longer: the round touch buttons take a smaller label. */
 html[lang='fr'] #t-walk, html[lang='fr'] #t-bino, html[lang='fr'] #t-scope { font-size: 0.72rem; letter-spacing: -0.01em; }
+
+/* High-contrast reticle (plan part 7.4): a light halo around the black lines, readable on dark ground. */
+#reticle.contrast { filter: drop-shadow(0 0 0.6px #fff) drop-shadow(0 0 0.6px #fff) drop-shadow(0 0 1.2px #ffe600); }
+#aimdot.contrast { outline: 2px solid #fff; }
+
+/* Touch layouts (plan part 7.4, RW-15). body[data-touch]: right (default), left, one-right, one-left. */
+/* One thumb: walking, the tray and the context actions join the scope-and-fire cluster on one side. */
+body[data-touch^="one"] #t-walk { left: auto; right: calc(var(--r) + 84px + 56px + var(--gap) * 2 + 8px); }
+body[data-touch^="one"] #t-more { left: auto; right: calc(var(--r) + 84px + 56px + var(--gap) * 2 + 18px); bottom: calc(var(--b) + 154px); }
+body[data-touch^="one"] #t-tray { left: auto; right: calc(var(--r) + 84px + 56px + 44px + var(--gap) * 3 + 18px); bottom: calc(var(--b) + 154px); flex-direction: row-reverse; }
+body[data-touch^="one"] #t-context { left: auto; right: var(--r); bottom: calc(var(--b) + 84px + 112px + var(--gap) * 3 + 10px); flex-direction: row-reverse; }
+@media (pointer: coarse) {
+  body[data-touch^="one"] #valley.range:not(.hunt) #t-more { bottom: var(--b); }
+  body[data-touch^="one"] #valley.range:not(.hunt) #t-tray { bottom: var(--b); }
+}
+/* Left hand: the whole layout mirrored (the labels stay readable), and the range's dial pad moves across. */
+body[data-touch$="left"] #touch-ui { transform: scaleX(-1); --r: max(12px, env(safe-area-inset-left)); --l: max(12px, env(safe-area-inset-right)); }
+body[data-touch$="left"] #touch-ui button { transform: scaleX(-1); }
+@media (pointer: coarse) {
+  body[data-touch$="left"] #range-hud .dial-pad { left: auto; right: max(12px, env(safe-area-inset-right)); }
+}

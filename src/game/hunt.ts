@@ -6,7 +6,7 @@ import { HideView } from '../render/hides';
 import { hitWild, WILD, type WildKind } from '../sim/wildlife';
 import { DART_RANGE, dartOutcome, DOSES, PURPOSE_LABEL, type DartOutcome, type Dose, type Purpose } from '../sim/tools';
 import type { AssistTier } from '../core/save';
-import { EYE, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body as ShooterBody, type Stance, type Support } from '../body/shooter';
+import { EYE, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body as ShooterBody, type Comfort, type Stance, type Support } from '../body/shooter';
 import { newTrigger, recoilFactor, recoilOffset, squeeze, type Break } from '../body/trigger';
 import type { Valley } from '../render/valley';
 import type { Animal } from '../sim/animal';
@@ -58,6 +58,8 @@ export interface HuntOptions {
   sound?: boolean;
   /** 0-100 (plan part 7.3). */
   volume?: number;
+  /** Sway scale and steady hold (plan part 7.4). */
+  comfort?: Comfort;
   /** Captions for sounds (plan part 6.6): on unless the player turned them off. */
   captions?: boolean;
   keys?: Record<string, string>;
@@ -948,7 +950,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       const look = valley.takeLookDelta();
       // The view was lowered some other way (scope key, Menu): the binoculars are down too.
       if (binos && !valley.scoped) binoculars(false);
-      const out = stepBody(body, dt, { holdBreath: held.breath, aimMove: look, shiftBody: held.shift, cold: o.weather?.cold });
+      const out = stepBody(body, dt, { holdBreath: held.breath, aimMove: look, shiftBody: held.shift, cold: o.weather?.cold, comfort: o.comfort });
       held.shift = false;
       lastPause = out.pause;
       breathFor = held.breath ? breathFor + dt : 0;

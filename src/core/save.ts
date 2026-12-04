@@ -12,7 +12,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -26,7 +26,7 @@ export interface SaveData {
   createdAt: string;
   updatedAt: string;
   profile: { name: string };
-  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string; conditions: Conditions; ammo: Ammo; spotter: Reliability; captions: boolean; lang: 'en' | 'fr'; volume: number };
+  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string; conditions: Conditions; ammo: Ammo; spotter: Reliability; captions: boolean; lang: 'en' | 'fr'; volume: number; comfort: ComfortSettings };
   stats: { sessions: number; lastExportAt: string | null };
   /** The player's own observed corrections, per rifle (v2). */
   dataBook: DataBook;
@@ -72,7 +72,7 @@ export function newSave(now: Date = new Date()): SaveData {
     createdAt: iso,
     updatedAt: iso,
     profile: { name: 'Marksman' },
-    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 80 },
+    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 80, comfort: { ...STANDARD_COMFORT } },
     stats: { sessions: 0, lastExportAt: null },
     dataBook: {},
     academy: [],
@@ -85,6 +85,35 @@ export function newSave(now: Date = new Date()): SaveData {
 }
 
 type AnyRecord = Record<string, unknown>;
+
+/**
+ * Comfort and accessibility (plan part 7.4; PRD accessibility and VR comfort). `sway` and `hold` change the
+ * aim (0.5–1 and 3–6 s); `vignette` darkens the edge of a headset's view; `contrast` outlines the reticle;
+ * `touch` is the phone layout (RW-15): right- or left-handed, both thumbs or one.
+ * The steady view (sway moves the reticle, not the world) is the older `reducedMotion` setting.
+ */
+export interface ComfortSettings {
+  sway: number;
+  hold: number;
+  vignette: boolean;
+  contrast: boolean;
+  touch: TouchLayout;
+}
+
+export type TouchLayout = 'right' | 'left' | 'one-right' | 'one-left';
+export const STANDARD_COMFORT: ComfortSettings = { sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right' };
+
+function normalizeComfort(v: unknown): ComfortSettings {
+  const c = (v && typeof v === 'object' ? v : {}) as AnyRecord;
+  const num = (x: unknown, d: number, lo: number, hi: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d);
+  return {
+    sway: Math.round(num(c.sway, 1, 0.5, 1) * 20) / 20,
+    hold: Math.round(num(c.hold, 3, 3, 6) * 2) / 2,
+    vignette: typeof c.vignette === 'boolean' ? c.vignette : false,
+    contrast: typeof c.contrast === 'boolean' ? c.contrast : false,
+    touch: (['right', 'left', 'one-right', 'one-left'] as const).find((t) => t === c.touch) ?? 'right',
+  };
+}
 
 /** migrations[n] upgrades a save from version n to n + 1. */
 const migrations: Record<number, (d: AnyRecord) => void> = {
@@ -206,6 +235,12 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
     if (typeof s.volume !== 'number') s.volume = s.sound === false ? 0 : 80;
     d.settings = s;
   },
+  // v18 -> v19 (0.44.0): comfort and accessibility settings, all at the standard values.
+  18: (d) => {
+    const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
+    if (!s.comfort || typeof s.comfort !== 'object') s.comfort = { ...STANDARD_COMFORT };
+    d.settings = s;
+  },
 };
 
 export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
@@ -284,6 +319,7 @@ function normalize(d: AnyRecord): SaveData {
       captions: pickBool(s.captions, true),
       lang: pickOne(s.lang, ['en', 'fr'] as const, 'en'),
       volume: Math.round(pickNum(s.volume, pickBool(s.sound, true) ? 80 : 0, 0, 100)),
+      comfort: normalizeComfort(s.comfort),
     },
     stats: {
       sessions: Math.floor(pickNum(st.sessions, 0, 0)),

@@ -95,7 +95,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 declare global {
   interface Window {
     __ridgewatchStats?: () => ValleyStats | null;
-    __ridgewatchDebug?: { setScope(on: boolean, mag?: number): void; setBackend(b: ScopeBackend): void; aimAt(x: number, y: number, z: number): void; moveTo(x: number, z: number): void; eye(): { x: number; y: number; z: number } };
+    __ridgewatchDebug?: { setScope(on: boolean, mag?: number): void; setBackend(b: ScopeBackend): void; aimAt(x: number, y: number, z: number): void; moveTo(x: number, z: number): void; eye(): { x: number; y: number; z: number }; view(): { yaw: number; pitch: number; steady: boolean } };
   }
 }
 
@@ -129,6 +129,14 @@ export class Valley {
   xrInput = { teleportAim: false, teleport: false, turn: 0 };
   /** Comfort: how much of the simulated sway shakes the scope's view in VR (the head never moves). */
   xrSwayK = 0.5;
+  /**
+   * Steady view (plan part 7.4, the "reduced motion" setting): the sway and recoil move the reticle across a
+   * still picture instead of moving the picture. The bullet goes where the reticle is, as before.
+   */
+  steadyView = false;
+  /** VR comfort: a fixed vignette on the headset's view. */
+  vrVignette = false;
+  private contrast = false;
   private lensMrad = 100;
   private raf = 0;
   private last = 0;
@@ -236,6 +244,7 @@ export class Valley {
       aimAt: (x, y, z) => this.aimAt(x, y, z),
       moveTo: (x: number, z: number) => this.moveTo(x, z),
       eye: () => this.eye,
+      view: () => ({ yaw: this.camera.rotation.y, pitch: this.camera.rotation.x, steady: this.steadyView }),
     };
   }
 
@@ -310,6 +319,8 @@ export class Valley {
       return false;
     }
     this.xr = rig;
+    rig.setVignette(this.vrVignette);
+    rig.setContrast(this.contrast);
     this.setScoped(false);
     return true;
   }
@@ -475,7 +486,8 @@ export class Valley {
     dot.toggleAttribute('hidden', !p || !this.scope.active);
     if (!p) return;
     const px = (this.lensPx() / 200) * this.unitsPerTrueMrad;
-    dot.style.transform = `translate(calc(-50% + ${(p.x + this.reticleShift.x) * px}px), calc(-50% - ${(p.y + this.reticleShift.y) * px}px))`;
+    const s = this.shiftNow();
+    dot.style.transform = `translate(calc(-50% + ${(p.x + s.x) * px}px), calc(-50% - ${(p.y + s.y) * px}px))`;
   }
 
   /** Mrad the player turned the view since the last call (+ right, + up). */
@@ -549,10 +561,25 @@ export class Valley {
     this.applyReticleShift();
   }
 
+  /** The reticle's offset on the lens (mrad): parallax, plus the sway and recoil in the steady view. */
+  private shiftNow(): { x: number; y: number } {
+    if (!this.steadyView || this.xr) return this.reticleShift;
+    return { x: this.reticleShift.x - this.viewOffset.yaw * 1000, y: this.reticleShift.y + this.viewOffset.pitch * 1000 };
+  }
+
   private applyReticleShift(): void {
     const d = this.scope.lensPx(this.canvas.clientWidth, this.canvas.clientHeight);
     const px = (d / 200) * this.unitsPerTrueMrad;
-    $('reticle').style.transform = `translate(calc(-50% + ${this.reticleShift.x * px}px), calc(-50% - ${this.reticleShift.y * px}px))`;
+    const s = this.shiftNow();
+    $('reticle').style.transform = `translate(calc(-50% + ${s.x * px}px), calc(-50% - ${s.y * px}px))`;
+  }
+
+  /** A high-contrast reticle (plan part 7.4): a light outline around every line, readable on dark ground. */
+  setContrast(on: boolean): void {
+    this.contrast = on;
+    document.getElementById('reticle')?.classList.toggle('contrast', on);
+    document.getElementById('aimdot')?.classList.toggle('contrast', on);
+    this.xr?.setContrast(on);
   }
 
   /** The lens diameter on screen, CSS px. */
@@ -719,7 +746,9 @@ export class Valley {
     }
     this.opts.onFrame?.(dt, now);
     if (!this.xr) {
-      this.camera.rotation.set(this.pitch + this.viewOffset.pitch, this.yaw + this.viewOffset.yaw, 0, 'YXZ');
+      const k = this.steadyView ? 0 : 1;
+      this.camera.rotation.set(this.pitch + this.viewOffset.pitch * k, this.yaw + this.viewOffset.yaw * k, 0, 'YXZ');
+      if (this.steadyView && this.scope.active) this.applyReticleShift();
       this.camera.updateMatrixWorld();
       this.updateCaret();
     }

@@ -1,3 +1,4 @@
+import { easierAim } from './body/shooter';
 import './style.css';
 import { exportText, importText, SaveStore, shouldRemindExport, type SaveData } from './core/save';
 import { requestPersistentStorage } from './core/storage';
@@ -79,6 +80,13 @@ quality.addEventListener('change', () => {
   store.write(save);
 });
 
+/** Comfort and accessibility settings on a new valley (plan part 7.4). */
+function applyComfort(v: InstanceType<typeof import('./render/valley').Valley>): void {
+  v.steadyView = save.settings.reducedMotion;
+  v.vrVignette = save.settings.comfort.vignette;
+  v.setContrast(save.settings.comfort.contrast);
+}
+
 function leaveValley(): void {
   if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
   void renderAcademy();
@@ -110,6 +118,7 @@ async function enterValley(test: boolean): Promise<void> {
   let field: { frame(dt: number): void; dispose(): void } | null = null;
   const v = new Valley($<HTMLCanvasElement>('view'), { tier: save.settings.quality, seed: PINE_RIDGE.seed, terrain, water: PINE_RIDGE.lake, onExit: leaveValley, lighting: test ? 'dawn' : 'day', locked: test, scopeKey: bindings(save.settings.keys).scope,
     scopeToggle: save.settings.scopeToggle, hint: hintText('Click to look · {KeyW} {KeyA} {KeyS} {KeyD} or arrows: walk · hold right mouse or {scope}: scope · wheel: zoom · F3: stats · Esc: free the mouse', bindings(save.settings.keys)), onFrame: (dt) => field?.frame(dt) });
+  applyComfort(v);
   if (!test) {
     const { runField } = await import('./game/field');
     field = runField(v, { seed: Date.now() % 1_000_003, plan: { deerGroups: 3, boarGroups: 2, solitary: 3, inView: true }, hour: 7, lake: PINE_RIDGE.lake });
@@ -155,6 +164,7 @@ async function enterRange(lessonId?: string): Promise<void> {
     onPrimary: (down) => api?.trigger(down),
     onFrame: (dt) => api?.frame(dt),
   });
+  applyComfort(v);
   valley = v;
   inContract = true;
   $('valley-loading').hidden = true;
@@ -163,7 +173,7 @@ async function enterRange(lessonId?: string): Promise<void> {
     ammo: save.settings.ammo,
     optic: save.settings.optic,
     assist: save.settings.assist,
-    sound: save.settings.sound, volume: save.settings.volume,
+    sound: save.settings.sound, volume: save.settings.volume, comfort: save.settings.comfort,
     book: save.dataBook,
     keys: save.settings.keys,
     gyro: save.settings.gyro,
@@ -235,6 +245,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
       ai?.frame(dt);
     },
   });
+  applyComfort(v);
   valley = v;
   inContract = true;
   // The field course: cardboard targets, no animals (owner request).
@@ -283,7 +294,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   const { highSeats } = await import('./sim/hide');
   const seats = course ? [] : highSeats(field.herd.groups.map((g) => g.home), v.eye);
   const observe = !!mode?.observe;
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, volume: save.settings.volume, captions: save.settings.captions, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats, onFire: (f) => {
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, volume: save.settings.volume, comfort: save.settings.comfort, captions: save.settings.captions, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats, onFire: (f) => {
       coop?.fired(f);
       ai?.fired(f);
       vr?.fired();
@@ -324,7 +335,8 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
               const prev = rec ? daily.mod.decodeDaily(rec.code) : null;
               const best = !prev || r.score > prev.score;
               const kept = best || !prev ? { grade: r.grade, score: r.score, filled: r.filled, allowed: r.allowed } : prev;
-              const code = daily.mod.encodeDaily({ day: daily.day, ...kept, tier: best ? save.settings.assist : (prev as NonNullable<typeof prev>).tier, tries });
+              const comfort = best ? easierAim(save.settings.comfort) : !!prev?.comfort;
+              const code = daily.mod.encodeDaily({ day: daily.day, ...kept, tier: best ? save.settings.assist : (prev as NonNullable<typeof prev>).tier, tries, ...(comfort ? { comfort: true as const } : {}) });
               const entry = { day: daily.day, grade: kept.grade, score: kept.score, code, attempts: tries };
               save.daily = [entry, ...save.daily.filter((x) => x.day !== daily.day)].slice(0, 14);
               $('report-daily-code').textContent = code;
@@ -450,6 +462,7 @@ async function enterSpot(link: import('./net/peer').PeerLink, start: import('./n
       coop?.frame(dt);
     },
   });
+  applyComfort(v);
   valley = v;
   inContract = true;
   field = runField(v, { seed: start.seed, plan: { ...D.herd, inView: true }, hour: weather.night ? weather.hour : 6.5, lake: D.lake, wild: D.wild, weather, puppet: true });
@@ -889,6 +902,52 @@ volumeIn.addEventListener('input', () => {
   showVolume();
 });
 volumeIn.addEventListener('change', () => store.write(save));
+// Comfort and accessibility (plan part 7.4).
+const PRESETS = {
+  standard: { sway: 1, hold: 3, steady: false, vignette: false },
+  comfortable: { sway: 0.5, hold: 6, steady: true, vignette: true },
+} as const;
+const comfortTouch = $<HTMLSelectElement>('comfort-touch');
+comfortTouch.value = save.settings.comfort.touch;
+document.body.dataset.touch = save.settings.comfort.touch;
+comfortTouch.addEventListener('change', () => {
+  save.settings.comfort = { ...save.settings.comfort, touch: comfortTouch.value as typeof save.settings.comfort.touch };
+  document.body.dataset.touch = save.settings.comfort.touch;
+  store.write(save);
+});
+const comfortIn = { preset: $<HTMLSelectElement>('comfort-preset'), sway: $<HTMLInputElement>('comfort-sway'), hold: $<HTMLInputElement>('comfort-hold'), steady: $<HTMLInputElement>('comfort-steady'), contrast: $<HTMLInputElement>('comfort-contrast'), vignette: $<HTMLInputElement>('comfort-vignette') };
+function showComfort(): void {
+  const c = save.settings.comfort;
+  comfortIn.sway.value = String(Math.round(c.sway * 100));
+  comfortIn.hold.value = String(c.hold);
+  comfortIn.steady.checked = save.settings.reducedMotion;
+  comfortIn.contrast.checked = c.contrast;
+  comfortIn.vignette.checked = c.vignette;
+  $('comfort-sway-val').textContent = `${Math.round(c.sway * 100)}%`;
+  $('comfort-hold-val').textContent = `${c.hold} s`;
+  const match = (Object.keys(PRESETS) as Array<keyof typeof PRESETS>).find((k) => {
+    const p = PRESETS[k];
+    return p.sway === c.sway && p.hold === c.hold && p.steady === save.settings.reducedMotion && p.vignette === c.vignette;
+  });
+  comfortIn.preset.value = match ?? 'custom';
+}
+function readComfort(): void {
+  save.settings.comfort = { ...save.settings.comfort, sway: Number(comfortIn.sway.value) / 100, hold: Number(comfortIn.hold.value), contrast: comfortIn.contrast.checked, vignette: comfortIn.vignette.checked };
+  save.settings.reducedMotion = comfortIn.steady.checked;
+  showComfort();
+  store.write(save);
+}
+showComfort();
+for (const el of [comfortIn.sway, comfortIn.hold]) el.addEventListener('input', readComfort);
+for (const el of [comfortIn.steady, comfortIn.contrast, comfortIn.vignette]) el.addEventListener('change', readComfort);
+comfortIn.preset.addEventListener('change', () => {
+  const p = PRESETS[comfortIn.preset.value as keyof typeof PRESETS];
+  if (!p) return;
+  save.settings.comfort = { ...save.settings.comfort, sway: p.sway, hold: p.hold, vignette: p.vignette };
+  save.settings.reducedMotion = p.steady;
+  showComfort();
+  store.write(save);
+});
 const captionsBox = $<HTMLInputElement>('captions-box');
 captionsBox.checked = save.settings.captions;
 captionsBox.addEventListener('change', () => {
@@ -1025,6 +1084,7 @@ async function enterCase(id: string): Promise<void> {
       k?.frame(dt);
     },
   });
+  applyComfort(v);
   valley = v;
   inContract = true;
   const record = save.bench.cases[id];
@@ -1042,7 +1102,7 @@ async function enterCase(id: string): Promise<void> {
     },
     onMenu: leaveValley,
   });
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, volume: save.settings.volume, captions: save.settings.captions, keys: save.settings.keys, caseHooks: k.hooks, place: D.name, weather });
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, volume: save.settings.volume, comfort: save.settings.comfort, captions: save.settings.captions, keys: save.settings.keys, caseHooks: k.hooks, place: D.name, weather });
   if (def.night) h.say('Night: the scope is a thermal optic. People and animals show white; nobody is ever a target.');
   endQuiz = () => {
     if (k && !k.ended) k.end();

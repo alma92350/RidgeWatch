@@ -91,7 +91,21 @@ export interface BodyInput {
   startle?: number;
   /** Cold and wet hands (plan part 5.7), 0–1: more sway. */
   cold?: number;
+  /** Comfort settings (plan part 7.4, PRD accessibility): a sway scale and the steady hold in seconds. */
+  comfort?: Comfort;
 }
+
+/** Accessibility settings that change the aim: how much it sways (0.5–1) and how long a held breath stays steady (s). */
+export interface Comfort {
+  sway: number;
+  hold: number;
+}
+
+export const DEFAULT_COMFORT: Comfort = { sway: 1, hold: 3 };
+/** The "Comfortable" preset: half the sway, twice the steady hold. */
+export const EASY_COMFORT: Comfort = { sway: 0.5, hold: 6 };
+/** True when a comfort setting makes the aim steadier than the standard body (recorded with Daily Contract results). */
+export const easierAim = (c: Comfort | undefined): boolean => !!c && (c.sway < 1 || c.hold > 3);
 
 export interface BodyOutput {
   /** Where the reticle is pushed, mrad (+ right, + up). */
@@ -126,7 +140,8 @@ export function stepBody(b: Body, dt: number, input: BodyInput): BodyOutput {
   const rng = new Rng(0);
   rng.state = b.rng;
   b.t += dt;
-  const A = baseSway(b.stance, b.support) * (1 + b.fatigue * 0.8) * (1 + (input.cold ?? 0) * 0.45);
+  const comfort = input.comfort ?? DEFAULT_COMFORT;
+  const A = baseSway(b.stance, b.support) * (1 + b.fatigue * 0.8) * (1 + (input.cold ?? 0) * 0.45) * Math.max(0.5, Math.min(1, comfort.sway));
 
   // Breath: frozen while held; the hold is steady for ~3 s, then gets worse quickly.
   if (input.holdBreath && !b.holding && b.holdTime <= 0) b.holding = true;
@@ -136,7 +151,7 @@ export function stepBody(b: Body, dt: number, input: BodyInput): BodyOutput {
     b.holdTime = Math.max(0, b.holdTime - dt * 1.5);
     b.breath = (b.breath + dt / BREATH_S) % 1;
   }
-  const holdBad = Math.max(0, b.holdTime - 3);
+  const holdBad = Math.max(0, b.holdTime - Math.max(3, Math.min(6, comfort.hold)));
   const breathY = b.holding ? breathCurve(b.breath) * 0.25 : breathCurve(b.breath);
 
   // Stress rises with a startle and with a long hold; it eases while breathing normally.

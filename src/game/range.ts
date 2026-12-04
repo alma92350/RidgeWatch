@@ -14,7 +14,7 @@ import type { Terrain, Vec3 } from '../sim/terrain';
 import { makeWind, randomWind, type WindField } from '../sim/wind';
 import { newTrigger, recoilFactor, recoilOffset, squeeze, type Break } from '../body/trigger';
 import { FieldSound, haptic } from '../ui/sound';
-import { baseSway, EYE, inPause, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body } from '../body/shooter';
+import { baseSway, EYE, inPause, newBody, setPosition, STANCES, stepBody, SUPPORTS, type Body, type Comfort } from '../body/shooter';
 import { Flags } from '../render/flags';
 
 /**
@@ -33,6 +33,8 @@ export interface RangeOptions {
   sound?: boolean;
   /** 0-100 (plan part 7.3). */
   volume?: number;
+  /** Sway scale and steady hold (plan part 7.4). */
+  comfort?: Comfort;
   optic?: OpticSpec['id'];
   book?: DataBook;
   /** Called when the data book changes (to save it). */
@@ -515,7 +517,7 @@ export function runRange(valley: Valley, o: RangeOptions): RangeApi {
         }
       }
       const look = valley.takeLookDelta();
-      const out = stepBody(body, dt, { holdBreath: held.breath || padBreath, aimMove: look, shiftBody: held.shift });
+      const out = stepBody(body, dt, { holdBreath: held.breath || padBreath, aimMove: look, shiftBody: held.shift, comfort: o.comfort });
       held.shift = false;
       // The trigger: a gamepad's right trigger is analogue; otherwise press-and-release.
       const pad = navigator.getGamepads?.()[0];
