@@ -1,0 +1,26 @@
+name: Weekly balance run
+
+# The full ecology acceptance run (1,000 seeds) and the shot table with more bodies, once a week and on
+# demand (plan part 7.2). Pull requests run a short version in ci.yml. Nothing is published.
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  balance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Ecology, 1,000 seeds
+        run: SEEDS=1000 npm run ecology -- --check
+      - name: Shot balance, 300 bodies per position
+        run: SEEDS=300 npm run balance

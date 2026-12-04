@@ -334,7 +334,7 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
    - The README gets install instructions for Chrome on PC and for phones.
    - A short trailer, captured from the game.
 
-**Delivery (2026-12-04):** five pull requests: 7.1 open beta (0.41.0), 7.2 balance tooling (0.42.0), 7.3 polish and load times (0.43.0), 7.4 accessibility and comfort (0.44.0), 7.5 release preparation (0.45.0: the migration matrix, README, trailer capture). The 1.0.0 version bump itself waits for the beta's feedback and Gate 7, and is the owner's call. Status: 7.1 built.
+**Delivery (2026-12-04):** five pull requests: 7.1 open beta (0.41.0), 7.2 balance tooling (0.42.0), 7.3 polish and load times (0.43.0), 7.4 accessibility and comfort (0.44.0), 7.5 release preparation (0.45.0: the migration matrix, README, trailer capture). The 1.0.0 version bump itself waits for the beta's feedback and Gate 7, and is the owner's call. Status: 7.1 and 7.2 built.
 
 **Gate 7 (release):**
 

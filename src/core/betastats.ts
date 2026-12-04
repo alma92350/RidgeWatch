@@ -67,3 +67,65 @@ export function feedbackUrl(repo: string, version: string, platform: BetaStats['
   const q = new URLSearchParams({ template: 'playtest.yml', title: `Playtest: v${version}`, version, platform, tier });
   return `https://github.com/${repo}/issues/new?${q.toString()}`;
 }
+
+/** What the balance pass reads from many stats files (tools/beta-stats.ts). Pure. */
+export interface BetaAggregate {
+  files: number;
+  versions: Record<string, number>;
+  platforms: Record<string, number>;
+  tiers: Record<string, { contracts: number; meanScore: number; grades: Record<string, number> }>;
+  /** Violations, most common first. */
+  violations: Array<[string, number]>;
+  seasons: number;
+  meanHealth: number;
+  suspended: number;
+  dailyDays: number;
+  dailyMeanScore: number;
+  dailyMeanTries: number;
+}
+
+export function aggregate(all: readonly BetaStats[]): BetaAggregate {
+  const bump = (o: Record<string, number>, k: string, n = 1) => (o[k] = (o[k] ?? 0) + n);
+  const versions: Record<string, number> = {};
+  const platforms: Record<string, number> = {};
+  const tiers: BetaAggregate['tiers'] = {};
+  const scoreSum: Record<string, number> = {};
+  const violations: Record<string, number> = {};
+  const health: number[] = [];
+  let seasons = 0;
+  let suspended = 0;
+  let dailyDays = 0;
+  let dailyScore = 0;
+  let dailyTries = 0;
+  for (const s of all) {
+    bump(versions, s.version);
+    bump(platforms, s.platform);
+    const t = (tiers[s.settings.assist] ??= { contracts: 0, meanScore: 0, grades: {} });
+    t.contracts += s.contracts.n;
+    bump(scoreSum, s.settings.assist, s.contracts.meanScore * s.contracts.n);
+    for (const [g, n] of Object.entries(s.contracts.grades)) bump(t.grades, g, n);
+    for (const [v, n] of Object.entries(s.contracts.violations)) bump(violations, v, n);
+    if (s.season) {
+      seasons += s.season.seasons;
+      health.push(...s.season.health);
+      if (s.season.suspended) suspended++;
+    }
+    dailyDays += s.daily.days;
+    dailyScore += s.daily.meanScore * s.daily.days;
+    dailyTries += s.daily.meanTries * s.daily.days;
+  }
+  for (const [k, t] of Object.entries(tiers)) t.meanScore = t.contracts ? Math.round(((scoreSum[k] ?? 0) / t.contracts) * 10) / 10 : 0;
+  return {
+    files: all.length,
+    versions,
+    platforms,
+    tiers,
+    violations: Object.entries(violations).sort((a, b) => b[1] - a[1]),
+    seasons,
+    meanHealth: mean(health),
+    suspended,
+    dailyDays,
+    dailyMeanScore: dailyDays ? Math.round((dailyScore / dailyDays) * 10) / 10 : 0,
+    dailyMeanTries: dailyDays ? Math.round((dailyTries / dailyDays) * 10) / 10 : 0,
+  };
+}

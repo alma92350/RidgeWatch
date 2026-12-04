@@ -2,6 +2,17 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.42.0 — 2026-12-04
+
+Phase 7, part 7.2: **balance tooling.** Nothing changes in play; these are tools for tuning the game during the beta.
+
+- **Shot balance report** (`npm run balance`): the chance of a clean break landing in a deer's vitals, for every stance and support, at 100 to 400 m. It covers the natural pause and a held breath, and adds the AI spotter's wind call. It uses the game's own body model and checks the design targets, for example:
+  - prone on a pack usually connects at 300 m;
+  - standing unsupported at 200 m is a poor choice;
+  - inside every position's ethical range, a clean break is nearly sure.
+- **Ecology targets now pass or fail** (`npm run ecology -- --check`). Every pull request runs 100 seeds and the shot report. A weekly workflow runs 1,000 seeds.
+- **Beta stats aggregator** (`npm run beta-stats -- <folder>`): sums the stats files players attach to playtest issues. It reports grades and mean scores by assist tier, the most common violations, season health and Daily Contract tries.
+
 ## 0.41.0 — 2026-12-04
 
 Phase 7, part 7.1: **open beta.**

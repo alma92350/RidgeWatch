@@ -2,6 +2,7 @@
  * Headless ecology report (spike C, docs/DEVELOPMENT-PLAN.md part 0.4).
  *   npm run ecology            → runs the PRD acceptance tests on 1,000 seeds and prints the results
  *   npm run ecology -- --chart → also writes docs/spikes/ecology-50-seasons.svg (one valley, four managers)
+ *   npm run ecology -- --check → exits 1 when a row misses its target (CI runs 100 seeds; a weekly run 1,000)
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { deerK, health, total, type District } from '../src/sim/ecology';
@@ -32,20 +33,21 @@ const planned = count((s) => {
   });
   return ok;
 });
-const rows: Array<[string, string, string]> = [
-  ['Planned management: Stable or Thriving after year 2, 200 seasons', pct(planned), `all seeds (worst index ${worst})`],
-  ['Adult males only: year-2 impact above threshold', pct(count((s) => year2Impact(wrongPlanBot, s) > 0.95)), '≥ 90%'],
-  ['Adult males only: worse than the plan in year 2', pct(count((s) => year2Impact(wrongPlanBot, s) > year2Impact(plannedBot, s))), '≥ 95%'],
+/** [what, result, target text, minimum share of seeds that must pass]. */
+const rows: Array<[string, string, string, number]> = [
+  ['Planned management: Stable or Thriving after year 2, 200 seasons', pct(planned), `all seeds (worst index ${worst})`, 1],
+  ['Adult males only: year-2 impact above threshold', pct(count((s) => year2Impact(wrongPlanBot, s) > 0.95)), '≥ 90%', 0.9],
+  ['Adult males only: worse than the plan in year 2', pct(count((s) => year2Impact(wrongPlanBot, s) > year2Impact(plannedBot, s))), '≥ 95%', 0.95],
   ['No management: Strained or Collapsing within 12 seasons', pct(count((s) => {
     let hit = false;
     runBot(s, noneBot, 12, undefined, (d) => (hit ||= ['Strained', 'Collapsing'].includes(health(d).rank)));
     return hit;
-  })), 'all seeds'],
+  })), 'all seeds', 1],
   ['Overkill: Collapsing within 8 seasons (unchecked)', pct(count((s) => {
     let hit = false;
     runBot(s, overkillBot, 8, undefined, (d) => (hit ||= health(d).rank === 'Collapsing'), true);
     return hit;
-  })), 'all seeds'],
+  })), 'all seeds', 1],
   ['Lead sows taken: more damage and breeding than protecting them', pct(count((s) => {
     let a = 0;
     let b = 0;
@@ -54,10 +56,19 @@ const rows: Array<[string, string, string]> = [
     runBot(s, plannedBot, 12, undefined, (d) => ((a += d.impact), (ya += d.boar.f[0] + d.boar.m[0])));
     runBot(s, leadSowBot, 12, undefined, (d) => ((b += d.impact), (yb += d.boar.f[0] + d.boar.m[0])), true);
     return b > a && yb > ya;
-  })), '≥ 80%'],
+  })), '≥ 80%', 0.8],
 ];
 console.log(`Ecology acceptance tests on ${N} seeds (${((Date.now() - started) / 1000).toFixed(1)} s)\n`);
-for (const [what, got, want] of rows) console.log(`${got.padStart(7)}  ${what}  (target: ${want})`);
+let missed = 0;
+for (const [what, got, want, min] of rows) {
+  const ok = Number.parseFloat(got) / 100 >= min - 1e-9;
+  if (!ok) missed++;
+  console.log(`${ok ? 'ok  ' : 'MISS'} ${got.padStart(7)}  ${what}  (target: ${want})`);
+}
+if (process.argv.includes('--check') && missed) {
+  console.log(`\n${missed} target(s) missed`);
+  process.exitCode = 1;
+}
 
 if (process.argv.includes('--chart')) {
   const W = 960;
