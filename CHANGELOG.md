@@ -2,6 +2,18 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.37.0 — 2026-12-04
+
+Phase 6, part 6.3: **the AI spotter** for solo hunts.
+
+- **Choose one** in the Hunt panel: Steady (nearly always right), Fair (sometimes off in the gusts) or Shaky (a beginner beside you). It is off by default.
+- **The call sequence:** settle on an animal in the scope and it names it ("Target: adult female deer, to your north-east"), calls the range ("Three-seven-zero"), then the dial and the wind hold. After that it says "Wait. Gust." through a gust and "Send it." in a lull.
+- **After each shot** it calls a hit, or a miss with the correction.
+- **Its readings stray** with its reliability, and more in gusty air. A shaky spotter sometimes sends you in a gust.
+- **On the Purist tier** it names targets and calls ranges and shots, but never reads the wind for you.
+- **Where it works:** the practice hunt, contracts and season outings with a rifle.
+- **Saves:** save version 15 adds the setting. Old saves load with the spotter off.
+
 ## 0.36.0 — 2026-12-04
 
 Phase 6, parts 6.1 and 6.2: **co-op, spotter and shooter.**

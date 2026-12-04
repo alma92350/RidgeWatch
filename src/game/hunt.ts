@@ -899,6 +899,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
 
   let lastEye = valley.eye;
   const api = {
+    /** The animal under the scope's centre (AI spotter, plan part 6.3). */
+    aimed(): Animal | null {
+      return valley.scoped && !binos ? aimedAnimal() : null;
+    },
     trigger(down: boolean): void {
       if (o.observe) {
         if (!down) takePhoto();

@@ -87,12 +87,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 14 && saved.stats.sessions >= 1, `${name}: save written (v14, sessions counted)`);
+  check(saved.version === 15 && saved.stats.sessions >= 1, `${name}: save written (v15, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 14, `${name}: export is a tagged v14 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 15, `${name}: export is a tagged v15 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -719,6 +719,26 @@ for (const [name, ctxOpts] of [
   // Facing east, ↑ walks along +x and not sideways.
   check(b1.x - b0.x > 0.5 && Math.abs(b1.z - b0.z) < 0.2 * (b1.x - b0.x), `${name}: with the binoculars up, ↑ walks straight ahead (${(b1.x - b0.x).toFixed(2)}, ${(b1.z - b0.z).toFixed(2)})`);
   await page.click('#back');
+
+  // The AI spotter (plan part 6.3): settle on an animal in the scope and it names it, ranges it and holds.
+  await page.selectOption('#spotter', 'steady');
+  await page.click('#hunt-btn');
+  await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
+  // The animal walks off the crosshair on a slow machine: keep the scope on it until the calls come (up to 30 s).
+  await page.evaluate(() => window.__ridgewatchDebug.setScope(true, 8));
+  for (let i = 0; i < 100; i++) {
+    await page.evaluate(() => window.__ridgewatchField.focus(0));
+    if (await page.evaluate(() => (window.__ridgewatchAi?.calls() ?? []).some((c) => /^Dial|No dial/.test(c)))) break;
+    await page.waitForTimeout(300);
+  }
+  const aiCalls = await page.evaluate(() => window.__ridgewatchAi?.calls() ?? []);
+  check(aiCalls.some((c) => c.startsWith('Target:')) && aiCalls.some((c) => /^[A-Z][a-z]+(-[a-z]+)+\.$/.test(c)) && aiCalls.some((c) => /^Dial|No dial/.test(c)), `${name}: the AI spotter names the target, the range and the hold (${aiCalls.slice(0, 3).join(' | ')})`);
+  check(await page.evaluate(() => document.querySelectorAll('#coop-log li').length >= 3), `${name}: its calls show as subtitles`);
+  await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
+  await page.click('#back');
+  await page.selectOption('#spotter', 'off');
+  const spotSaved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).settings.spotter);
+  check(spotSaved === 'off', `${name}: the AI spotter setting is saved`);
 
   // Observation mode (plan part 5.10): a camera instead of a rifle; photographs go into the field journal.
   await page.selectOption('#ammo', 'lead-free');
