@@ -2,6 +2,16 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.41.0 — 2026-12-04
+
+Phase 7, part 7.1: **open beta.**
+
+- **The menu says Beta** beside the version, and a new "Open beta" panel explains what that means.
+- **Give feedback:** opens a GitHub playtest form with the version, platform and quality already filled in. It asks how much fun it was, whether you went again, whether you could tell why you missed, and what was confusing or broken.
+- **Report a bug:** opens a short bug form, with a box for a blocker.
+- **Download my stats:** a small file you can attach to your feedback. It holds grades, scores, seasons, Daily Contract averages and your settings. It never holds your name, dates or codes, and the game never sends it anywhere.
+- **For the repository:** playtest and bug issue forms, and a beta discussion form.
+
 ## 0.40.0 — 2026-12-04
 
 Phase 6, part 6.6: **French, captions and an accessibility audit.** Phase 6 is now built.

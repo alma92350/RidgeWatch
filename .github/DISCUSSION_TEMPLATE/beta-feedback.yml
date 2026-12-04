@@ -1,0 +1,16 @@
+title: "Beta: "
+labels: [beta]
+body:
+  - type: markdown
+    attributes:
+      value: General thoughts on the beta. For a full session report, please use the Playtest feedback issue form instead.
+  - type: input
+    id: version
+    attributes:
+      label: Game version
+  - type: textarea
+    id: thoughts
+    attributes:
+      label: Your thoughts
+    validations:
+      required: true
