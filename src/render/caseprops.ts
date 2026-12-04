@@ -24,6 +24,11 @@ const M = {
   ranger: mat(0x3d5a3a),
   tag: new THREE.MeshBasicMaterial({ color: 0xff7a1a }),
   deer: mat(0x8a6a48),
+  bird: mat(0x4a3f33),
+  boat: mat(0x56605a),
+  crate: mat(0x7a6440),
+  cam: mat(0x3b4a3b),
+  plot: mat(0xb0a68a),
 };
 
 function build(p: Prop): THREE.Group {
@@ -93,6 +98,28 @@ function build(p: Prop): THREE.Group {
     case 'carcass':
       box(1.4, 0.5, 0.5, M.deer, 0, 0.25, 0);
       break;
+    case 'raptor':
+      box(0.5, 0.15, 0.3, M.bird, 0, 0.08, 0);
+      box(1.2, 0.04, 0.35, M.bird, 0, 0.12, 0); // spread wings
+      break;
+    case 'boat':
+      box(4.2, 0.6, 1.5, M.boat, 0, 0.3, 0);
+      box(0.4, 0.7, 0.3, M.gear, -2.2, 0.7, 0);
+      break;
+    case 'crate':
+      box(1, 0.7, 0.7, M.crate, 0, 0.35, 0);
+      break;
+    case 'census-cam':
+      box(0.1, 1, 0.1, M.stake, 0, 0.5, 0);
+      box(0.25, 0.25, 0.2, M.cam, 0, 1.05, 0);
+      break;
+    case 'plot':
+      for (const [x, z] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]] as const) box(0.08, 1.2, 0.08, M.stake, x, 0.6, z);
+      box(3, 0.05, 0.05, M.plot, 0, 1.1, -1.5);
+      box(3, 0.05, 0.05, M.plot, 0, 1.1, 1.5);
+      box(0.05, 0.05, 3, M.plot, -1.5, 1.1, 0);
+      box(0.05, 0.05, 3, M.plot, 1.5, 1.1, 0);
+      break;
   }
   return g;
 }
@@ -109,6 +136,8 @@ function personMesh(ranger = false): THREE.Group {
 
 export class CaseView {
   readonly group = new THREE.Group();
+  /** People, apart from the props so the thermal optic can show them warm. Add it to the scene too. */
+  readonly peopleGroup = new THREE.Group();
   private readonly props = new Map<string, THREE.Group>();
   private readonly people = new Map<string, THREE.Group>();
   private readonly rangers: THREE.Group[] = [];
@@ -140,7 +169,7 @@ export class CaseView {
       if (!g) {
         g = personMesh();
         this.people.set(h.id, g);
-        this.group.add(g);
+        this.peopleGroup.add(g);
       }
       g.visible = !h.gone;
       g.position.set(h.x, this.heightAt(h.x, h.z), h.z);
@@ -158,8 +187,9 @@ export class CaseView {
   }
 
   dispose(): void {
-    this.group.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.geometry.dispose();
-    });
+    for (const g of [this.group, this.peopleGroup])
+      g.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.geometry.dispose();
+      });
   }
 }

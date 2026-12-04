@@ -286,7 +286,7 @@ Total: about 42 weeks. Starting December 2026, version 1.0 lands around Q4 2027.
 | 5.9 | Arc 3, **Clean Numbers** (4 cases), the census conspiracy | RW-13 |
 | 5.10 | Observation mode; hides; lead-free ammunition sidegrade | RW-19, RW-31, RW-38 |
 
-**Delivery (2026-12-04):** five pull requests: 5.1–5.3 (0.30.0), 5.4 + 5.5 (0.31.0), 5.6 + 5.7 (0.32.0), 5.8 + 5.9 (0.33.0), 5.10 (0.34.0). District packs are procedural heightmaps baked at build time (about 0.5 MB each), so KTX2 and meshopt are not needed yet. Status: 5.1–5.7 built.
+**Delivery (2026-12-04):** five pull requests: 5.1–5.3 (0.30.0), 5.4 + 5.5 (0.31.0), 5.6 + 5.7 (0.32.0), 5.8 + 5.9 (0.33.0), 5.10 (0.34.0). District packs are procedural heightmaps baked at build time (about 0.5 MB each), so KTX2 and meshopt are not needed yet. Status: 5.1–5.9 built.
 
 **Gate 5 (content complete):** all P0 requirements are playable, every acceptance simulation passes, and the predator cascade test passes. Each district pack stays within its budget.
 

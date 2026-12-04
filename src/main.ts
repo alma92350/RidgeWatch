@@ -646,10 +646,13 @@ async function enterCase(id: string): Promise<void> {
   const def = caseById(id);
   if (!def) return;
   $('valley-loading').hidden = false;
-  const [{ Valley }, { loadDistrict }, { PINE_RIDGE }, { runField }, hunt, cf, { lookout }] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/hunt'), import('./game/casefield'), import('./sim/terrain')]);
-  const terrain = await loadDistrict(PINE_RIDGE);
+  const [{ Valley }, { loadDistrict }, { districtById }, { runField }, hunt, cf, { lookout }, wx] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/hunt'), import('./game/casefield'), import('./sim/terrain'), import('./sim/weather')]);
+  // Arcs 2 and 3 play in the other valleys, some of them at night with the thermal optic (plan parts 5.8–5.9).
+  const D = districtById(def.district ?? 'pine-ridge');
+  const terrain = await loadDistrict(D);
   const look = lookout(terrain);
-  const origin = cf.caseOrigin(terrain, look, PINE_RIDGE.lake);
+  const origin = cf.caseOrigin(terrain, look, D.lake);
+  const weather = def.night ? wx.makeWeather('clear', true, D.kind === 'winter' ? -10 : 4) : wx.makeWeather('clear', false, D.kind === 'winter' ? -6 : 9);
   $('menu').hidden = true;
   $('valley').hidden = false;
   await new Promise((r) => requestAnimationFrame(r));
@@ -659,10 +662,11 @@ async function enterCase(id: string): Promise<void> {
   const yaw = Math.atan2(-(origin.x - look.x), -(origin.z - look.z));
   const v = new Valley($<HTMLCanvasElement>('view'), {
     tier: save.settings.quality,
-    seed: PINE_RIDGE.seed,
+    seed: D.seed,
     terrain,
-    water: PINE_RIDGE.lake,
-    lighting: 'dawn',
+    water: D.lake,
+    look: D.look,
+    lighting: def.night ? 'night' : D.kind === 'winter' ? 'day' : 'dawn',
     onExit: leaveValley,
     statsHidden: true,
     start: { x: look.x, z: look.z, eye: 1.7, yaw },
@@ -680,7 +684,7 @@ async function enterCase(id: string): Promise<void> {
   valley = v;
   inContract = true;
   const record = save.bench.cases[id];
-  field = runField(v, { seed: 7 + id.length, plan: { deerGroups: 0, boarGroups: 0, solitary: 0 }, hour: 7, lake: PINE_RIDGE.lake, posture: () => h?.posture ?? 1 });
+  field = runField(v, { seed: 7 + id.length, plan: { deerGroups: 0, boarGroups: 0, solitary: 0 }, hour: def.night ? 23 : 7, lake: D.lake, posture: () => h?.posture ?? 1 });
   k = cf.runCase(v, field, () => h, {
     def,
     origin,
@@ -694,7 +698,8 @@ async function enterCase(id: string): Promise<void> {
     },
     onMenu: leaveValley,
   });
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, caseHooks: k.hooks });
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, caseHooks: k.hooks, place: D.name, weather });
+  if (def.night) h.say('Night: the scope is a thermal optic. People and animals show white; nobody is ever a target.');
   endQuiz = () => {
     if (k && !k.ended) k.end();
     k?.dispose();

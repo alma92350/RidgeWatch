@@ -2,6 +2,25 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.33.0 — 2026-12-04
+
+Phase 5, parts 5.8 and 5.9: the Quiet Bench's second and third arcs.
+
+- **Arc 2, The Buyer** (Marsh Flats and Canyon Rim), a trafficker network:
+  - **Dead kites:** dead birds of prey around a poisoned bait. Record them, catch the refill on camera, then shatter the bait.
+  - **Lights on the water** (night, thermal optic): crates loaded onto a boat at the reeds. Record the loading, then put the outboard out while the boat is empty.
+  - **The convoy:** two trucks and a drone on the rim. Read both plates and tag the lead truck.
+  - **The buyer's yard** (night): the handover, the radio mast put out, the gate closed.
+- **Arc 3, Clean Numbers**, a falsified census used to sell extra tags:
+  - **The turned camera:** the official census camera turned away from the trail.
+  - **Plots in the dark** (night, Marsh Flats): browse-plot markers pulled up.
+  - **Tags for sale** (Canyon Rim): the sale, and the buyer's truck tagged.
+  - **The whole ring** (Winter Valley): the finale, a handoff to three ranger teams.
+- Cases now play in their own valleys, and night cases use the thermal optic. People show white through it, and the safety lock still refuses any shot near them.
+- Camera traps can watch baits, plots, crates and the census camera, not only snares.
+- **Fixed:** a case scene could be placed under the lake in a wet valley. Case scenes now always stand on dry, flat ground.
+- **Fixed:** on PC the case's objective box sat under the case bar. It now sits below it.
+
 ## 0.32.0 — 2026-12-04
 
 Phase 5, parts 5.6 and 5.7: disease, weather and night work.

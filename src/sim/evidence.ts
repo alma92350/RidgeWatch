@@ -82,7 +82,7 @@ export function photograph(scene: CaseScene, v: View, ground: (x: number, z: num
     const notes: string[] = [];
     const undisturbed = p.disturbed ? 0.35 : 1;
     if (p.disturbed) notes.push('the scene was disturbed before it was recorded');
-    const selfScale = p.kind === 'truck' || p.kind === 'tent' || p.kind === 'gate' || p.kind === 'mast';
+    const selfScale = p.kind === 'truck' || p.kind === 'tent' || p.kind === 'gate' || p.kind === 'mast' || p.kind === 'boat' || p.kind === 'plot';
     const scale = selfScale || p.scale ? 1 : 0.3;
     if (!selfScale && !p.scale) notes.push('no scale reference in the frame');
     add(p.id, 'prop', describe(p), px / 60, scale, undisturbed, notes);
@@ -120,6 +120,16 @@ function describe(p: Prop): string {
       return 'a poisoned bait container';
     case 'tent':
       return 'a hidden camp';
+    case 'raptor':
+      return 'a dead bird of prey near a bait';
+    case 'boat':
+      return `a boat with an outboard at the reeds${p.disabled ? ' (outboard out)' : ''}`;
+    case 'crate':
+      return 'crates of animal parts, packed for sale';
+    case 'census-cam':
+      return 'the official census camera trap';
+    case 'plot':
+      return 'a fenced browse plot used for the census';
     default:
       return `a ${p.kind} at the camp`;
   }

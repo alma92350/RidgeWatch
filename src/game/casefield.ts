@@ -25,16 +25,39 @@ export function caseOrigin(terrain: Terrain, from: { x: number; z: number; yaw: 
   // The view direction for a yaw (as Valley.aimDir): forward (−sin, −cos), and its right-hand side.
   const fx = -Math.sin(from.yaw);
   const fz = -Math.cos(from.yaw);
-  for (let d = 300; d <= 460; d += 10) {
-    for (const side of [0, 40, -40, 80, -80]) {
+  const margin = 120;
+  const ok = (x: number, z: number) => {
+    // The valley spans −size/2 … +size/2 on both axes.
+    if (Math.abs(x) > terrain.size / 2 - margin || Math.abs(z) > terrain.size / 2 - margin) return false;
+    const h = terrain.heightAt(x, z);
+    const slope = Math.hypot(terrain.heightAt(x + 4, z) - terrain.heightAt(x - 4, z), terrain.heightAt(x, z + 4) - terrain.heightAt(x, z - 4)) / 8;
+    // Flat, and dry all round: the scene spreads about 60 m, so check its edges stand above the water too.
+    if (slope >= 0.2) return false;
+    if (lake === null) return true;
+    for (const [dx, dz] of [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]] as const) if (terrain.heightAt(x + dx, z + dz) < lake + 2) return false;
+    return true;
+  };
+  for (let d = 300; d <= 700; d += 10) {
+    for (const side of [0, 40, -40, 80, -80, 140, -140, 200, -200]) {
       const x = from.x + fx * d - fz * side;
       const z = from.z + fz * d + fx * side;
-      const h = terrain.heightAt(x, z);
-      const slope = Math.hypot(terrain.heightAt(x + 4, z) - terrain.heightAt(x - 4, z), terrain.heightAt(x, z + 4) - terrain.heightAt(x, z - 4)) / 8;
-      if (slope < 0.2 && (lake === null || h > lake + 3)) return { x, z };
+      if (ok(x, z)) return { x, z };
     }
   }
-  return { x: from.x + fx * 350, z: from.z + fz * 350 };
+  // Nothing ahead: the nearest flat, dry spot anywhere in the valley to where the scene would have been.
+  const want = { x: from.x + fx * 350, z: from.z + fz * 350 };
+  let best: { x: number; z: number } | null = null;
+  let bd = Infinity;
+  const lim = terrain.size / 2 - margin;
+  for (let x = -lim; x <= lim; x += 32)
+    for (let z = -lim; z <= lim; z += 32) {
+      const d = Math.hypot(x - want.x, z - want.z);
+      if (d < bd && ok(x, z)) {
+        bd = d;
+        best = { x, z };
+      }
+    }
+  return best ?? want;
 }
 
 /** Segment p→q against an axis-aligned box: the fraction along the segment where it enters, or null. */
@@ -74,6 +97,9 @@ export function runCase(valley: Valley, field: FieldApi, getHunt: () => Hunt | n
   const ctx: CaseCtx = { scene, evidence: [], done: [], seen: 0, exposure: 0, rangersHere: false };
   const view = new CaseView(terrain.heightAt);
   valley.add(view.group);
+  // People are warm bodies: white in the thermal optic on night cases.
+  valley.add(view.peopleGroup);
+  valley.warm.push(view.peopleGroup);
   const restoreTrees = valley.treeField.clearNear(o.origin.x, o.origin.z, 90);
   const log = (text: string) => getHunt()?.say(text);
   // Shots and loud work near the scene reach the watchers.
@@ -137,7 +163,8 @@ export function runCase(valley: Valley, field: FieldApi, getHunt: () => Hunt | n
   };
   const nextAction = (p: Prop): 'scale' | 'free' | 'camera' | 'close-gate' | null => {
     if (p.kind === 'gate') return p.closed ? null : 'close-gate';
-    if (p.kind !== 'snare') return p.scale ? null : 'scale';
+    // Camera traps watch the places people come back to: snares, baits, plots, the census camera, crates.
+    if (p.kind !== 'snare' && !['bait', 'plot', 'census-cam', 'crate'].includes(p.kind)) return p.scale ? null : 'scale';
     if (!p.scale && !p.disturbed) return 'scale';
     if (p.caught === 'alive' && !p.freed) return 'free';
     if (!p.camera && !p.disturbed) return 'camera';
@@ -372,6 +399,7 @@ export function runCase(valley: Valley, field: FieldApi, getHunt: () => Hunt | n
       untap.forEach((f) => f());
       field.noise = origNoise;
       valley.remove(view.group);
+      valley.remove(view.peopleGroup);
       view.dispose();
       restoreTrees();
       $('valley').classList.remove('case');
