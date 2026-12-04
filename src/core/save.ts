@@ -2,6 +2,7 @@ import { normalizeBook, type DataBook } from '../sim/databook';
 import { normalizeConditions, type Conditions } from '../sim/weather';
 import { newJournal, normalizeJournal, type Journal } from '../sim/observe';
 import type { Ammo } from '../content/gear';
+import type { Reliability } from '../sim/aispotter';
 import { normalizeSeason, type SeasonState } from '../sim/season';
 import { newBench, normalizeBench, type BenchState } from '../sim/bench';
 import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
@@ -11,7 +12,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -25,7 +26,7 @@ export interface SaveData {
   createdAt: string;
   updatedAt: string;
   profile: { name: string };
-  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string; conditions: Conditions; ammo: Ammo };
+  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string; conditions: Conditions; ammo: Ammo; spotter: Reliability };
   stats: { sessions: number; lastExportAt: string | null };
   /** The player's own observed corrections, per rifle (v2). */
   dataBook: DataBook;
@@ -60,7 +61,7 @@ export function newSave(now: Date = new Date()): SaveData {
     createdAt: iso,
     updatedAt: iso,
     profile: { name: 'Marksman' },
-    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard' },
+    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off' },
     stats: { sessions: 0, lastExportAt: null },
     dataBook: {},
     academy: [],
@@ -170,6 +171,12 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
       if (typeof r.leadShots !== 'number') r.leadShots = 0;
     }
   },
+  // v14 -> v15 (0.37.0): the AI spotter for solo hunts, off until the player picks one.
+  14: (d) => {
+    const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
+    if (typeof s.spotter !== 'string') s.spotter = 'off';
+    d.settings = s;
+  },
 };
 
 export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
@@ -232,6 +239,7 @@ function normalize(d: AnyRecord): SaveData {
       district: pickOne(s.district, ['pine-ridge', 'marsh-flats', 'canyon-rim', 'winter-valley'] as const, 'pine-ridge'),
       conditions: normalizeConditions(s.conditions),
       ammo: pickOne(s.ammo, ['standard', 'lead-free'] as const, 'standard'),
+      spotter: pickOne(s.spotter, ['off', 'steady', 'fair', 'shaky'] as const, 'off'),
     },
     stats: {
       sessions: Math.floor(pickNum(st.sessions, 0, 0)),

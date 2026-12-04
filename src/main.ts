@@ -51,6 +51,14 @@ rifleSelect.addEventListener('change', () => {
   store.write(save);
 });
 // Ammunition (plan part 5.10): lead-free is a sidegrade with its own drop; lead left in remains poisons raptors.
+// The AI spotter (plan part 6.3): a voice beside a solo shooter, with a reliability setting.
+const spotterSelect = $<HTMLSelectElement>('spotter');
+spotterSelect.value = save.settings.spotter;
+spotterSelect.addEventListener('change', () => {
+  const v = spotterSelect.value;
+  save.settings.spotter = v === 'steady' || v === 'fair' || v === 'shaky' ? v : 'off';
+  store.write(save);
+});
 const ammoSelect = $<HTMLSelectElement>('ammo');
 ammoSelect.value = save.settings.ammo;
 ammoSelect.addEventListener('change', () => {
@@ -193,6 +201,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   let k: ReturnType<typeof contracts.runContract> | null = null;
   // Co-op (plan part 6.1): the host shoots; the spotter's browser builds the same valley from this outing.
   let coop: import('./game/coop').Coop | null = null;
+  let ai: import('./game/aispotter').AiSpotterView | null = null;
   const coopMod = mode?.coop ? await import('./game/coop') : null;
   mode?.coop?.send({ t: 'start', s: { district: D.id, seed, conditions: save.settings.conditions, rifle: save.settings.rifle, ammo: save.settings.ammo } });
   const v = new Valley($<HTMLCanvasElement>('view'), {
@@ -216,6 +225,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
       h?.frame(dt);
       k?.frame(dt);
       coop?.frame(dt);
+      ai?.frame(dt);
     },
   });
   valley = v;
@@ -266,10 +276,22 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   const { highSeats } = await import('./sim/hide');
   const seats = course ? [] : highSeats(field.herd.groups.map((g) => g.home), v.eye);
   const observe = !!mode?.observe;
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats, onFire: (f) => coop?.fired(f) });
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats, onFire: (f) => {
+      coop?.fired(f);
+      ai?.fired(f);
+    } });
   if (coopMod && mode?.coop) {
     coop = coopMod.runCoopShooter(v, field, mode.coop, (t) => h?.say(t));
     h.say('Co-op: you shoot. Your spotter calls target, range, wind and the shot; 1 tally, 2 no tally, 3 ready. Their mark shows as a yellow caret in your scope.');
+  }
+  // The AI spotter: solo hunts, contracts and season outings with a rifle (not darts, the course or co-op).
+  const spot = save.settings.spotter;
+  if (spot !== 'off' && !mode?.coop && !observe && !course && !season?.dart) {
+    const [{ runAiSpotter }, gear] = await Promise.all([import('./game/aispotter'), import('./content/gear')]);
+    const base = gear.withAmmo(gear.RIFLES[save.settings.rifle], save.settings.ammo);
+    const hh = h;
+    ai = runAiSpotter(v, { seed, reliability: spot, rifle: { ...base, muzzleVelocity: base.muzzleVelocity * weather.mvFactor }, purist: save.settings.assist === 'purist', aimed: () => hh.aimed() });
+    (window as Window & { __ridgewatchAi?: unknown }).__ridgewatchAi = ai;
   }
   if (observe) h.say('Observation: a camera instead of the rifle. Fire takes a photograph of what is in the middle of the view. Count, photograph, learn.');
   if (course) h.say(course.intro);
@@ -299,6 +321,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
       renderJournal();
     }
     coop?.dispose();
+    ai?.dispose();
     mode?.coop?.close();
     k?.dispose();
     h?.dispose();

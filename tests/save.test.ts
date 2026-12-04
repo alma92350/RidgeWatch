@@ -17,8 +17,8 @@ class MemoryStore implements KeyValueStore {
 describe('saves', () => {
   it('starts at the current version with the standard assist tier', () => {
     const s = newSave();
-    expect(SAVE_VERSION).toBe(14);
-    expect(s.version).toBe(14);
+    expect(SAVE_VERSION).toBe(15);
+    expect(s.version).toBe(SAVE_VERSION);
     expect(s.settings.assist).toBe('standard');
   });
 
@@ -50,7 +50,7 @@ describe('saves', () => {
     const r = deserialize(JSON.stringify(junk));
     if (!r.ok) throw new Error('should load');
     expect(r.save.profile.name).toBe('Marksman');
-    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard' });
+    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off' });
     expect(r.save.stats).toEqual({ sessions: 0, lastExportAt: null });
   });
 
@@ -75,10 +75,10 @@ describe('saves', () => {
     const v1 = { version: 1, createdAt: '2026-11-29T00:00:00.000Z', profile: { name: 'Alder' }, settings: { assist: 'purist', quality: 'low', reducedMotion: true, sound: false }, stats: { sessions: 4, lastExportAt: null } };
     const r = deserialize(JSON.stringify(v1));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(14);
+    expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.profile.name).toBe('Alder');
     expect(r.save.academy).toEqual([]);
-    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard' });
+    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off' });
     expect(r.save.stats.sessions).toBe(4);
     expect(r.save.dataBook).toEqual({});
   });
@@ -87,7 +87,7 @@ describe('saves', () => {
     const v2 = { version: 2, settings: { assist: 'guided', rifle: 'cairn', optic: 'thrush' }, dataBook: {} };
     const r = deserialize(JSON.stringify(v2));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.settings).toMatchObject({ assist: 'guided', rifle: 'cairn', optic: 'thrush', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard' });
+    expect(r.save.settings).toMatchObject({ assist: 'guided', rifle: 'cairn', optic: 'thrush', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off' });
     const junk = deserialize(JSON.stringify({ version: 3, settings: { keys: { stance: 'KeyV', 'x y': 'KeyA', breath: '<b>' } }, academy: ['zero', 'zero', 42, 'BAD ID'] }));
     expect(junk.ok && junk.save.academy).toEqual(['zero']);
     expect(junk.ok && junk.save.settings.keys).toEqual({ stance: 'KeyV' });
@@ -97,7 +97,7 @@ describe('saves', () => {
     const v4 = { version: 4, academy: ['zero', 'trigger'], settings: { assist: 'purist' } };
     const r = deserialize(JSON.stringify(v4));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(14);
+    expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.academy).toEqual(['zero', 'trigger']);
     expect(r.save.contracts).toEqual([]);
     const good = { id: 'c1-0', title: 'Pine Ridge: thin the deer', at: '2026-11-30T06:00:00.000Z', grade: 'B', score: 78, filled: 1, allowed: 1, violations: [] };
@@ -110,7 +110,7 @@ describe('saves', () => {
     const v5 = { version: 5, contracts: [{ id: 'c1-0', title: 'T', at: '', grade: 'A', score: 90, filled: 1, allowed: 1, violations: [] }] };
     const r = deserialize(JSON.stringify(v5));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(14);
+    expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.contracts.length).toBe(1);
     expect(r.save.season).toBeNull();
     const s = newSave();
@@ -128,7 +128,7 @@ describe('saves', () => {
     v6season.history = (v6season.history as Array<Record<string, unknown>>).map(({ deerEst, boarEst, impactPlot, funds, ...rest }) => (void [deerEst, boarEst, impactPlot, funds], rest));
     const r = deserialize(JSON.stringify({ version: 6, season: v6season }));
     if (!r.ok || !r.save.season) throw new Error('should load');
-    expect(r.save.version).toBe(14);
+    expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.season.district).toEqual(s.district);
     expect(r.save.season.plan).toEqual(s.plan);
     expect(r.save.season.methods).toEqual([]);
@@ -145,7 +145,7 @@ describe('saves', () => {
     v7.history = (v7.history as Array<Record<string, unknown>>).map(({ missing, ...rest }) => (void missing, rest));
     const r = deserialize(JSON.stringify({ version: 7, season: v7 }));
     if (!r.ok || !r.save.season) throw new Error('should load');
-    expect(r.save.version).toBe(14);
+    expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.season.moved).toEqual({ deer: { f: [0, 0, 0, 0], m: [0, 0, 0, 0] }, boar: { f: [0, 0, 0, 0], m: [0, 0, 0, 0] } });
     expect(r.save.season.history[0]?.missing).toBe(0);
     expect(r.save.season.district).toEqual(s.district);
@@ -154,7 +154,7 @@ describe('saves', () => {
   it('migrates a v8 save to v9: adds the Quiet Bench with no Exposure; cleans bad case files', () => {
     const r = deserialize(JSON.stringify({ version: 8, academy: ['zero'] }));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(14);
+    expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.bench).toEqual({ exposure: 0, cases: {} });
     expect(r.save.academy).toEqual(['zero']);
     const junk = deserialize(JSON.stringify({ version: 9, bench: { exposure: 250, cases: { 'snare-1': { status: 'closed', score: 81, attempts: 2 }, 'BAD ID!': {}, x: { status: 'weird', score: 'a' } } } }));
@@ -163,7 +163,7 @@ describe('saves', () => {
 
   it('migrates a v9 save to v10: the scope key toggles by default; a saved choice is kept', () => {
     const r = deserialize(JSON.stringify({ version: 9, settings: { assist: 'purist' } }));
-    expect(r.ok && r.save.version).toBe(14);
+    expect(r.ok && r.save.version).toBe(SAVE_VERSION);
     expect(r.ok && r.save.settings.scopeToggle).toBe(true);
     expect(r.ok && r.save.settings.assist).toBe('purist');
     const hold = deserialize(JSON.stringify({ version: 10, settings: { scopeToggle: false } }));
@@ -172,7 +172,7 @@ describe('saves', () => {
 
   it('migrates a v10 save to v11: the valley is Pine Ridge; a saved valley is kept, an unknown one is not', () => {
     const r = deserialize(JSON.stringify({ version: 10, settings: { scopeToggle: false } }));
-    expect(r.ok && r.save.version).toBe(14);
+    expect(r.ok && r.save.version).toBe(SAVE_VERSION);
     expect(r.ok && r.save.settings.district).toBe('pine-ridge');
     expect(r.ok && r.save.settings.scopeToggle).toBe(false);
     const w = deserialize(JSON.stringify({ version: 11, settings: { district: 'winter-valley' } }));
@@ -190,7 +190,7 @@ describe('saves', () => {
     delete v11.permitWolves;
     const r = deserialize(JSON.stringify({ version: 11, season: v11 }));
     if (!r.ok || !r.save.season) throw new Error('should load');
-    expect(r.save.version).toBe(14);
+    expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.season.predators).toEqual({ tools: { guard: false, fence: false, attractants: false }, attacks: [], permit: false, permitUsed: false });
     expect(r.save.season.wolvesTaken).toBe(0);
     expect(r.save.season.district).toEqual(s.district);
@@ -202,7 +202,7 @@ describe('saves', () => {
     delete s.disease;
     const r = deserialize(JSON.stringify({ version: 12, settings: { district: 'marsh-flats' }, season: s }));
     if (!r.ok || !r.save.season) throw new Error('should load');
-    expect(r.save.version).toBe(14);
+    expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.settings.conditions).toBe('dawn');
     expect(r.save.settings.district).toBe('marsh-flats');
     expect(r.save.season.disease.outbreak).toBe(false);
@@ -216,12 +216,24 @@ describe('saves', () => {
     delete s.leadShots;
     const r = deserialize(JSON.stringify({ version: 13, settings: { conditions: 'rain' }, season: s }));
     if (!r.ok || !r.save.season) throw new Error('should load');
-    expect(r.save.version).toBe(14);
+    expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.settings.ammo).toBe('standard');
     expect(r.save.settings.conditions).toBe('rain');
     expect(r.save.journal).toEqual({ photos: 0, classes: [], best: 0 });
     expect(r.save.season.raptors).toBe(0.8);
     expect(r.save.season.leadShots).toBe(0);
+  });
+
+  it('migrates a v14 save to v15: the AI spotter starts off; a chosen one is kept', () => {
+    const r = deserialize(JSON.stringify({ version: 14, settings: { ammo: 'lead-free' } }));
+    if (!r.ok) throw new Error('should load');
+    expect(r.save.version).toBe(15);
+    expect(r.save.settings.spotter).toBe('off');
+    expect(r.save.settings.ammo).toBe('lead-free');
+    const kept = deserialize(JSON.stringify({ version: 15, settings: { spotter: 'shaky' } }));
+    expect(kept.ok && kept.save.settings.spotter).toBe('shaky');
+    const bad = deserialize(JSON.stringify({ version: 15, settings: { spotter: 'psychic' } }));
+    expect(bad.ok && bad.save.settings.spotter).toBe('off');
   });
 
   it('keeps a valid data book and drops malformed rows', () => {
