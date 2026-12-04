@@ -86,3 +86,20 @@ export const OPTICS: Record<OpticSpec['id'], OpticSpec> = {
   lark: { id: 'lark', name: 'Lark', blurb: 'First focal plane: marks true at every magnification, thin at low power.', plane: 'ffp', refMag: 10, weight: 1 },
   thrush: { id: 'thrush', name: 'Thrush', blurb: 'Second focal plane: a bold reticle whose marks are true only at 10×.', plane: 'sfp', refMag: 10, weight: 1.8 },
 };
+
+/** Ammunition (plan part 5.10; RW-38): an optional lead-free sidegrade, not an upgrade. */
+export type Ammo = 'standard' | 'lead-free';
+
+export const AMMO: Record<Ammo, { label: string; note: string }> = {
+  standard: { label: 'Standard (lead core)', note: 'The usual load. Lead fragments in remains left for scavengers can poison birds of prey.' },
+  'lead-free': { label: 'Lead-free (copper)', note: 'Lighter and faster at the muzzle, but sheds speed sooner: a slightly different drop at long range. Nothing toxic left behind.' },
+};
+
+/**
+ * The rifle with its load: lead-free is about 3% faster at the muzzle and about 8% draggier, so it shoots a
+ * touch flatter out to the middle ranges and drops a little more at the far end. Zero again at 100 m.
+ * Gameplay values, not load data.
+ */
+export function withAmmo(r: RifleSpec, ammo: Ammo): RifleSpec {
+  return ammo === 'lead-free' ? { ...r, muzzleVelocity: r.muzzleVelocity * 1.03, dragK: r.dragK * 1.08 } : r;
+}

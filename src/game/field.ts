@@ -23,7 +23,7 @@ export interface FieldApi {
   dispose(): void;
 }
 
-export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hour: number; lake: number | null; posture?: () => number; wariness?: number; wild?: WildPlan; weather?: Weather }): FieldApi {
+export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hour: number; lake: number | null; posture?: () => number; wariness?: number; wild?: WildPlan; weather?: Weather; cover?: (eye: { x: number; z: number }, speed: number) => { sight: number; scent: number } }): FieldApi {
   const start = valley.eye;
   const herd = spawnHerd(o.seed, valley.terrainModel, start, o.plan, o.hour, o.lake);
   herd.wariness = o.wariness ?? 1;
@@ -54,7 +54,9 @@ export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hou
         const eye = valley.eye;
         const speed = Math.hypot(eye.x - last.x, eye.z - last.z) / acc;
         if (speed > 1) noises.push({ x: eye.x, z: eye.z, loudness: speed > 5 ? 0.08 : 0.025 });
-        const stim = { eye, speed, posture: o.posture ? o.posture() : 1, glint: valley.glint, noises: noises.splice(0), predators: wolvesAt(wild), sightMul: o.weather?.sightMul, hearMul: o.weather?.hearMul, scentMul: o.weather?.scentMul };
+        // A hide breaks up the outline and a high seat lifts the scent (RW-31), on top of the weather.
+        const c = o.cover?.(eye, speed) ?? { sight: 0, scent: 0 };
+        const stim = { eye, speed, posture: o.posture ? o.posture() : 1, glint: valley.glint, noises: noises.splice(0), predators: wolvesAt(wild), sightMul: (o.weather?.sightMul ?? 1) * (1 - c.sight), hearMul: o.weather?.hearMul, scentMul: (o.weather?.scentMul ?? 1) * (1 - c.scent) };
         stepHerd(herd, acc, stim, valley.terrainModel, valley.wind);
         stepWild(wild, acc, stim, valley.terrainModel, valley.wind);
         last = eye;

@@ -87,12 +87,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 13 && saved.stats.sessions >= 1, `${name}: save written (v13, sessions counted)`);
+  check(saved.version === 14 && saved.stats.sessions >= 1, `${name}: save written (v14, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 13, `${name}: export is a tagged v13 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 14, `${name}: export is a tagged v14 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -689,6 +689,25 @@ for (const [name, ctxOpts] of [
   await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
   await page.click('#back');
   await page.selectOption('#conditions', 'dawn');
+
+  // Observation mode (plan part 5.10): a camera instead of a rifle; photographs go into the field journal.
+  await page.selectOption('#ammo', 'lead-free');
+  await page.click('#observe-btn');
+  await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
+  // A frame can miss (the animal steps behind a tree): refocus and try again, up to four frames.
+  for (let i = 0; i < 4; i++) {
+    await page.evaluate((k) => { window.__ridgewatchField.focus(k); window.__ridgewatchDebug.setScope(true, 8); }, i);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { window.__ridgewatchHunt.trigger(true); window.__ridgewatchHunt.trigger(false); });
+    if (await page.evaluate(() => window.__ridgewatchHunt.photos.some((p) => p.id !== 'none'))) break;
+  }
+  const obs = await page.evaluate(() => ({ hud: document.getElementById('range-rifle').textContent, photos: window.__ridgewatchHunt.photos.length, shots: window.__ridgewatchHunt.events.filter((e) => e.kind === 'shot').length }));
+  check(/^Camera/.test(obs.hud) && obs.photos >= 1 && obs.shots === 0, `${name}: observation mode photographs and never fires (${obs.hud})`);
+  await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
+  await page.click('#back');
+  const journal = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
+  check(journal.journal.photos >= 1 && journal.settings.ammo === 'lead-free', `${name}: the field journal and the lead-free choice are saved (${journal.journal.photos} photo, ${journal.journal.classes.join(', ') || 'no class'})`);
+  await page.selectOption('#ammo', 'standard');
 
   // Readability test (spike B): one animal answered with the real buttons, the rest by script, then results.
   await page.click('#read-btn');

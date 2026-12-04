@@ -1,4 +1,4 @@
-import { OPTICS, RIFLES, type OpticSpec, type RifleSpec } from '../content/gear';
+import { OPTICS, RIFLES, withAmmo, type Ammo, type OpticSpec, type RifleSpec } from '../content/gear';
 import { coldBoreAverage, recordColdBore, recordHit, rows as bookRows, type DataBook } from '../sim/databook';
 import { mirage, mirageVisible, parallaxError } from '../sim/optics';
 import { aimPoint } from '../sim/guided';
@@ -27,6 +27,8 @@ export const RANGE_HINT = 'Click to aim · right mouse or {scope}: scope · whee
 
 export interface RangeOptions {
   rifle: RifleSpec['id'];
+  /** The load (plan part 5.10): lead-free drops a little differently, so its range card differs. */
+  ammo?: Ammo;
   assist: AssistTier;
   sound?: boolean;
   optic?: OpticSpec['id'];
@@ -119,7 +121,7 @@ export interface RangeApi {
 }
 
 export function runRange(valley: Valley, o: RangeOptions): RangeApi {
-  const rifle = RIFLES[o.rifle];
+  const rifle = withAmmo(RIFLES[o.rifle], o.ammo ?? 'standard');
   const optic = OPTICS[o.optic ?? 'lark'];
   valley.setOptic(optic);
   let book: DataBook = o.book ?? {};
