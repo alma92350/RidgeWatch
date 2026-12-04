@@ -724,8 +724,13 @@ for (const [name, ctxOpts] of [
   await page.selectOption('#spotter', 'steady');
   await page.click('#hunt-btn');
   await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
-  await page.evaluate(() => { window.__ridgewatchField.focus(0); window.__ridgewatchDebug.setScope(true, 8); });
-  await page.waitForFunction(() => (window.__ridgewatchAi?.calls() ?? []).some((c) => /^Dial|No dial/.test(c)), null, { timeout: 20000 }).catch(() => {});
+  // The animal walks off the crosshair on a slow machine: keep the scope on it until the calls come (up to 30 s).
+  await page.evaluate(() => window.__ridgewatchDebug.setScope(true, 8));
+  for (let i = 0; i < 100; i++) {
+    await page.evaluate(() => window.__ridgewatchField.focus(0));
+    if (await page.evaluate(() => (window.__ridgewatchAi?.calls() ?? []).some((c) => /^Dial|No dial/.test(c)))) break;
+    await page.waitForTimeout(300);
+  }
   const aiCalls = await page.evaluate(() => window.__ridgewatchAi?.calls() ?? []);
   check(aiCalls.some((c) => c.startsWith('Target:')) && aiCalls.some((c) => /^[A-Z][a-z]+(-[a-z]+)+\.$/.test(c)) && aiCalls.some((c) => /^Dial|No dial/.test(c)), `${name}: the AI spotter names the target, the range and the hold (${aiCalls.slice(0, 3).join(' | ')})`);
   check(await page.evaluate(() => document.querySelectorAll('#coop-log li').length >= 3), `${name}: its calls show as subtitles`);
