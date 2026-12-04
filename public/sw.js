@@ -4,7 +4,9 @@
 const CACHE = 'ridgewatch-v1';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg'])));
+  // The four district packs (heightmaps, ~0.5 MB each) are cached at install, so every valley plays offline.
+  const districts = ['pine-ridge', 'marsh-flats', 'canyon-rim', 'winter-valley'].flatMap((d) => [`./districts/${d}.bin`, `./districts/${d}.json`]);
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg', ...districts])));
   self.skipWaiting();
 });
 

@@ -8,7 +8,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -22,7 +22,7 @@ export interface SaveData {
   createdAt: string;
   updatedAt: string;
   profile: { name: string };
-  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean };
+  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string };
   stats: { sessions: number; lastExportAt: string | null };
   /** The player's own observed corrections, per rifle (v2). */
   dataBook: DataBook;
@@ -55,7 +55,7 @@ export function newSave(now: Date = new Date()): SaveData {
     createdAt: iso,
     updatedAt: iso,
     profile: { name: 'Marksman' },
-    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true },
+    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge' },
     stats: { sessions: 0, lastExportAt: null },
     dataBook: {},
     academy: [],
@@ -124,6 +124,12 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
     if (typeof s.scopeToggle !== 'boolean') s.scopeToggle = true;
     d.settings = s;
   },
+  // v10 -> v11 (0.30.0): the valley chosen for the practice hunt and the field course.
+  10: (d) => {
+    const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
+    if (typeof s.district !== 'string') s.district = 'pine-ridge';
+    d.settings = s;
+  },
 };
 
 export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
@@ -183,6 +189,7 @@ function normalize(d: AnyRecord): SaveData {
       keys: cleanKeys(s.keys),
       gyro: pickBool(s.gyro, base.settings.gyro),
       scopeToggle: pickBool(s.scopeToggle, base.settings.scopeToggle),
+      district: pickOne(s.district, ['pine-ridge', 'marsh-flats', 'canyon-rim', 'winter-valley'] as const, 'pine-ridge'),
     },
     stats: {
       sessions: Math.floor(pickNum(st.sessions, 0, 0)),

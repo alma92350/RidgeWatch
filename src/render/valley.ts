@@ -3,6 +3,7 @@ import { lookout, makeTerrain, raycastTerrain, type Terrain, type Vec3 } from '.
 import { makeWind, windGrid, type WindField } from '../sim/wind';
 import { reticleSvg, unitsPerMrad } from './reticle';
 import { makeSky, makeWater, Mist } from './sky';
+import type { DistrictLook } from '../sim/district';
 import { markSpacing } from '../sim/optics';
 import { Grass, Trees } from './foliage';
 import { DEFAULT_GOVERNOR, FrameGovernor } from './governor';
@@ -41,6 +42,8 @@ export interface ValleyOptions {
   statsHidden?: boolean;
   /** The wind; a gentle default when absent. Grass reads it through a texture. */
   wind?: WindField;
+  /** The district's look (colours, trees, grass, sky, water): Pine Ridge's when absent. */
+  look?: DistrictLook;
   /** Key held for the scope (remappable; default Z). */
   scopeKey?: string;
   /** The scope key toggles the scope (press to raise, press again to lower) instead of holding it. */
@@ -122,7 +125,10 @@ export class Valley {
     this.scope = new Scope(this.spec.scopeBackend, this.spec.lensSize);
 
     const dawn = opts.lighting === 'dawn';
+    const look = opts.look;
     const sky = new THREE.Color(dawn ? 0xd8b996 : 0xa9c2cf);
+    // Each district tints the sky: half its own colour over the light of the hour.
+    if (look) sky.lerp(new THREE.Color(look.sky), dawn ? 0.35 : 0.8);
     this.scene.background = sky;
     this.scene.fog = new THREE.Fog(sky, dawn ? 450 : 500, this.spec.viewDistance);
     this.camera.far = this.spec.viewDistance + 200;
@@ -134,13 +140,13 @@ export class Valley {
     this.scene.add(makeSky(sky.clone(), new THREE.Color(dawn ? 0x7d93ad : 0x5f86b4), sun.position, this.spec.viewDistance + 100));
 
     this.terrain = opts.terrain ?? makeTerrain(opts.seed);
-    this.terrainView = new TerrainView(this.terrain, this.spec.terrainFinest);
+    this.terrainView = new TerrainView(this.terrain, this.spec.terrainFinest, look);
     this.scene.add(this.terrainView.group);
-    this.trees = new Trees(this.terrain, this.spec.trees, opts.seed, this.spec.treeCellM, opts.keepOut);
+    this.trees = new Trees(this.terrain, Math.round(this.spec.trees * (look?.trees ?? 1)), opts.seed, this.spec.treeCellM, opts.keepOut);
     this.scene.add(this.trees.group);
-    this.grass = new Grass(this.terrain, this.spec.grass, this.spec.grassRadius, opts.seed, opts.keepOut);
+    this.grass = new Grass(this.terrain, Math.round(this.spec.grass * (look?.grass2 ?? 1)), this.spec.grassRadius, opts.seed, opts.keepOut);
     this.wind = opts.wind ?? makeWind(opts.seed, this.terrain, { speed: 3, toward: 1.2, gustiness: 0.5, hour: 14 });
-    if (opts.water != null) this.scene.add(makeWater(opts.water, this.terrain.size));
+    if (opts.water != null) this.scene.add(makeWater(opts.water, this.terrain.size, look?.water, look ? look.snowLine < 0 : false));
     if (dawn) {
       this.mist = new Mist(this.terrain, opts.seed);
       this.scene.add(this.mist.group);

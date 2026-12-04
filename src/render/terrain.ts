@@ -22,15 +22,26 @@ interface Chunk {
   level: number;
 }
 
-const GRASS = new THREE.Color(0x4f6b3a);
-const DRY = new THREE.Color(0x8a8452);
-const ROCK = new THREE.Color(0x6f6a62);
-const SNOW = new THREE.Color(0xd9ddd6);
+/** Ground colours (a district's look, plan parts 5.1–5.3). Defaults are Pine Ridge's. */
+export interface GroundPalette {
+  grass: number;
+  dry: number;
+  rock: number;
+  snow: number;
+  snowLine: number;
+  dryFrom: number;
+}
+const PINE: GroundPalette = { grass: 0x4f6b3a, dry: 0x8a8452, rock: 0x6f6a62, snow: 0xd9ddd6, snowLine: 300, dryFrom: 120 };
+
+function palette(p: GroundPalette) {
+  return { grass: new THREE.Color(p.grass), dry: new THREE.Color(p.dry), rock: new THREE.Color(p.rock), snow: new THREE.Color(p.snow), snowLine: p.snowLine, dryFrom: p.dryFrom };
+}
+let PAL = palette(PINE);
 
 function colourAt(h: number, ny: number, out: THREE.Color): THREE.Color {
-  out.copy(GRASS).lerp(DRY, THREE.MathUtils.clamp((h - 120) / 120, 0, 1));
-  out.lerp(ROCK, THREE.MathUtils.clamp((0.86 - ny) / 0.16, 0, 1));
-  return out.lerp(SNOW, THREE.MathUtils.clamp((h - 300) / 40, 0, 1) * THREE.MathUtils.clamp((ny - 0.7) / 0.2, 0, 1));
+  out.copy(PAL.grass).lerp(PAL.dry, THREE.MathUtils.clamp((h - PAL.dryFrom) / 120, 0, 1));
+  out.lerp(PAL.rock, THREE.MathUtils.clamp((0.86 - ny) / 0.16, 0, 1));
+  return out.lerp(PAL.snow, THREE.MathUtils.clamp((h - PAL.snowLine) / 40, 0, 1) * THREE.MathUtils.clamp((ny - 0.7) / 0.2, 0, 1));
 }
 
 function chunkGeometry(t: Terrain, x0: number, z0: number, segs: number): { geo: THREE.BufferGeometry; error: number } {
@@ -134,7 +145,8 @@ export class TerrainView {
   /** Number of chunks shown at each level in the last update (for the debug overlay). */
   readonly levels = [0, 0, 0, 0];
 
-  constructor(private readonly terrain: Terrain, private readonly finest = 0) {
+  constructor(private readonly terrain: Terrain, private readonly finest = 0, look: GroundPalette = PINE) {
+    PAL = palette(look);
     const half = terrain.size / 2;
     const per = Math.round(terrain.size / CHUNK_M);
     for (let cz = 0; cz < per; cz++) {

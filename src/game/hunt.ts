@@ -52,6 +52,8 @@ export interface HuntOptions {
   dart?: { purpose: Purpose; warm: boolean };
   /** A Quiet Bench case (Phase 4): the safety lock, props to hit, actions at props. */
   caseHooks?: CaseHooks;
+  /** The valley's name for the HUD (Pine Ridge when absent). */
+  place?: string;
   /** The field course: cardboard targets instead of animals. */
   course?: CourseHooks;
   /** Something extra to do with E in an ordinary hunt (a field clue that opens a case). */
@@ -124,7 +126,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
 
   $('valley').classList.add('range', 'hunt');
   $('range-hud').hidden = false;
-  const rifleLine = () => ($('range-rifle').textContent = dartMode ? `Wren dart rifle · ${PURPOSE_LABEL[dartMode.purpose]} · dose ${dose}` : `${rifle.name} · Pine Ridge`);
+  const rifleLine = () => ($('range-rifle').textContent = dartMode ? `Wren dart rifle · ${PURPOSE_LABEL[dartMode.purpose]} · dose ${dose}` : `${rifle.name} · ${o.place ?? 'Pine Ridge'}`);
   rifleLine();
   $('valley').classList.toggle('dart', !!dartMode);
   $('t-dose').textContent = `Dose ${dose}`;
