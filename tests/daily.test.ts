@@ -38,6 +38,19 @@ describe('Daily Contract (plan part 6.5; RW-18)', () => {
     expect(decodeDaily('hello')).toBeNull();
   });
 
+  it('marks a result played with a steadier aim (comfort settings), and still reads older codes', () => {
+    const r: DailyResult = { day: '2026-12-04', grade: 'B', score: 81, filled: 1, allowed: 1, tier: 'standard', tries: 2, comfort: true };
+    const code = encodeDaily(r);
+    expect(code).toMatch(/-STDC-T2-/);
+    expect(decodeDaily(code)).toEqual(r);
+    expect(decodeDaily(code.replace('STDC', 'STD'))).toBeNull();
+    const plain = { ...r };
+    delete plain.comfort;
+    expect(decodeDaily(encodeDaily(plain))).toEqual(plain);
+    expect(compareLine(r, null)).toContain('steadier aim');
+    expect(compareLine(r, { ...plain, score: 90 })).toContain('comfort settings');
+  });
+
   it('compares a friend\'s result with yours, naming the tiers', () => {
     const friend: DailyResult = { day: '2026-12-04', grade: 'B', score: 76, filled: 1, allowed: 1, tier: 'purist', tries: 2 };
     expect(compareLine(friend, null)).toContain('best of 2 tries');

@@ -193,6 +193,24 @@
           <label class="select"><input type="checkbox" id="scope-toggle" /> Scope key toggles (press once to raise the scope, again to lower it). Off: hold the key.</label>
         </div>
         <p class="note">Assists change what you are shown, never where the bullet goes.</p>
+        <details id="comfort">
+          <summary>Comfort and accessibility</summary>
+          <div class="row">
+            <label class="select">Preset
+              <select id="comfort-preset">
+                <option value="standard">Standard</option>
+                <option value="comfortable">Comfortable (less sway, longer hold, steady view, VR vignette)</option>
+                <option value="custom" disabled>Custom</option>
+              </select>
+            </label>
+            <label class="select">Aim sway <input type="range" id="comfort-sway" min="50" max="100" step="5" aria-describedby="comfort-sway-val" /> <span id="comfort-sway-val">100%</span></label>
+            <label class="select">Steady breath hold <input type="range" id="comfort-hold" min="3" max="6" step="0.5" aria-describedby="comfort-hold-val" /> <span id="comfort-hold-val">3 s</span></label>
+            <label class="select"><input type="checkbox" id="comfort-steady" /> Steady view: the reticle sways, the picture stays still</label>
+            <label class="select"><input type="checkbox" id="comfort-contrast" /> High-contrast reticle</label>
+            <label class="select"><input type="checkbox" id="comfort-vignette" /> VR: a fixed dark edge on the view</label>
+          </div>
+          <p class="note">Less sway or a longer hold makes the shot easier: a Daily Contract code shows it with a C after the tier.</p>
+        </details>
         <details id="controls">
           <summary>Controls (PC keys)</summary>
           <table id="controls-table"></table>

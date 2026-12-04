@@ -382,3 +382,7 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #captions div { background: #000b; color: #fff; font-size: 0.85rem; font-style: italic; border-radius: 6px; padding: 3px 10px; text-align: center; }
 /* French words are longer: the round touch buttons take a smaller label. */
 html[lang='fr'] #t-walk, html[lang='fr'] #t-bino, html[lang='fr'] #t-scope { font-size: 0.72rem; letter-spacing: -0.01em; }
+
+/* High-contrast reticle (plan part 7.4): a light halo around the black lines, readable on dark ground. */
+#reticle.contrast { filter: drop-shadow(0 0 0.6px #fff) drop-shadow(0 0 0.6px #fff) drop-shadow(0 0 1.2px #ffe600); }
+#aimdot.contrast { outline: 2px solid #fff; }

@@ -10,8 +10,8 @@ const { chromium } = require('playwright');
 let server;
 let base = process.argv[2];
 if (!base) {
-  server = spawn('npx', ['vite', 'preview', '--port', '4334', '--strictPort'], { stdio: 'ignore' });
-  base = 'http://localhost:4334/';
+  server = spawn('npx', ['vite', 'preview', '--port', '4337', '--strictPort'], { stdio: 'ignore' });
+  base = 'http://localhost:4337/';
   await new Promise((r) => setTimeout(r, 2500));
 }
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

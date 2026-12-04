@@ -2,6 +2,21 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.44.0 — 2026-12-04
+
+Phase 7, part 7.4: **comfort and accessibility.** It's in Settings, under "Comfort and accessibility".
+
+- **Presets:** Standard, or Comfortable. Comfortable gives half the sway, a 6-second steady hold, the steady view and the VR vignette.
+- **Aim sway** from 50 to 100%, and a **steady breath hold** from 3 to 6 seconds.
+  - These make the shot easier, so a Daily Contract code shows them with a C after the tier (for example `STDC`).
+  - Friends comparing codes are told when one of them had a steadier aim. Older codes still read.
+- **Steady view:** behind the scope, the reticle sways across a still picture instead of the whole picture moving. The bullet goes where the reticle is, as before.
+- **High-contrast reticle:** a light halo around the lines, readable on dark ground (on screen and in the headset).
+- **VR: a fixed dark edge** on the view, for players who feel motion in a headset.
+- **Keyboard:** a test now checks that Tab reaches every main button and that each focused control shows a focus ring.
+- The beta stats file now includes the comfort settings and the volume.
+- Save version 19 (comfort settings). Older saves load with the standard values.
+
 ## 0.43.0 — 2026-12-04
 
 Phase 7, part 7.3: **polish and load times.**

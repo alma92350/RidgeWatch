@@ -38,6 +38,9 @@ export class XrRig {
   private panel!: THREE.Mesh;
   private readonly marker: THREE.Mesh;
   private readonly fade: THREE.Mesh;
+  private readonly retMat: THREE.MeshBasicMaterial;
+  /** The fixed comfort vignette (plan part 7.4): a soft dark edge on the view, on when the setting is. */
+  private readonly vignette: THREE.Mesh;
   private fadeT = 0;
   private panelAt = 0;
   private panelLines: string[] = [];
@@ -84,7 +87,8 @@ export class XrRig {
     this.lensMat = new THREE.MeshBasicMaterial({ map: this.target.texture, color: 0x000000 });
     const lens = part(new THREE.CircleGeometry(LENS_R, 40), this.lensMat, 0, RIFLE_OCULAR.y, RIFLE_OCULAR.z + 0.001);
     lens.renderOrder = 5;
-    const ret = part(new THREE.CircleGeometry(LENS_R, 40), new THREE.MeshBasicMaterial({ map: reticleTexture(), transparent: true, depthWrite: false }), 0, RIFLE_OCULAR.y, RIFLE_OCULAR.z + 0.002);
+    this.retMat = new THREE.MeshBasicMaterial({ map: reticleTexture(false), transparent: true, depthWrite: false });
+    const ret = part(new THREE.CircleGeometry(LENS_R, 40), this.retMat, 0, RIFLE_OCULAR.y, RIFLE_OCULAR.z + 0.002);
     ret.renderOrder = 6;
     this.rig.add(this.rifle);
     // The support hand: a glove, and the wrist panel on it (the HUD).
@@ -108,6 +112,23 @@ export class XrRig {
     this.fade = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 8), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false }));
     this.fade.renderOrder = 30;
     camera.add(this.fade);
+    this.vignette = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), new THREE.MeshBasicMaterial({ map: vignetteTexture(), transparent: true, depthTest: false, depthWrite: false }));
+    this.vignette.position.z = -0.2;
+    this.vignette.renderOrder = 29;
+    this.vignette.visible = false;
+    camera.add(this.vignette);
+  }
+
+  /** Comfort (plan part 7.4): the fixed vignette on or off. */
+  setVignette(on: boolean): void {
+    this.vignette.visible = on;
+  }
+
+  /** A high-contrast reticle on the lens. */
+  setContrast(on: boolean): void {
+    this.retMat.map?.dispose();
+    this.retMat.map = reticleTexture(on);
+    this.retMat.needsUpdate = true;
   }
 
   /** True when this browser can show the game in a headset. */
@@ -382,17 +403,40 @@ export class XrRig {
     this.target.dispose();
     this.scene.remove(this.marker);
     this.camera.remove(this.fade);
+    this.camera.remove(this.vignette);
     this.panelTex.dispose();
   }
 }
 
-/** The reticle drawn over the lens: a duplex crosshair with mil dots. */
-function reticleTexture(): THREE.CanvasTexture {
+/** A soft dark edge around a clear middle: the fixed comfort vignette. */
+function vignetteTexture(): THREE.CanvasTexture {
   const s = 256;
   const cv = document.createElement('canvas');
   cv.width = cv.height = s;
   const c = cv.getContext('2d');
   if (c) {
+    const g = c.createRadialGradient(s / 2, s / 2, s * 0.3, s / 2, s / 2, s * 0.5);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,0.85)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, s, s);
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** The reticle drawn over the lens: a duplex crosshair with mil dots (high contrast: a light halo). */
+function reticleTexture(contrast: boolean): THREE.CanvasTexture {
+  const s = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = s;
+  const c = cv.getContext('2d');
+  if (c) {
+    if (contrast) {
+      c.shadowColor = '#fff';
+      c.shadowBlur = 6;
+    }
     c.strokeStyle = '#000';
     c.lineWidth = 6;
     c.beginPath();
