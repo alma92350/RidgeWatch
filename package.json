@@ -1,6 +1,6 @@
 {
   "name": "ridgewatch",
-  "version": "0.44.0",
+  "version": "0.45.0",
   "private": true,
   "type": "module",
   "description": "Ridgewatch: first-person wildlife marksman game in the browser (PC first, installable through Chrome; phones; later WebXR on Quest).",
@@ -15,6 +15,7 @@
     "ecology": "vite-node tools/ecology-report.ts",
     "balance": "vite-node tools/balance-report.ts",
     "budget": "vite-node tools/bundle-budget.ts",
+    "fixtures": "vite-node tools/capture-save-fixtures.ts",
     "beta-stats": "vite-node tools/beta-stats.ts",
     "bake": "vite-node tools/bake-district.ts",
     "prebuild": "npm run bake --silent",

@@ -2,6 +2,18 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.45.0 — 2026-12-04
+
+Phase 7, part 7.5: **release preparation.** Phase 7's build work is done. The 1.0.0 release waits for the beta's feedback and the checks only people and devices can do (see `docs/ACCEPTANCE.md`).
+
+- **Every old save is tested.** A save from each of the 19 save versions, written by that version's own code, is loaded on every update:
+  - by the tests;
+  - in the browser, from storage, as the version left it.
+- **Every Quiet Bench case is tested both ways.** Each of the 12 cases is now checked to fail when a rule is broken.
+- **README:** how to install on PC, Android, iPhone and Quest, and what offline, updates and saves mean for players.
+- **Release checklist** (`docs/ACCEPTANCE.md`): every PRD acceptance test, with what checks it and what still needs people or devices.
+- **Trailer clips:** `node e2e/trailer.mjs` records five scenes (the menu, the valley at dawn, glassing, the scope, steel at 400 m).
+
 ## 0.44.0 — 2026-12-04
 
 Phase 7, part 7.4: **comfort and accessibility.** It's in Settings, under "Comfort and accessibility".

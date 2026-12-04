@@ -81,6 +81,36 @@ check(await page.evaluate(() => window.__ridgewatchHunt != null), 'a first hunt 
 await ctx.setOffline(false);
 check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
 
+// Old saves in the real page (plan part 7.5, Gate 7): a save from every version, put in storage as that version
+// left it, loads, is upgraded in place, and the hunt opens with it.
+{
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const dir = new URL('../tests/fixtures/saves/', import.meta.url);
+  const now = Number(/export const SAVE_VERSION = (\d+)/.exec(readFileSync(new URL('../src/core/save.ts', import.meta.url), 'utf8'))?.[1]);
+  const bad = [];
+  for (const f of readdirSync(dir).filter((x) => /^v\d+\.json$/.test(x))) {
+    const text = readFileSync(new URL(f, dir), 'utf8');
+    const c = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await c.addInitScript((t) => {
+      if (!sessionStorage.getItem('seeded')) {
+        localStorage.setItem('ridgewatch.save', t);
+        sessionStorage.setItem('seeded', '1');
+      }
+    }, JSON.stringify(JSON.parse(text)));
+    const p = await c.newPage();
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(String(e)));
+    await p.goto(`${base}?calm`);
+    await p.waitForSelector('h1', { state: 'visible' });
+    await p.waitForTimeout(300);
+    const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save') ?? 'null'));
+    const backup = await p.evaluate(() => localStorage.getItem('ridgewatch.save.backup'));
+    if (saved?.version !== now || saved?.profile?.name !== JSON.parse(text).profile.name || backup || errs.length) bad.push(`${f}: v${saved?.version} ${saved?.profile?.name}${backup ? ' (backed up as corrupt)' : ''}${errs.length ? ` ${errs[0]}` : ''}`);
+    await c.close();
+  }
+  check(bad.length === 0, `a save from every version loads in the page and is upgraded to v${now}${bad.length ? `: ${bad.join('; ')}` : ''}`);
+}
+
 await browser.close();
 server?.kill();
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');

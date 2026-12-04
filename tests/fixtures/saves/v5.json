@@ -1,0 +1,54 @@
+{
+ "version": 5,
+ "createdAt": "2026-12-01T09:00:00.000Z",
+ "updatedAt": "2026-12-01T09:00:00.000Z",
+ "profile": {
+  "name": "Fixture v5"
+ },
+ "settings": {
+  "assist": "purist",
+  "quality": "low",
+  "reducedMotion": true,
+  "sound": true,
+  "rifle": "heron",
+  "optic": "lark",
+  "keys": {},
+  "gyro": false
+ },
+ "stats": {
+  "sessions": 8,
+  "lastExportAt": null
+ },
+ "dataBook": {
+  "heron": {
+   "zero": 100,
+   "rows": {
+    "300": {
+     "elev": 2.4,
+     "wind": 0.6,
+     "windSpeed": 3,
+     "hits": 1,
+     "at": "2026-12-01T09:00:00.000Z"
+    }
+   },
+   "coldBore": []
+  }
+ },
+ "academy": [
+  "trigger"
+ ],
+ "contracts": [
+  {
+   "id": "c-fixture",
+   "title": "Pine Ridge: thin the deer",
+   "at": "2026-12-01T09:00:00.000Z",
+   "grade": "B",
+   "score": 78,
+   "filled": 1,
+   "allowed": 2,
+   "violations": [
+    "protected class"
+   ]
+  }
+ ]
+}
