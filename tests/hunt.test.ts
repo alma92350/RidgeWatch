@@ -1,5 +1,5 @@
 import { spawnHerd, type Animal } from '../src/sim/animal';
-import { bodyOf, cleanShotCheck, ethicalRange, hitBody, legalLight, outcomeOf, startFollow, strikeSign, tooEarly, trackMove, zoneOf, WAIT_S } from '../src/sim/hunt';
+import { BED_SQUASH, bodyOf, cleanShotCheck, ethicalRange, hitBody, legalLight, outcomeOf, startFollow, strikeSign, tooEarly, trackMove, zoneOf, WAIT_S } from '../src/sim/hunt';
 import { makeTerrain } from '../src/sim/terrain';
 
 const terrain = makeTerrain(1);
@@ -16,6 +16,26 @@ describe('hit zones (RW-08)', () => {
     // A segment through the middle hits the body; one passing above misses.
     expect(hitBody(b, { x: b.c.x, y: b.c.y, z: b.c.z + 50 }, { x: b.c.x, y: b.c.y, z: b.c.z - 50 })).not.toBeNull();
     expect(hitBody(b, { x: b.c.x, y: b.c.y + 1, z: b.c.z + 50 }, { x: b.c.x, y: b.c.y + 1, z: b.c.z - 50 })).toBeNull();
+  });
+
+  it('a bedded animal is hit where it is drawn, lying low (the finishing shot on a wounded animal)', () => {
+    for (const species of ['deer', 'boar'] as const) {
+      const up = bodyOf(deer({ species }), 0);
+      const bed = bodyOf(deer({ species, activity: 'bed' }), 0);
+      // The view draws it squashed to BED_SQUASH of its height from 5 cm below the ground.
+      expect(bed.c.y).toBeCloseTo(-0.05 + up.c.y * BED_SQUASH, 5);
+      expect(bed.c.y - bed.h).toBeGreaterThan(0); // still above the ground: the ground does not take the shot
+      // A close shot from 15 m, a little downhill, aimed at the drawn chest, hits it in the vitals.
+      const from = { x: bed.c.x + 0.3 * bed.l, y: 1.2, z: bed.c.z + 15 };
+      const aim = { x: bed.c.x + 0.3 * bed.l, y: bed.c.y, z: bed.c.z };
+      const to = { x: from.x + (aim.x - from.x) * 3, y: from.y + (aim.y - from.y) * 3, z: from.z + (aim.z - from.z) * 3 };
+      const f = hitBody(bed, from, to);
+      expect(f).not.toBeNull();
+      const p = { x: from.x + (to.x - from.x) * (f as number), y: from.y + (to.y - from.y) * (f as number), z: from.z + (to.z - from.z) * (f as number) };
+      expect(zoneOf(bed, p)).toBe('vitals');
+      // Before the fix, the bullet met the standing body: the same shot passed under it.
+      expect(hitBody(up, from, to)).toBeNull();
+    }
   });
 
   it('a vitals hit goes down close and fast; a gut hit runs far and is wounded; every outcome has plain sign', () => {

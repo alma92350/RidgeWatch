@@ -23,17 +23,23 @@ export interface Body {
 
 const SCALE = { young: 0.58, yearling: 0.84, adult: 1, old: 1.04 } as const;
 
+/** A bedded animal lies low: the view squashes it to this share of its height, 5 cm into the grass. */
+export const BED_SQUASH = 0.55;
+
 export function bodyOf(a: Animal, ground: number): Body {
   const male = a.sex === 'm' && a.age !== 'young';
+  // Bedded (resting, or a wounded animal found lying up): the body the bullet meets is where the view draws it.
+  const sy = a.activity === 'bed' ? BED_SQUASH : 1;
+  const base = a.activity === 'bed' ? ground - 0.05 : ground;
   if (a.species === 'deer') {
     const k = SCALE[a.age] * (male ? 1.1 : 1);
     const leg = 0.78 * k;
     const ry = 0.3 * k;
-    return { c: { x: a.x, y: ground + leg + ry * 0.8, z: a.z }, l: 0.78 * k, h: ry, w: 0.24 * k, f: { x: Math.cos(a.heading), z: Math.sin(a.heading) } };
+    return { c: { x: a.x, y: base + (leg + ry * 0.8) * sy, z: a.z }, l: 0.78 * k, h: ry * sy, w: 0.24 * k, f: { x: Math.cos(a.heading), z: Math.sin(a.heading) } };
   }
   const k = (a.age === 'young' ? 0.45 : SCALE[a.age]) * (male ? 1.15 : 1);
   const ry = 0.34 * k;
-  return { c: { x: a.x, y: ground + 0.36 * k + ry * 0.75, z: a.z }, l: 0.66 * k, h: ry, w: 0.27 * k, f: { x: Math.cos(a.heading), z: Math.sin(a.heading) } };
+  return { c: { x: a.x, y: base + (0.36 * k + ry * 0.75) * sy, z: a.z }, l: 0.66 * k, h: ry * sy, w: 0.27 * k, f: { x: Math.cos(a.heading), z: Math.sin(a.heading) } };
 }
 
 /** A point in the body's own frame: along (+ forward), up, side (m). */

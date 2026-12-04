@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Animal, Herd } from '../sim/animal';
 import { buildAnimal } from './animals';
+import { BED_SQUASH } from '../sim/hunt';
 
 /**
  * Herd rendering (plan part 2.2, ADR-03): one instanced mesh per class (species × sex × age; old females share
@@ -56,7 +57,7 @@ export class HerdView {
       if (a.activity === 'walk') y += Math.abs(Math.sin(phase)) * 0.04;
       else if (a.activity === 'flee') y += Math.abs(Math.sin(phase * 1.6)) * 0.35;
       else if (a.activity === 'bed' || !a.alive) {
-        sy = 0.55;
+        sy = BED_SQUASH;
         y -= 0.05;
       } else if (a.activity === 'graze') pitch = -0.08;
       // The model faces +X; rotation.y = −heading points it along (cos h, sin h).

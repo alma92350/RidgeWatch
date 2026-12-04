@@ -504,6 +504,19 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       renderLog();
       return { hit: result.hit, zone, los: true };
     }
+    if (follow && outcome && target && finishable(target)) {
+      // A missed (or grazing) finishing shot: the wounded animal gets up and goes on. It is still the same
+      // follow-up, never a new shot with a new outcome.
+      const f = follow;
+      emit({ kind: 'shot', zone: zone === 'graze' ? 'graze' : 'miss', check: check ?? undefined, jerk: br.jerk, finish: true });
+      f.phase = 'running';
+      target.activity = 'flee';
+      outcome = { ...outcome, run: Math.hypot(target.x - f.site.x, target.z - f.site.z) + 120 };
+      target.heading = Math.atan2(target.z - eye.z, target.x - eye.x);
+      log.unshift('Missed the finishing shot: it got up and went on. Let it settle, then follow again, slowly.');
+      renderLog();
+      return { hit: result.hit, zone, los: true };
+    }
     if (result.impact) {
       const dist = Math.hypot(result.impact.x - eye.x, result.impact.z - eye.z);
       sound.impact(hitAnimal ? 'paper' : 'ground', result.time + dist / 343, dist);
