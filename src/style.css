@@ -316,3 +316,12 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 #bench-cases li { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 #bench-cases .st { color: var(--muted); font-size: 0.85rem; }
 #case-brief { border-top: 1px solid #ffffff22; margin-top: 8px; padding-top: 8px; }
+
+/* Weather (plan part 5.7): rain streaks and falling snow as cheap screen overlays, not particles. */
+#weather-fx { position: absolute; inset: 0; pointer-events: none; display: none; }
+#weather-fx.rain { display: block; opacity: 0.35; background-image: repeating-linear-gradient(104deg, transparent 0 14px, #d8e4ee66 14px 15px, transparent 15px 46px); background-size: 120px 220px; animation: rain-fall 0.45s linear infinite; }
+#weather-fx.snow { display: block; opacity: 0.8; background-image: radial-gradient(#fff 1.2px, transparent 1.8px), radial-gradient(#fffc 1px, transparent 1.6px); background-size: 90px 90px, 140px 140px; background-position: 0 0, 40px 60px; animation: snow-fall 6s linear infinite; }
+#valley.scoped #weather-fx { opacity: 0.15; }
+@keyframes rain-fall { to { background-position: -40px 220px; } }
+@keyframes snow-fall { to { background-position: 30px 90px, 80px 200px; } }
+@media (prefers-reduced-motion: reduce) { #weather-fx.rain, #weather-fx.snow { animation: none; } }

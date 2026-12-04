@@ -21,7 +21,9 @@ export interface ValleyOptions {
   seed: number;
   onExit: () => void;
   /** Dawn: low warm sun behind the animals' side, warm haze (the readability test's light). */
-  lighting?: 'day' | 'dawn';
+  lighting?: 'day' | 'dawn' | 'night';
+  /** The day's sky (plan part 5.7): rain streaks, snow on the ground, fog. Clear when absent. */
+  sky?: 'clear' | 'rain' | 'snow' | 'fog';
   /** Zoom fixed (readability test: 12×); walking off. */
   locked?: boolean;
   /** Walking off (the range: you shoot from the firing point). */
@@ -60,12 +62,31 @@ export interface ValleyStats {
   renderScale: number;
   tier: Tier;
   scoped: boolean;
+  /** The scope shows the thermal image (night work). */
+  thermal: boolean;
   backend: ScopeBackend;
   mag: number;
   levels: number[];
 }
 
 const BASE_FOV = 60;
+
+/** A grey matcap for the thermal image: the cold world shaded by its shape alone, no lights needed. */
+function thermalMatcap(): THREE.DataTexture {
+  const n = 64;
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const u = (x / (n - 1)) * 2 - 1;
+      const v = (y / (n - 1)) * 2 - 1;
+      // Faces toward the viewer and the sky read a little warmer (lighter) than the ones turned away.
+      const g = Math.round(28 + 52 * Math.max(0, 1 - Math.hypot(u, v)) + 18 * Math.max(0, v));
+      data.set([g, g, g, 255], (y * n + x) * 4);
+    }
+  const t = new THREE.DataTexture(data, n, n);
+  t.needsUpdate = true;
+  return t;
+}
 const EYE_M = 1.7;
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -107,6 +128,14 @@ export class Valley {
   private mist: Mist | null = null;
   /** Drawn only in the scope's lens pass, not in the dimmed world behind it (keeps High within budget). */
   readonly lensOnly: THREE.Object3D[] = [];
+  /** Warm bodies (animals): white-hot in the thermal optic. */
+  readonly warm: THREE.Object3D[] = [];
+  /** Night: the scope is a thermal optic (RW-51), drawn as a shader mode, not with night lights. */
+  readonly night: boolean;
+  private readonly coldMat = new THREE.MeshMatcapMaterial({ matcap: thermalMatcap(), color: 0xffffff });
+  private readonly hotMat = new THREE.MeshBasicMaterial({ color: 0xf6f4ee, fog: false });
+  private readonly thermalBg = new THREE.Color(0x0c0c0c);
+  private readonly thermalFog = new THREE.Fog(0x0c0c0c, 150, 900);
   /** An extra line for the stats overlay (e.g. the herd). */
   extraStats = '';
   private readonly sunDir = new THREE.Vector3();
@@ -124,20 +153,31 @@ export class Valley {
     this.governor = new FrameGovernor({ ...DEFAULT_GOVERNOR, minScale: this.spec.minScale });
     this.scope = new Scope(this.spec.scopeBackend, this.spec.lensSize);
 
+    const night = opts.lighting === 'night';
+    this.night = night;
     const dawn = opts.lighting === 'dawn';
-    const look = opts.look;
-    const sky = new THREE.Color(dawn ? 0xd8b996 : 0xa9c2cf);
+    const weather = opts.sky ?? 'clear';
+    // Snow on the ground: the district's snow line drops to the valley floor.
+    const look = opts.look && weather === 'snow' ? { ...opts.look, snowLine: Math.min(opts.look.snowLine, -999) } : opts.look;
+    const sky = new THREE.Color(night ? 0x141c28 : dawn ? 0xd8b996 : 0xa9c2cf);
     // Each district tints the sky: half its own colour over the light of the hour.
-    if (look) sky.lerp(new THREE.Color(look.sky), dawn ? 0.35 : 0.8);
+    if (look && !night) sky.lerp(new THREE.Color(look.sky), dawn ? 0.35 : 0.8);
+    // Rain, snow and fog grey the sky and pull the fog in.
+    if (!night && weather !== 'clear') sky.lerp(new THREE.Color(weather === 'snow' ? 0xc9cfd4 : 0x8d949a), weather === 'fog' ? 0.75 : 0.6);
     this.scene.background = sky;
-    this.scene.fog = new THREE.Fog(sky, dawn ? 450 : 500, this.spec.viewDistance);
+    const fogNear = weather === 'fog' ? 40 : weather === 'clear' ? (night ? 120 : dawn ? 450 : 500) : 200;
+    const fogFar = weather === 'fog' ? 420 : weather === 'clear' ? (night ? 900 : this.spec.viewDistance) : Math.min(this.spec.viewDistance, 1300);
+    this.scene.fog = new THREE.Fog(sky, fogNear, fogFar);
     this.camera.far = this.spec.viewDistance + 200;
-    this.scene.add(new THREE.HemisphereLight(dawn ? 0xf0d6b8 : 0xc4d8e6, dawn ? 0x3e3830 : 0x4a4636, dawn ? 0.9 : 1.1));
-    const sun = new THREE.DirectionalLight(dawn ? 0xffc48a : 0xfff0d0, dawn ? 1.7 : 1.8);
+    const dim = night ? 0.22 : weather === 'clear' ? 1 : 0.8;
+    this.scene.add(new THREE.HemisphereLight(night ? 0x5a6c8c : dawn ? 0xf0d6b8 : 0xc4d8e6, night ? 0x10141a : dawn ? 0x3e3830 : 0x4a4636, (dawn ? 0.9 : 1.1) * dim));
+    const sun = new THREE.DirectionalLight(night ? 0x9fb4d8 : dawn ? 0xffc48a : 0xfff0d0, (dawn ? 1.7 : 1.8) * (night ? 0.18 : weather === 'clear' ? 1 : 0.55));
     sun.position.set(dawn ? -0.85 : -0.6, dawn ? 0.2 : 0.45, dawn ? -0.3 : -0.4);
     this.sunDir.copy(sun.position).normalize();
     this.scene.add(sun);
-    this.scene.add(makeSky(sky.clone(), new THREE.Color(dawn ? 0x7d93ad : 0x5f86b4), sun.position, this.spec.viewDistance + 100));
+    this.scene.add(makeSky(sky.clone(), new THREE.Color(night ? 0x05070c : weather !== 'clear' ? sky.getHex() : dawn ? 0x7d93ad : 0x5f86b4), sun.position, this.spec.viewDistance + 100));
+    // Rain streaks and falling snow are screen overlays (no particle storms, PRD).
+    $('weather-fx').className = weather === 'rain' || weather === 'snow' ? weather : '';
 
     this.terrain = opts.terrain ?? makeTerrain(opts.seed);
     this.terrainView = new TerrainView(this.terrain, this.spec.terrainFinest, look);
@@ -147,7 +187,7 @@ export class Valley {
     this.grass = new Grass(this.terrain, Math.round(this.spec.grass * (look?.grass2 ?? 1)), this.spec.grassRadius, opts.seed, opts.keepOut);
     this.wind = opts.wind ?? makeWind(opts.seed, this.terrain, { speed: 3, toward: 1.2, gustiness: 0.5, hour: 14 });
     if (opts.water != null) this.scene.add(makeWater(opts.water, this.terrain.size, look?.water, look ? look.snowLine < 0 : false));
-    if (dawn) {
+    if (dawn && weather === 'clear') {
       this.mist = new Mist(this.terrain, opts.seed);
       this.scene.add(this.mist.group);
     }
@@ -179,6 +219,50 @@ export class Valley {
     };
   }
 
+  /** The thermal optic is on: night, looking through the scope. */
+  get thermalOn(): boolean {
+    return this.night && this.scope.active;
+  }
+
+  /**
+   * One thermal frame into the current render target: the cold world in flat greys, then only the warm bodies
+   * in white over it (they keep the depth test, so a ridge still hides an animal behind it).
+   */
+  private drawThermal(cam: THREE.Camera): void {
+    const r = this.renderer;
+    const bg = this.scene.background;
+    const fog = this.scene.fog;
+    const auto = r.autoClear;
+    this.scene.background = this.thermalBg;
+    this.scene.fog = this.thermalFog;
+    this.scene.overrideMaterial = this.coldMat;
+    for (const o of this.warm) o.visible = false;
+    this.grass.mesh.visible = false;
+    // Instance colours would tint the greys: the thermal image has none.
+    const tinted: Array<[THREE.InstancedMesh, THREE.InstancedBufferAttribute]> = [];
+    this.scene.traverse((o) => {
+      if (o instanceof THREE.InstancedMesh && o.instanceColor) {
+        tinted.push([o, o.instanceColor]);
+        o.instanceColor = null;
+      }
+    });
+    r.render(this.scene, cam);
+    const hidden = this.scene.children.filter((c) => c.visible && !(c instanceof THREE.Light));
+    for (const c of hidden) c.visible = false;
+    for (const o of this.warm) o.visible = true;
+    this.scene.overrideMaterial = this.hotMat;
+    this.scene.background = null;
+    r.autoClear = false;
+    r.render(this.scene, cam);
+    r.autoClear = auto;
+    for (const c of hidden) c.visible = true;
+    for (const [m, c] of tinted) m.instanceColor = c;
+    this.grass.mesh.visible = true;
+    this.scene.overrideMaterial = null;
+    this.scene.background = bg;
+    this.scene.fog = fog;
+  }
+
   start(): void {
     this.last = performance.now();
     const tick = (now: number) => {
@@ -192,6 +276,10 @@ export class Valley {
     cancelAnimationFrame(this.raf);
     this.cleanup.forEach((f) => f());
     $('t-tray').hidden = true;
+    $('weather-fx').className = '';
+    this.coldMat.matcap?.dispose();
+    this.coldMat.dispose();
+    this.hotMat.dispose();
     document.getElementById('valley')?.classList.remove('scoped');
     if (document.pointerLockElement) document.exitPointerLock();
     this.scene.traverse((o) => {
@@ -529,7 +617,7 @@ export class Valley {
       // lowest detail and without grass (PRD: the world outside the lens drops a tier while scoped).
       this.terrainView.update(this.scope.camera, this.scope.lensResolution, this.spec.terrainMaxPx, this.spec.viewDistance);
       this.trees.update(this.scope.camera, this.spec.viewDistance);
-      this.scope.renderLens(r, this.scene);
+      this.scope.renderLens(r, this.scene, this.thermalOn ? (cam) => this.drawThermal(cam) : undefined);
       this.terrainView.update(this.camera, r.domElement.height, this.spec.terrainMaxPx * 8, this.spec.viewDistance);
       this.trees.update(this.camera, 300);
       this.grass.mesh.visible = false;
@@ -541,7 +629,8 @@ export class Valley {
     } else {
       this.terrainView.update(this.camera, r.domElement.height, this.spec.terrainMaxPx, this.spec.viewDistance);
       this.trees.update(this.camera, this.spec.viewDistance);
-      r.render(this.scene, this.camera);
+      if (this.thermalOn) this.drawThermal(this.camera);
+      else r.render(this.scene, this.camera);
     }
 
     this.stats = {
@@ -552,6 +641,7 @@ export class Valley {
       renderScale: this.governor.scale,
       tier: this.opts.tier,
       scoped: this.scope.active,
+      thermal: this.thermalOn,
       backend: this.scope.backend,
       mag: this.scope.mag,
       levels: [...this.terrainView.levels],

@@ -3,6 +3,7 @@ import type { Valley } from '../render/valley';
 import { spawnHerd, stepHerd, type Herd, type SpawnPlan, type Stimulus } from '../sim/animal';
 import { spawnWild, stepWild, wolvesAt, type WildPlan, type Wildlife } from '../sim/wildlife';
 import { WildView } from '../render/wildlife';
+import type { Weather } from '../sim/weather';
 
 /**
  * The field (plan parts 2.2–2.3): Pine Ridge with a living herd. The herd steps at 10 Hz from what the player
@@ -22,7 +23,7 @@ export interface FieldApi {
   dispose(): void;
 }
 
-export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hour: number; lake: number | null; posture?: () => number; wariness?: number; wild?: WildPlan }): FieldApi {
+export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hour: number; lake: number | null; posture?: () => number; wariness?: number; wild?: WildPlan; weather?: Weather }): FieldApi {
   const start = valley.eye;
   const herd = spawnHerd(o.seed, valley.terrainModel, start, o.plan, o.hour, o.lake);
   herd.wariness = o.wariness ?? 1;
@@ -31,10 +32,12 @@ export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hou
   const view = new HerdView(herd);
   valley.add(view.group);
   valley.lensOnly.push(view.group);
+  valley.warm.push(view.group);
   const wild = spawnWild(o.seed + 17, valley.terrainModel, start, o.wild ?? { wolves: 0, bears: 0, foxes: 0, hares: 0, ducks: 0 }, o.lake);
   const wildView = new WildView(wild);
   valley.add(wildView.group);
   valley.lensOnly.push(wildView.group);
+  valley.warm.push(wildView.group);
   let acc = 0;
   let last = valley.eye;
   const noises: Stimulus['noises'] = [];
@@ -51,7 +54,7 @@ export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hou
         const eye = valley.eye;
         const speed = Math.hypot(eye.x - last.x, eye.z - last.z) / acc;
         if (speed > 1) noises.push({ x: eye.x, z: eye.z, loudness: speed > 5 ? 0.08 : 0.025 });
-        const stim = { eye, speed, posture: o.posture ? o.posture() : 1, glint: valley.glint, noises: noises.splice(0), predators: wolvesAt(wild) };
+        const stim = { eye, speed, posture: o.posture ? o.posture() : 1, glint: valley.glint, noises: noises.splice(0), predators: wolvesAt(wild), sightMul: o.weather?.sightMul, hearMul: o.weather?.hearMul, scentMul: o.weather?.scentMul };
         stepHerd(herd, acc, stim, valley.terrainModel, valley.wind);
         stepWild(wild, acc, stim, valley.terrainModel, valley.wind);
         last = eye;

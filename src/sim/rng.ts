@@ -7,7 +7,7 @@
  * a fixed label. Adding draws to one subsystem never shifts another's sequence, so old replays and
  * balance results stay valid (docs/DEVELOPMENT-PLAN.md, section 2.3).
  */
-export type StreamLabel = 'wind' | 'animals' | 'ecology' | 'census' | 'cases' | 'ballistics' | 'terrain' | 'body' | 'placement';
+export type StreamLabel = 'wind' | 'animals' | 'ecology' | 'census' | 'cases' | 'ballistics' | 'terrain' | 'body' | 'placement' | 'weather' | 'disease';
 
 /** A 32-bit seed for one subsystem: FNV-1a of the label, mixed with the session seed. */
 export function streamSeed(seed: number, label: StreamLabel): number {

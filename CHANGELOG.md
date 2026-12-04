@@ -2,6 +2,22 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.32.0 — 2026-12-04
+
+Phase 5, parts 5.6 and 5.7: disease, weather and night work.
+
+- **Weather and light:** choose them in the Hunt panel for the practice hunt and the field course: clear dawn, rain, snow, fog, night, or as forecast. Season outings get the season's weather.
+  - **Rain** masks your steps and your scent, but cold, wet hands sway more.
+  - **Snow** covers the ground and muffles your steps.
+  - **Fog** hides you, and hides the animals from you.
+  - **Cold** slows the cartridge, so long shots strike a little low; the rifle is zeroed at 15 °C. The HUD names the weather and the temperature.
+- **Night work with a thermal optic:** after dark the scope shows a thermal image, with warm bodies in white over a grey world. Boar may be taken at night; deer never.
+- **A boar disease (invented, not a real illness):**
+  - In crowded boar country with worn habitat an outbreak can start unseen, and dead boar turn up in the valley. Walk up and press E to report one to the vet.
+  - A confirmed case opens an **alert**: every boar you recover is sampled, the Health Index counts the alert against the valley, and with more positive samples a **movement ban** cuts the season's grant.
+  - Reported and under the orders, the outbreak burns out; left alone, it spreads and kills boar. The season board and report show it.
+- Saves move to version 13 (your weather choice and the season's disease record).
+
 ## 0.31.0 — 2026-12-04
 
 Phase 5, parts 5.4 and 5.5: wolves and the wild neighbours.

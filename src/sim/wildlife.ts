@@ -105,7 +105,7 @@ export function stepWild(w: Wildlife, dt: number, s: Stimulus, terrain: Terrain,
     const spec = WILD[a.kind];
     const det = detectRate({ x: a.x, z: a.z, eyeH: spec.eyeH, sense: spec.sense, look: a.fleeing ? 1.4 : 1 }, s, terrain, wind, w.t);
     let gain = (det.sight + det.scent) * dt;
-    for (const n of s.noises) gain += hearRate(spec.sense.hearing, a, n);
+    for (const n of s.noises) gain += hearRate(spec.sense.hearing, a, n) * (n.loudness >= 0.5 ? 1 : (s.hearMul ?? 1));
     a.awareness = Math.max(0, Math.min(1, a.awareness + gain - dt * 0.1));
     if (a.awareness > 0.7) a.fleeing = true;
     else if (a.awareness < 0.3) a.fleeing = false;

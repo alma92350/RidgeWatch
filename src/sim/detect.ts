@@ -34,6 +34,9 @@ export interface Seen {
   speed: number;
   posture: number;
   glint: boolean;
+  /** Weather and night (plan part 5.7): fog and darkness hide the outline, rain knocks scent down. */
+  sightMul?: number;
+  scentMul?: number;
 }
 
 export function detectRate(o: Observer, s: Seen, terrain: Terrain, wind: WindField, t: number): { sight: number; scent: number } {
@@ -68,7 +71,7 @@ export function detectRate(o: Observer, s: Seen, terrain: Terrain, wind: WindFie
     const c = Math.max(0, (cos - Math.cos(0.45)) / (1 - Math.cos(0.45)));
     scent = sense.smell * c * (1 - d / sense.smellRange) * Math.min(1.4, 0.5 + ws * 0.2) * 1.4;
   }
-  return { sight, scent };
+  return { sight: sight * (s.sightMul ?? 1), scent: scent * (s.scentMul ?? 1) };
 }
 
 /** How loud a noise is where it is heard (0 out of reach): footsteps carry tens of metres, a shot over a kilometre. */
