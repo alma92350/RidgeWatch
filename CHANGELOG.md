@@ -2,6 +2,22 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.36.0 — 2026-12-04
+
+Phase 6, parts 6.1 and 6.2: **co-op, spotter and shooter.**
+
+- **Pair two devices** in the new Co-op panel. One player hosts and shoots; the friend joins and spots. You swap two codes (copy them, or scan the QR codes). Nothing passes through a server. The host's valley, weather and rifle are used.
+- **The spotter** sees the same valley and animals, with:
+  - a stronger spotting scope (15×);
+  - a rangefinder;
+  - the wind along the shooter's line;
+  - the firing solution from where the shooter stands.
+- **The mark:** P (or a click, or MARK on a phone) puts a mark on what the spotter's scope is on. It shows in the shooter's scope as a small yellow caret, but only when the mark is inside the lens: the shooter still has to find the target.
+- **Calls:** keys 1–9 or buttons. Target, range ("Four-two-zero"), wind ("Hold left zero point six"), hold, wait, send, abort, hit, and miss with the correction back ("Miss, low left 0.3: correct right 0.3, up 0.2"). The shooter answers with Tally, No tally and Ready (1–3). Every call shows as a subtitle on both screens.
+- **Watching the shot:** the spotter sees each round's trace and strike.
+- **Seeing each other:** both players see each other in a blaze-orange vest.
+- **Leaving:** if the host leaves, the spotter goes back to the menu; if the spotter leaves, the shooter carries on alone.
+
 ## 0.35.0 — 2026-12-04
 
 - **A compass** next to the Menu button: a dial with north in red and the heading you face (for example "NE 31°"), so the directions in the hints and tracks ("the freshest toward the north-east") can be followed.

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { lookout, makeTerrain, raycastTerrain, type Terrain, type Vec3 } from '../sim/terrain';
 import { makeWind, windGrid, type WindField } from '../sim/wind';
 import { reticleSvg, unitsPerMrad } from './reticle';
+import { insideLens, pinOffset } from '../sim/calls';
 import { makeSky, makeWater, Mist } from './sky';
 import type { DistrictLook } from '../sim/district';
 import { markSpacing } from '../sim/optics';
@@ -120,6 +121,8 @@ export class Valley {
   /** Whether the arrow keys turn the rifle's dial while the scope is up (false with the binoculars up: they walk). */
   arrowsDial = true;
   private compassDeg = NaN;
+  private pin: Vec3 | null = null;
+  private lensMrad = 100;
   private raf = 0;
   private last = 0;
   private frameMs = 16.7;
@@ -322,6 +325,35 @@ export class Valley {
     return this.yaw;
   }
 
+  get pitchAngle(): number {
+    return this.pitch;
+  }
+
+  /** Co-op (plan part 6.2): the partner's mark, a faint caret in the scope only while it is inside the lens. */
+  setPin(p: Vec3 | null): void {
+    this.pin = p;
+    if (!p) document.getElementById('pin-caret')?.setAttribute('hidden', '');
+  }
+
+  /** Co-op: the spotter follows the host's wind clock, so both read the same gusts. */
+  syncWindTime(t: number): void {
+    if (Math.abs(t - this.windTime) > 0.25) this.windTime = t;
+  }
+
+  private updateCaret(): void {
+    const el = document.getElementById('pin-caret');
+    if (!el || !this.pin) return;
+    const local = this.camera.worldToLocal(new THREE.Vector3(this.pin.x, this.pin.y, this.pin.z));
+    const off = this.scope.active ? pinOffset(local) : null;
+    if (!off || !insideLens(off, this.lensMrad)) {
+      el.setAttribute('hidden', '');
+      return;
+    }
+    el.removeAttribute('hidden');
+    const px = (this.lensPx() / 200) * this.unitsPerTrueMrad;
+    el.style.transform = `translate(calc(-50% + ${off.x * px}px), calc(-100% - ${off.y * px}px))`;
+  }
+
   get treeField(): Trees {
     return this.trees;
   }
@@ -444,6 +476,7 @@ export class Valley {
     const fovMrad = (this.scope.fov(BASE_FOV) * Math.PI * 1000) / 180;
     const lensMrad = this.scope.backend === 'rtt' ? fovMrad : (fovMrad * d) / Math.max(1, h);
     this.unitsPerTrueMrad = unitsPerMrad(lensMrad);
+    this.lensMrad = lensMrad;
     ret.innerHTML = reticleSvg(markSpacing(this.optic, lensMrad, this.scope.mag), this.optic.weight);
     this.applyReticleShift();
   }
@@ -624,6 +657,7 @@ export class Valley {
     this.camera.rotation.set(this.pitch + this.viewOffset.pitch, this.yaw + this.viewOffset.yaw, 0, 'YXZ');
     this.camera.updateMatrixWorld();
     this.updateCompass();
+    this.updateCaret();
 
     const r = this.renderer;
     r.info.reset();

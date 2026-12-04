@@ -79,6 +79,8 @@ export interface HuntOptions {
   observe?: boolean;
   /** High seats standing at the field edges (RW-31). */
   seats?: Hide[];
+  /** Every round fired, as it flew (co-op: the spotter watches the trace, plan part 6.2). */
+  onFire?: (s: { from: Vec3; impact: Vec3 | null; hit: string | null; path: Vec3[] }) => void;
 }
 
 export interface CourseHooks {
@@ -423,6 +425,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       ground: ignoreGround ? undefined : terrain.heightAt,
       maxTime: 2.5,
     });
+    o.onFire?.({ from: boreOrigin(eye, aim, rifle), impact: result.impact, hit: result.hit, path: result.path });
     const f = recoilFactor(body.stance, body.support);
     recoil = { start: clock, kick: rifle.recoil.kick * f.kick, settle: rifle.recoil.settle * f.settle };
     if (dartMode) sound.impact('paper', 0, 20);
