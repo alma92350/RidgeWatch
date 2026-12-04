@@ -29,6 +29,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Load budgets (plan part 7.3)
+        run: npm run budget
       - name: Balance (plan part 7.2) - ecology targets on 100 seeds and the shot table
         run: |
           SEEDS=100 npm run ecology -- --check
@@ -41,3 +43,4 @@ jobs:
           node e2e/perf-probe.mjs
           node e2e/vr.mjs
           node e2e/a11y.mjs
+          node e2e/pwa.mjs

@@ -17,7 +17,7 @@ class MemoryStore implements KeyValueStore {
 describe('saves', () => {
   it('starts at the current version with the standard assist tier', () => {
     const s = newSave();
-    expect(SAVE_VERSION).toBe(17);
+    expect(SAVE_VERSION).toBe(18);
     expect(s.version).toBe(SAVE_VERSION);
     expect(s.settings.assist).toBe('standard');
   });
@@ -50,7 +50,7 @@ describe('saves', () => {
     const r = deserialize(JSON.stringify(junk));
     if (!r.ok) throw new Error('should load');
     expect(r.save.profile.name).toBe('Marksman');
-    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en' });
+    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 80 });
     expect(r.save.stats).toEqual({ sessions: 0, lastExportAt: null });
   });
 
@@ -78,7 +78,7 @@ describe('saves', () => {
     expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.profile.name).toBe('Alder');
     expect(r.save.academy).toEqual([]);
-    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en' });
+    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 0 });
     expect(r.save.stats.sessions).toBe(4);
     expect(r.save.dataBook).toEqual({});
   });
@@ -234,6 +234,22 @@ describe('saves', () => {
     expect(kept.ok && kept.save.settings.spotter).toBe('shaky');
     const bad = deserialize(JSON.stringify({ version: 15, settings: { spotter: 'psychic' } }));
     expect(bad.ok && bad.save.settings.spotter).toBe('off');
+  });
+
+  it('migrates a v17 save to v18: volume 80, or 0 where sound was off; a saved volume is kept and clamped', () => {
+    const on = deserialize(JSON.stringify({ version: 17, settings: { captions: false } }));
+    expect(on.ok && on.save.settings.volume).toBe(80);
+    expect(on.ok && on.save.settings.sound).toBe(true);
+    expect(on.ok && on.save.settings.captions).toBe(false);
+    const off = deserialize(JSON.stringify({ version: 17, settings: { sound: false } }));
+    expect(off.ok && off.save.settings.volume).toBe(0);
+    expect(off.ok && off.save.settings.sound).toBe(false);
+    const kept = deserialize(JSON.stringify({ version: 18, settings: { volume: 35 } }));
+    expect(kept.ok && kept.save.settings.volume).toBe(35);
+    const silent = deserialize(JSON.stringify({ version: 18, settings: { volume: 0, sound: true } }));
+    expect(silent.ok && silent.save.settings.sound).toBe(false);
+    const loud = deserialize(JSON.stringify({ version: 18, settings: { volume: 400 } }));
+    expect(loud.ok && loud.save.settings.volume).toBe(100);
   });
 
   it('migrates a v16 save to v17: captions on, English kept; saved choices are kept, unknown languages are not', () => {

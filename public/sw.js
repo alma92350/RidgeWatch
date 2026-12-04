@@ -1,17 +1,40 @@
 // Offline support: network-first for the page and other unhashed files (so updates arrive),
 // cache-first for hashed assets. Only OK responses are cached.
 // version.json is never cached: it tells the running game about new releases.
+//
+// The build (vite.config.ts, plan part 7.3) writes the build id and the list of every hashed file into this
+// copy in dist/, so each release is a new worker that caches the whole game at install: an installed game
+// plays offline from the first launch, even parts never opened online. In dev the list stays empty.
 const CACHE = 'ridgewatch-v1';
+const BUILD = '__BUILD__';
+const ASSETS = `ridgewatch-assets-${BUILD}`;
+const PRECACHE = /*__PRECACHE__*/ [];
 
 self.addEventListener('install', (event) => {
-  // The four district packs (heightmaps, ~0.5 MB each) are cached at install, so every valley plays offline.
+  // The four district packs (heightmaps, ~0.5 MB each) are cached once, so every valley plays offline.
   const districts = ['pine-ridge', 'marsh-flats', 'canyon-rim', 'winter-valley'].flatMap((d) => [`./districts/${d}.bin`, `./districts/${d}.json`]);
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg', ...districts])));
+  event.waitUntil(
+    Promise.all([
+      caches.open(CACHE).then(async (c) => {
+        await c.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg']);
+        for (const u of districts) if (!(await c.match(u))) await c.add(u);
+      }),
+      // One failed file must not stop the worker: it is fetched again the first time it is needed.
+      caches.open(ASSETS).then((c) => Promise.all(PRECACHE.map((u) => c.add(u).catch(() => {})))),
+    ]),
+  );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))));
+  // Keep this release's files and the previous release's (a page still open on it may load a part late).
+  event.waitUntil(
+    caches.keys().then((keys) => {
+      const assets = keys.filter((k) => k.startsWith('ridgewatch-assets-') && k !== ASSETS);
+      const keep = new Set([CACHE, ASSETS, ...assets.slice(-1)]);
+      return Promise.all(keys.filter((k) => !keep.has(k)).map((k) => caches.delete(k)));
+    }),
+  );
   self.clients.claim();
 });
 
@@ -26,16 +49,18 @@ self.addEventListener('fetch', (event) => {
 });
 
 /** Only successful, same-origin responses are stored: a transient 404/500 must never become the cached copy. */
-function remember(req, res) {
+function remember(req, res, cache = CACHE) {
   if (res && res.ok && res.type === 'basic') {
     const copy = res.clone();
-    caches.open(CACHE).then((c) => c.put(req, copy));
+    caches.open(cache).then((c) => c.put(req, copy));
   }
   return res;
 }
 
+// ignoreVary: a server may answer `Vary: Origin`, and a module script is requested with an Origin header that
+// the install's fetch did not send. A hashed file never changes, so any stored copy of it is the right one.
 function cacheFirst(req) {
-  return caches.match(req).then((hit) => hit || fetch(req).then((res) => remember(req, res)));
+  return caches.match(req, { ignoreVary: true }).then((hit) => hit || fetch(req).then((res) => remember(req, res, ASSETS)));
 }
 
 // The page, manifest and icon can change under the same name, so go to the network first and fall back offline.

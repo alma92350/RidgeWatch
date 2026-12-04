@@ -9,6 +9,8 @@ const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 
 const outDir = process.argv[3] ?? 'e2e/screenshots';
+// The current save version, read from the source so a save bump does not break this test.
+const SAVE_VERSION = Number(/export const SAVE_VERSION = (\d+)/.exec(readFileSync(new URL('../src/core/save.ts', import.meta.url), 'utf8'))?.[1]);
 mkdirSync(outDir, { recursive: true });
 
 let server;
@@ -92,12 +94,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 17 && saved.stats.sessions >= 1, `${name}: save written (v17, sessions counted)`);
+  check(saved.version === SAVE_VERSION && saved.stats.sessions >= 1, `${name}: save written (v${SAVE_VERSION}, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 17, `${name}: export is a tagged v17 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === SAVE_VERSION, `${name}: export is a tagged v${SAVE_VERSION} save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
