@@ -9,6 +9,7 @@ import { ACTION_LIST, ACTIONS, bindings, hintText, keyLabel, learnLayout, noteKe
 import { allowance, makeContract, type Contract } from './sim/contract';
 import { standing } from './sim/bench';
 import { caseById, CASES, openCases } from './sim/cases';
+import { addOuting, ALL_CLASSES, classLabel } from './sim/observe';
 import { benchPaused } from './sim/watchers';
 import { newSeasonState, reconcile, scenePlan, seasonContract, toolContract, type SeasonState } from './sim/season';
 import { isWarm, type Purpose } from './sim/tools';
@@ -47,6 +48,13 @@ rifleSelect.value = save.settings.rifle;
 opticSelect.value = save.settings.optic;
 rifleSelect.addEventListener('change', () => {
   save.settings.rifle = rifleSelect.value === 'cairn' ? 'cairn' : 'heron';
+  store.write(save);
+});
+// Ammunition (plan part 5.10): lead-free is a sidegrade with its own drop; lead left in remains poisons raptors.
+const ammoSelect = $<HTMLSelectElement>('ammo');
+ammoSelect.value = save.settings.ammo;
+ammoSelect.addEventListener('change', () => {
+  save.settings.ammo = ammoSelect.value === 'lead-free' ? 'lead-free' : 'standard';
   store.write(save);
 });
 opticSelect.addEventListener('change', () => {
@@ -141,6 +149,7 @@ async function enterRange(lessonId?: string): Promise<void> {
   $('valley-loading').hidden = true;
   api = range.runRange(v, {
     rifle: save.settings.rifle,
+    ammo: save.settings.ammo,
     optic: save.settings.optic,
     assist: save.settings.assist,
     sound: save.settings.sound,
@@ -164,7 +173,7 @@ async function enterRange(lessonId?: string): Promise<void> {
 $('range-btn').addEventListener('click', () => void enterRange());
 
 // The hunt (parts 2.4–2.5): Pine Ridge at dawn with the herd and the rifle.
-async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; wariness: number; dart?: { purpose: Purpose; warm: boolean } }, mode?: { course?: boolean }): Promise<void> {
+async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; wariness: number; dart?: { purpose: Purpose; warm: boolean } }, mode?: { course?: boolean; observe?: boolean }): Promise<void> {
   $('valley-loading').hidden = false;
   const [{ Valley }, { loadDistrict }, { PINE_RIDGE, districtById }, { runField }, hunt, contracts] = await Promise.all([import('./render/valley'), import('./game/district'), import('./sim/district'), import('./game/field'), import('./game/hunt'), import('./game/contract')]);
   // Contracts, season outings and cases belong to Pine Ridge; the practice hunt and the field course go to
@@ -213,7 +222,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
   const noWild = { wolves: 0, bears: 0, foxes: 0, hares: 0, ducks: 0 };
   const wild = course ? noWild : season && save.season ? { ...D.wild, wolves: Math.min(8, save.season.district.wolves) } : D.wild;
   const wolfPermit = !!season && !!save.season?.predators.permit && !save.season.predators.permitUsed && (save.season.permitWolves ?? 0) === 0;
-  field = runField(v, { seed, plan: course ? { deerGroups: 0, boarGroups: 0, solitary: 0 } : season?.plan ?? { ...D.herd, inView: true }, hour: weather.night ? weather.hour : contract?.hour ?? 6.5, lake: D.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness, wild, weather });
+  field = runField(v, { seed, plan: course ? { deerGroups: 0, boarGroups: 0, solitary: 0 } : season?.plan ?? { ...D.herd, inView: true }, hour: weather.night ? weather.hour : contract?.hour ?? 6.5, lake: D.lake, posture: () => h?.posture ?? 1, wariness: season?.wariness, wild, weather, cover: (eye, sp) => h?.coverAt(eye, sp) ?? { sight: 0, scent: 0 } });
   // The disease (part 5.6): in an outbreak, dead boar lie in the valley; reporting one is how it is found.
   const carcasses = season && save.season && !course ? await diseaseCarcasses(v, seed, save.season.disease, (t) => h?.say(t)) : null;
   // A field clue (part 4.5): once the Bench has invited the player, wire on a game trail ahead opens the first case.
@@ -248,7 +257,12 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
       },
     };
   }
-  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert });
+  // High seats at the first two meadows (RW-31); none on the field course.
+  const { highSeats } = await import('./sim/hide');
+  const seats = course ? [] : highSeats(field.herd.groups.map((g) => g.home), v.eye);
+  const observe = !!mode?.observe;
+  h = hunt.runHunt(v, field, { rifle: save.settings.rifle, assist: save.settings.assist, sound: save.settings.sound, keys: save.settings.keys, dart: season?.dart, extra: clue?.extra ?? carcasses?.extra, course: course?.hooks, place: D.name, wolfPermit, weather, sampling: !!season && !!save.season?.disease.alert, ammo: save.settings.ammo, observe, seats });
+  if (observe) h.say('Observation: a camera instead of the rifle. Fire takes a photograph of what is in the middle of the view. Count, photograph, learn.');
   if (course) h.say(course.intro);
   else if (weather.night) h.say('Night: the scope is a thermal optic. Warm bodies show white. Boar may be taken after dark; deer never.');
   else if (weather.sky !== 'clear') h.say(weather.sky === 'rain' ? 'Rain: it masks your steps and your scent, but cold wet hands sway more.' : weather.sky === 'snow' ? 'Snow: it muffles your steps. Cold hands sway more, and a cold cartridge strikes a little low at long range.' : 'Fog: animals see you late, and you see them late.');
@@ -258,7 +272,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
       persist: () => void store.write(save),
       onMenu: leaveValley,
       // Season outings book what happened against the counts (ADR-04).
-      onResult: season ? (_r, outcome) => save.season && (save.season = reconcile(save.season, { ...outcome, reported: carcasses?.reported() ?? 0 }).state) : undefined,
+      onResult: season ? (_r, outcome) => save.season && (save.season = reconcile(save.season, { ...outcome, reported: carcasses?.reported() ?? 0, leadShots: save.settings.ammo === 'standard' ? outcome.removed.length : 0 }).state) : undefined,
       dart: season?.dart?.purpose,
       wolfPermit,
     });
@@ -268,6 +282,12 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
     if (season && k && !k.result) {
       k.end();
       k.submit();
+    }
+    // Observation mode: the outing's photographs go into the field journal.
+    if (observe && h) {
+      save.journal = addOuting(save.journal, h.photos.filter((p) => p.id !== 'none'));
+      store.write(save);
+      renderJournal();
     }
     k?.dispose();
     h?.dispose();
@@ -321,6 +341,14 @@ async function diseaseCarcasses(v: InstanceType<typeof import('./render/valley')
 }
 
 $('hunt-btn').addEventListener('click', () => void enterHunt());
+$('observe-btn').addEventListener('click', () => void enterHunt(undefined, undefined, { observe: true }));
+function renderJournal(): void {
+  const j = save.journal;
+  $('journal').textContent = j.photos
+    ? `Field journal: ${j.classes.length} of ${ALL_CLASSES.length} kinds photographed (${j.classes.map(classLabel).join(', ')}); best outing ${j.best} animals; ${j.photos} photographs.`
+    : 'Observation: walk the valley with a camera and no rifle. Each kind of animal you photograph goes into your field journal.';
+}
+renderJournal();
 $('course-btn').addEventListener('click', () => void enterHunt(undefined, undefined, { course: true }));
 // The valley for the practice hunt and the field course (plan parts 5.1–5.3).
 const districtSelect = $<HTMLSelectElement>('district');

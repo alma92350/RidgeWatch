@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { RIFLES, WREN, type RifleSpec } from '../content/gear';
+import { RIFLES, WREN, withAmmo, type Ammo, type RifleSpec } from '../content/gear';
+import { BUILD_S, canBuildBrush, cover, HIDE_R, SEAT_LIFT, type Hide } from '../sim/hide';
+import type { Shot as PhotoShot } from '../sim/observe';
+import { HideView } from '../render/hides';
 import { hitWild, WILD, type WildKind } from '../sim/wildlife';
 import { DART_RANGE, dartOutcome, DOSES, PURPOSE_LABEL, type DartOutcome, type Dose, type Purpose } from '../sim/tools';
 import type { AssistTier } from '../core/save';
@@ -31,7 +34,7 @@ import type { FieldApi } from './field';
 export const HUNT_HINT = 'Click to look · {KeyW} {KeyA} {KeyS} {KeyD} walk · right mouse or {scope}: scope · {KeyB}: binoculars · {KeyQ}: scent · hold left mouse, release to fire · {breath}: breath · {stance}/{support}: stance/support · {KeyE}: inspect · {KeyG}: dog · {KeyR}: replay · {KeyV}: dart dose';
 
 export interface HuntEvent {
-  kind: 'shot' | 'recovered' | 'lost' | 'inspected' | 'dog' | 'pushed' | 'passed' | 'darted' | 'refused';
+  kind: 'shot' | 'recovered' | 'lost' | 'inspected' | 'dog' | 'pushed' | 'passed' | 'darted' | 'refused' | 'photo';
   animal?: Animal;
   zone?: Zone | 'miss';
   check?: Check;
@@ -70,6 +73,12 @@ export interface HuntOptions {
   weather?: Weather;
   /** A disease alert is open (plan part 5.6): every boar recovered is sampled for the vet. */
   sampling?: boolean;
+  /** The load (plan part 5.10): lead-free is a sidegrade with a slightly different trajectory. */
+  ammo?: Ammo;
+  /** Observation mode (RW-19): a camera instead of the rifle. The trigger takes a photograph. */
+  observe?: boolean;
+  /** High seats standing at the field edges (RW-31). */
+  seats?: Hide[];
 }
 
 export interface CourseHooks {
@@ -98,7 +107,7 @@ const compass = (dx: number, dz: number) => ['east', 'south-east', 'south', 'sou
 
 export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   const dartMode = o.dart ?? null;
-  const rifle = dartMode ? WREN : RIFLES[o.rifle];
+  const rifle = dartMode ? WREN : withAmmo(RIFLES[o.rifle], o.ammo ?? 'standard');
   let dose: Dose = 'M';
   /** Cases: the next round is a tag round (U toggles). */
   let tagRound = false;
@@ -110,7 +119,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   const dial = { elev: 0, wind: 0 };
   const rng = Rng.stream(herd.rng + 11, 'cases');
   let body: ShooterBody = setPosition(newBody(herd.rng, 'standing', 'none'), 'standing', 'none');
-  valley.setEyeHeight(EYE[body.stance]);
+  // A high seat lifts the eye above the stance's own height (RW-31).
+  let lift = 0;
+  const eyeHeight = () => EYE[body.stance] + lift;
+  valley.setEyeHeight(eyeHeight());
   const trig = newTrigger();
   let triggerDown = false;
   let recoil = { start: -10, kick: 0, settle: 1 };
@@ -138,7 +150,14 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
 
   $('valley').classList.add('range', 'hunt');
   $('range-hud').hidden = false;
-  const rifleLine = () => ($('range-rifle').textContent = dartMode ? `Wren dart rifle · ${PURPOSE_LABEL[dartMode.purpose]} · dose ${dose}` : `${rifle.name} · ${o.place ?? 'Pine Ridge'}${o.weather ? ` · ${o.weather.label}` : ''}`);
+  const photos: PhotoShot[] = [];
+  if (o.observe) $('t-fire').textContent = 'PHOTO';
+  const rifleLine = () =>
+    ($('range-rifle').textContent = o.observe
+      ? `Camera · ${o.place ?? 'Pine Ridge'} · ${photos.length} photo${photos.length === 1 ? '' : 's'}, ${new Set(photos.filter((p) => p.id !== 'none').map((p) => p.id)).size} animals`
+      : dartMode
+        ? `Wren dart rifle · ${PURPOSE_LABEL[dartMode.purpose]} · dose ${dose}`
+        : `${rifle.name}${o.ammo === 'lead-free' ? ' (lead-free)' : ''} · ${o.place ?? 'Pine Ridge'}${o.weather ? ` · ${o.weather.label}` : ''}`);
   rifleLine();
   $('valley').classList.toggle('dart', !!dartMode);
   $('t-dose').textContent = `Dose ${dose}`;
@@ -624,6 +643,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     }
     // Reading sign near a group's ground.
     for (const s of signs) if (Math.hypot(eye.x - s.x, eye.z - s.z) < 6 && readSign(s)) return;
+    hideAction();
   }
 
   /** Reads one patch of sign. Only reading: walking over sign never inspects a strike site or recovers. */
@@ -654,7 +674,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     else if (a === 'dialLeft') dial.wind = Math.round((dial.wind - 0.1) * 10) / 10;
     else if (a === 'dialRight') dial.wind = Math.round((dial.wind + 0.1) * 10) / 10;
     else if (a === 'dialZero') dial.elev = dial.wind = 0;
-    valley.setEyeHeight(EYE[body.stance]);
+    valley.setEyeHeight(eyeHeight());
     $('range-dial').textContent = `Dial ${dial.elev.toFixed(1)} up · ${dial.wind.toFixed(1)} right (mrad)`;
   }
 
@@ -702,6 +722,83 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     emit({ kind: 'dog' });
   }
 
+  // ---- Hides and fieldcraft (RW-31), observation mode (RW-19) ----
+  const hideView = new HideView(terrain.heightAt);
+  valley.add(hideView.group);
+  const seats = o.seats ?? [];
+  hideView.show(seats);
+  let hide: Hide | null = null;
+  let building: { x: number; z: number; until: number } | null = null;
+  const builtHides: Hide[] = [];
+  const nearSeat = () => seats.find((h) => Math.hypot(valley.eye.x - h.x, valley.eye.z - h.z) < 4) ?? null;
+  const canBuildHere = () => !hide && !building && canBuildBrush(valley.treeField.countNear(valley.eye.x, valley.eye.z, 12));
+  /** E with nothing else to do: climb a high seat, climb down, or build a brush hide from the cover here. */
+  function hideAction(): boolean {
+    const seat = nearSeat();
+    if (hide?.kind === 'high-seat') {
+      hide = null;
+      lift = 0;
+      valley.setEyeHeight(eyeHeight());
+      log.unshift('Down from the high seat.');
+    } else if (seat) {
+      hide = seat;
+      lift = SEAT_LIFT;
+      valley.setEyeHeight(eyeHeight());
+      log.unshift('Up in the high seat: above their line of sight, and your scent carries over them. Keep still.');
+    } else if (canBuildHere()) {
+      const e = valley.eye;
+      building = { x: e.x, z: e.z, until: clock + BUILD_S };
+      log.unshift(`Building a hide from the brush around you (${BUILD_S} s). Keep still.`);
+    } else return false;
+    renderLog();
+    return true;
+  }
+  function stepHide(): void {
+    const e = valley.eye;
+    if (building) {
+      if (Math.hypot(e.x - building.x, e.z - building.z) > 2) {
+        building = null;
+        log.unshift('You moved off: the hide is left half-built.');
+        renderLog();
+      } else if (clock >= building.until) {
+        hide = { kind: 'brush', x: building.x, z: building.z };
+        builtHides.push(hide);
+        hideView.show([...seats, ...builtHides]);
+        building = null;
+        log.unshift('The hide is up. It breaks your outline best in shade: dawn, dusk, and under the trees.');
+        renderLog();
+      }
+    }
+    if (hide && Math.hypot(e.x - hide.x, e.z - hide.z) > HIDE_R) {
+      if (hide.kind === 'high-seat') {
+        lift = 0;
+        valley.setEyeHeight(eyeHeight());
+      }
+      hide = null;
+    }
+    // Walking back into a hide already built.
+    if (!hide) hide = builtHides.find((h) => Math.hypot(e.x - h.x, e.z - h.z) <= HIDE_R) ?? null;
+  }
+  /** Observation mode: the trigger takes a photograph of what is in the middle of the view. */
+  function takePhoto(): void {
+    const a = aimedAnimal();
+    const w = a ? null : aimedWild();
+    const where = (x: number, z: number) => Math.round(Math.hypot(x - valley.eye.x, z - valley.eye.z));
+    if (a) {
+      photos.push({ id: `a:${a.id}`, cls: `${a.species} ${a.sex} ${a.age}` });
+      log.unshift(`Photo: ${a.species === 'deer' ? 'deer' : 'boar'}, ${a.age === 'young' ? 'young' : `${a.age} ${a.sex === 'f' ? 'female' : 'male'}`} · ${where(a.x, a.z)} m.`);
+    } else if (w) {
+      photos.push({ id: `w:${w.id}`, cls: w.kind });
+      log.unshift(`Photo: ${WILD_NAME[w.kind].toLowerCase()} · ${where(w.x, w.z)} m.`);
+    } else {
+      photos.push({ id: 'none', cls: 'none' });
+      log.unshift('Photo: no animal in the middle of the frame.');
+    }
+    emit({ kind: 'photo' });
+    renderLog();
+    rifleLine();
+  }
+
   /** What E would do here and now (the touch context button shows it), or null. */
   function contextAction(): string | null {
     if (o.caseHooks) return o.caseHooks.contextLabel();
@@ -714,6 +811,9 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       if (follow.phase === 'down' && Math.hypot(eye.x - a.x, eye.z - a.z) < 25) return dartMode ? 'Work on it' : 'Recover';
     }
     for (const sgn of signs) if (!sgn.read && Math.hypot(eye.x - sgn.x, eye.z - sgn.z) < 6) return 'Read sign';
+    if (hide?.kind === 'high-seat') return 'Climb down';
+    if (nearSeat()) return 'Climb the high seat';
+    if (canBuildHere()) return 'Build a hide';
     return null;
   }
   let contextAt = -1;
@@ -796,6 +896,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   let lastEye = valley.eye;
   const api = {
     trigger(down: boolean): void {
+      if (o.observe) {
+        if (!down) takePhoto();
+        return;
+      }
       if (down) {
         triggerDown = true;
         trig.down = true;
@@ -809,6 +913,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     },
     frame(dt: number): void {
       clock += dt;
+      stepHide();
       const look = valley.takeLookDelta();
       // The view was lowered some other way (scope key, Menu): the binoculars are down too.
       if (binos && !valley.scoped) binoculars(false);
@@ -952,8 +1057,22 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     get passed(): number {
       return passedIds.size;
     },
+    /** Observation mode's photographs this outing. */
+    get photos(): PhotoShot[] {
+      return photos;
+    },
+    /** How much a hide hides the player now (RW-31), for the field's detection step. */
+    coverAt(eye: { x: number; z: number }, speed: number): { sight: number; scent: number } {
+      return cover(hide, eye, speed, herd.hour);
+    },
+    get hide(): Hide | null {
+      return hide;
+    },
     dispose(): void {
       listeners.forEach((f) => f());
+      valley.remove(hideView.group);
+      hideView.dispose();
+      $('t-fire').textContent = 'FIRE';
       for (const g of [signGroup, cone, trailGroup, siteMarker, birds]) valley.remove(g);
       sound.dispose();
       $('valley').classList.remove('range', 'hunt', 'bino', 'dart');

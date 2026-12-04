@@ -1,5 +1,7 @@
 import { normalizeBook, type DataBook } from '../sim/databook';
 import { normalizeConditions, type Conditions } from '../sim/weather';
+import { newJournal, normalizeJournal, type Journal } from '../sim/observe';
+import type { Ammo } from '../content/gear';
 import { normalizeSeason, type SeasonState } from '../sim/season';
 import { newBench, normalizeBench, type BenchState } from '../sim/bench';
 import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
@@ -9,7 +11,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -23,7 +25,7 @@ export interface SaveData {
   createdAt: string;
   updatedAt: string;
   profile: { name: string };
-  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string; conditions: Conditions };
+  settings: { assist: AssistTier; quality: Quality; reducedMotion: boolean; sound: boolean; rifle: 'heron' | 'cairn'; optic: 'lark' | 'thrush'; keys: Record<string, string>; gyro: boolean; scopeToggle: boolean; district: string; conditions: Conditions; ammo: Ammo };
   stats: { sessions: number; lastExportAt: string | null };
   /** The player's own observed corrections, per rifle (v2). */
   dataBook: DataBook;
@@ -35,6 +37,8 @@ export interface SaveData {
   season: SeasonState | null;
   /** The Quiet Bench: persistent Exposure and case files (v9). */
   bench: BenchState;
+  /** Observation mode's field journal (v14). */
+  journal: Journal;
 }
 
 export interface ContractRecord {
@@ -56,13 +60,14 @@ export function newSave(now: Date = new Date()): SaveData {
     createdAt: iso,
     updatedAt: iso,
     profile: { name: 'Marksman' },
-    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn' },
+    settings: { assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard' },
     stats: { sessions: 0, lastExportAt: null },
     dataBook: {},
     academy: [],
     contracts: [],
     season: null,
     bench: newBench(),
+    journal: newJournal(),
   };
 }
 
@@ -152,6 +157,19 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
       if (!r.disease || typeof r.disease !== 'object') r.disease = { outbreak: false, spread: 0, alert: false, order: 'none', reported: 0, sampled: 0, positives: 0, alertSeasons: 0, notes: [] };
     }
   },
+  // v13 -> v14 (0.34.0): ammunition, the observation journal, and the season's raptors.
+  13: (d) => {
+    const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
+    if (typeof s.ammo !== 'string') s.ammo = 'standard';
+    d.settings = s;
+    if (!d.journal || typeof d.journal !== 'object') d.journal = { photos: 0, classes: [], best: 0 };
+    const season = d.season;
+    if (season && typeof season === 'object') {
+      const r = season as AnyRecord;
+      if (typeof r.raptors !== 'number') r.raptors = 0.8;
+      if (typeof r.leadShots !== 'number') r.leadShots = 0;
+    }
+  },
 };
 
 export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
@@ -213,6 +231,7 @@ function normalize(d: AnyRecord): SaveData {
       scopeToggle: pickBool(s.scopeToggle, base.settings.scopeToggle),
       district: pickOne(s.district, ['pine-ridge', 'marsh-flats', 'canyon-rim', 'winter-valley'] as const, 'pine-ridge'),
       conditions: normalizeConditions(s.conditions),
+      ammo: pickOne(s.ammo, ['standard', 'lead-free'] as const, 'standard'),
     },
     stats: {
       sessions: Math.floor(pickNum(st.sessions, 0, 0)),
@@ -223,6 +242,7 @@ function normalize(d: AnyRecord): SaveData {
     contracts: cleanContracts(d.contracts),
     season: normalizeSeason(d.season),
     bench: normalizeBench(d.bench),
+    journal: normalizeJournal(d.journal),
   };
 }
 

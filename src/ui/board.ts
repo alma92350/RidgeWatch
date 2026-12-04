@@ -125,6 +125,7 @@ function renderCensus(s: SeasonState): void {
     <tr><th>Browse plots</th><td><b class="${c.impact > 0.95 ? 'over' : ''}">${c.impact.toFixed(2)}</b> <span class="band">(${c.impactBand[0].toFixed(2)}–${c.impactBand[1].toFixed(2)}; limit 0.95)</span></td></tr>
     <tr><th>Boar disease</th><td>${s.disease.alert ? `<b class="over">Alert open</b> · ${s.disease.order === 'ban' ? 'movement ban: no game leaves the valley, the grant is cut by 20' : 'sampling order: every boar culled is sampled'} · ${s.disease.positives} positive so far` : 'No alert. Report any boar found dead (E); the vet tests it.'}</td></tr>
     <tr><th>Small game</th><td>${indicators(s.district).map((i) => `${i.label} <b class="${i.good ? '' : 'over'}">${i.word}</b>`).join(' · ')}</td></tr>
+    <tr><th>Birds of prey</th><td><b class="${s.raptors < 0.5 ? 'over' : ''}">${s.raptors > 0.75 ? 'thriving' : s.raptors > 0.5 ? 'steady' : s.raptors > 0.3 ? 'thin' : 'scarce'}</b> <span class="band">(lead in remains poisons them; lead-free ammunition leaves none)</span></td></tr>
     ${s.tools.collared.deer + s.tools.collared.boar > 0 ? `<tr><th>Collared</th><td>${s.tools.collared.deer} deer, ${s.tools.collared.boar} boar</td></tr>` : ''}
   </tbody>`;
   $('board-census-note').textContent = `Estimates with a 95% band from: ${used}. Better methods narrow the band.`;

@@ -2,6 +2,17 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.34.0 — 2026-12-04
+
+Phase 5, part 5.10: observation, hides and lead-free ammunition. **Phase 5 is complete.**
+
+- **Observation mode** (Hunt panel, "Observe"): walk the valley with a camera instead of a rifle. The trigger takes a photograph, and nothing is ever fired. Each kind of animal you photograph (species, sex and age) goes into your **field journal**, which keeps the number of kinds, your best outing and your photographs.
+- **Hides:**
+  - **High seats** stand near the herds' home ranges. Press E beside one to climb it: you see further, and your scent carries over the animals.
+  - **Brush hides:** where at least two trees stand close, press E to build one (20 seconds). It hides you best in shade, at dawn and dusk.
+  - Both work only while you keep still. Moving gives away most of the cover.
+- **Lead-free ammunition** (Range panel): a sidegrade, a little faster and a little more drag. Lead left in gut piles poisons birds of prey: the board now shows the valley's birds of prey, and the season report counts your lead shots.
+
 ## 0.33.0 — 2026-12-04
 
 Phase 5, parts 5.8 and 5.9: the Quiet Bench's second and third arcs.

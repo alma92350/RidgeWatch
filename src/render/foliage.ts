@@ -27,7 +27,7 @@ function coloured(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry 
  */
 export class Trees {
   readonly group = new THREE.Group();
-  private readonly cells: Array<{ mesh: THREE.InstancedMesh; far: THREE.InstancedMesh; box: THREE.Box3; items: Array<{ x: number; y: number; z: number; s: number }> }> = [];
+  private readonly cells: Array<{ mesh: THREE.InstancedMesh; far: THREE.InstancedMesh; box: THREE.Box3; items: Array<{ x: number; y: number; z: number; s: number; hidden?: boolean }> }> = [];
   /** Beyond this, a cell draws crossed-quad impostors instead of cones (part 2.1). */
   farDistance = 500;
   private readonly frustum = new THREE.Frustum();
@@ -103,6 +103,7 @@ export class Trees {
     const len2 = dx * dx + dz * dz || 1;
     for (const c of this.cells) {
       for (const t of c.items) {
+        if (t.hidden) continue;
         const f = ((t.x - a.x) * dx + (t.z - a.z) * dz) / len2;
         if (f <= 0.02 || f >= 1) continue;
         const r = 2.4 * t.s;
@@ -114,13 +115,23 @@ export class Trees {
     return false;
   }
 
+  /** Trees standing within `r` metres of (x, z): cover to build a hide from (RW-31). */
+  countNear(x: number, z: number, r: number): number {
+    let n = 0;
+    for (const c of this.cells) for (const t of c.items) if (!t.hidden && Math.abs(t.x - x) < r && Math.abs(t.z - z) < r && Math.hypot(t.x - x, t.z - z) < r) n++;
+    return n;
+  }
+
   /** Hides the trees within `r` metres of (x, z); returns a function that puts them back. */
   clearNear(x: number, z: number, r: number): () => void {
     const saved: Array<[THREE.InstancedMesh, number, THREE.Matrix4]> = [];
+    const hiddenItems: Array<{ hidden?: boolean }> = [];
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (const c of this.cells) {
       c.items.forEach((t, i) => {
         if (Math.hypot(t.x - x, t.z - z) > r) return;
+        t.hidden = true;
+        hiddenItems.push(t);
         const m = new THREE.Matrix4();
         c.mesh.getMatrixAt(i, m);
         saved.push([c.mesh, i, m]);
@@ -132,6 +143,7 @@ export class Trees {
       });
     }
     return () => {
+      for (const t of hiddenItems) t.hidden = false;
       for (const [mesh, i, m] of saved) {
         mesh.setMatrixAt(i, m);
         mesh.instanceMatrix.needsUpdate = true;

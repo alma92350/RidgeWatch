@@ -28,6 +28,12 @@
               <option value="cairn">Cairn (heavy)</option>
             </select>
           </label>
+          <label class="select">Ammunition
+            <select id="ammo">
+              <option value="standard">Standard (lead core)</option>
+              <option value="lead-free">Lead-free (copper)</option>
+            </select>
+          </label>
           <label class="select">Scope
             <select id="optic">
               <option value="lark">Lark (first focal plane)</option>
@@ -98,7 +104,9 @@
           <button id="contract-btn" class="primary">Take a contract</button>
           <button id="hunt-btn">Practice hunt (no contract)</button>
           <button id="course-btn">Field course (cardboard targets)</button>
+          <button id="observe-btn">Observe (camera, no rifle)</button>
         </div>
+        <p class="note" id="journal"></p>
         <div id="briefing" hidden>
           <h3 id="briefing-title"></h3>
           <p id="briefing-text"></p>

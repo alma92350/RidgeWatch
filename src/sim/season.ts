@@ -98,6 +98,10 @@ export interface SeasonState {
   permitWolves: number;
   /** The fictional notifiable disease among the boar (plan part 5.6). */
   disease: DiseaseState;
+  /** Birds of prey, 0–1 (plan part 5.10): lead in gut piles and remains poisons them; they recover slowly. */
+  raptors: number;
+  /** Animals the player took with lead-core ammunition this season. */
+  leadShots: number;
 }
 
 export const yearOf = (d: District): number => Math.floor(d.t / 4) + 1;
@@ -131,7 +135,7 @@ export function record(d: District, taken: number, violations: number, yours = 0
 export function newSeasonState(seed: number): SeasonState {
   const d = stepSeason(stepSeason(newDistrict(seed)));
   const census = takeCensus(d, activeMethods([], 0));
-  return { seed, district: d, plan: adjustPlan(d, planOf(proposePlan(d))).plan, taken: zeroPlan(), leadSowsTaken: 0, breaks: 0, outings: 0, pressure: 0, history: [record(d, 0, 0, 0, census, 100)], methods: [], census, funds: 100, tools: noTools(), moved: zeroPlan(), predators: newPredators(), wolvesTaken: 0, permitWolves: 0, disease: newDisease() };
+  return { seed, district: d, plan: adjustPlan(d, planOf(proposePlan(d))).plan, taken: zeroPlan(), leadSowsTaken: 0, breaks: 0, outings: 0, pressure: 0, history: [record(d, 0, 0, 0, census, 100)], methods: [], census, funds: 100, tools: noTools(), moved: zeroPlan(), predators: newPredators(), wolvesTaken: 0, permitWolves: 0, disease: newDisease(), raptors: 0.8, leadShots: 0 };
 }
 
 // ---- The board's rules: closed periods, protected classes, limits (part 3.2) ----
@@ -322,6 +326,8 @@ export interface Outcome {
   /** Dead boar reported to the vet, and culled boar sampled (plan part 5.6). */
   reported?: number;
   sampled?: number;
+  /** Animals taken with lead-core ammunition, whose remains scavengers reach (plan part 5.10). */
+  leadShots?: number;
 }
 
 /** Books an outing against the season. Never removes more animals of a class than stand in the district. */
@@ -361,8 +367,9 @@ export function reconcile(s: SeasonState, o: Outcome): { state: SeasonState; mis
   const pressure = clampN(s.pressure + 0.06 * o.shots + 0.03 * o.alarms, 0, 1);
   const wolvesTaken = s.wolvesTaken + Math.max(0, o.wolvesTaken ?? 0);
   const permitWolves = s.permitWolves + Math.max(0, o.permitWolves ?? 0);
+  const leadShots = s.leadShots + Math.max(0, o.leadShots ?? 0);
   const disease = { ...s.disease, reported: s.disease.reported + Math.max(0, o.reported ?? 0), sampled: s.disease.sampled + Math.max(0, o.sampled ?? 0) };
-  return { state: { ...s, taken, leadSowsTaken: lead, breaks: s.breaks + Math.max(0, Math.round(o.breaks)), outings: s.outings + 1, pressure, moved, tools, funds, wolvesTaken, permitWolves, disease }, mismatches };
+  return { state: { ...s, taken, leadSowsTaken: lead, breaks: s.breaks + Math.max(0, Math.round(o.breaks)), outings: s.outings + 1, pressure, moved, tools, funds, wolvesTaken, permitWolves, disease, leadShots }, mismatches };
 }
 
 export const canGoOut = (s: SeasonState): boolean => !s.district.suspended && s.outings < OUTINGS;
@@ -423,7 +430,16 @@ export function endSeason(s: SeasonState, extra: { unrecorded?: Plan } = {}): Se
   // Collared animals: some die or lose collars each season.
   const tools: Tools = { ...s.tools, collared: { deer: Math.floor(s.tools.collared.deer * 0.9), boar: Math.floor(s.tools.collared.boar * 0.8) }, fertility: s.tools.fertility.seasons > 1 ? { treated: s.tools.fertility.treated, seasons: s.tools.fertility.seasons - 1 } : { treated: 0, seasons: 0 } };
   const census = takeCensus(d, activeMethods(methods, takenAll), tools.collared);
-  return { seed: s.seed, district: d, plan, taken: zeroPlan(), leadSowsTaken: 0, breaks: 0, outings: 0, pressure: s.pressure * 0.5, history: [...s.history, record(d, takenAll, violations, planTotal(s.taken), census, funds, missing)].slice(-40), methods, census, funds: Math.max(0, funds), tools, moved: zeroPlan(), predators, wolvesTaken: 0, permitWolves: 0, disease: dz.state };
+  return { seed: s.seed, district: d, plan, taken: zeroPlan(), leadSowsTaken: 0, breaks: 0, outings: 0, pressure: s.pressure * 0.5, history: [...s.history, record(d, takenAll, violations, planTotal(s.taken), census, funds, missing)].slice(-40), methods, census, funds: Math.max(0, funds), tools, moved: zeroPlan(), predators, wolvesTaken: 0, permitWolves: 0, disease: dz.state, raptors: raptorSeason(s.raptors, s.leadShots, planTotal(others)), leadShots: 0 };
+}
+
+/** Share of other hunters still on lead-core ammunition (gameplay value). */
+export const OTHERS_LEAD = 0.35;
+
+/** Raptors over a season: they recover toward a healthy number, less what lead in remains takes. */
+export function raptorSeason(raptors: number, playerLead: number, othersTaken: number): number {
+  const lead = playerLead + OTHERS_LEAD * othersTaken;
+  return clampN(raptors + 0.08 * (1 - raptors) - 0.015 * lead, 0.05, 1);
 }
 
 // ---- Contracts from the plan (part 3.2 → field) ----
@@ -569,5 +585,5 @@ export function normalizeSeason(v: unknown): SeasonState | null {
   // The census is recomputed from the district (it is seeded by district and season, so nothing is lost).
   const takenLast = history.at(-1)?.taken ?? 0;
   const census = takeCensus(district, activeMethods(methods, takenLast), tools.collared);
-  return { seed: int(s.seed, 0, 2 ** 31), district, plan, taken, leadSowsTaken: int(s.leadSowsTaken, 0, 100), breaks: int(s.breaks, 0, 100), outings: int(s.outings, 0, OUTINGS), pressure: num(s.pressure, 0, 1), history, methods, census, funds: int(s.funds, 0, 100000, 100), tools, moved: { deer: herd(rec(s.moved).deer), boar: herd(rec(s.moved).boar) }, predators: normalizePredators(s.predators), wolvesTaken: int(s.wolvesTaken, 0, 50), permitWolves: int(s.permitWolves, 0, 50), disease: normalizeDisease(s.disease) };
+  return { seed: int(s.seed, 0, 2 ** 31), district, plan, taken, leadSowsTaken: int(s.leadSowsTaken, 0, 100), breaks: int(s.breaks, 0, 100), outings: int(s.outings, 0, OUTINGS), pressure: num(s.pressure, 0, 1), history, methods, census, funds: int(s.funds, 0, 100000, 100), tools, moved: { deer: herd(rec(s.moved).deer), boar: herd(rec(s.moved).boar) }, predators: normalizePredators(s.predators), wolvesTaken: int(s.wolvesTaken, 0, 50), permitWolves: int(s.permitWolves, 0, 50), disease: normalizeDisease(s.disease), raptors: typeof s.raptors === 'number' && Number.isFinite(s.raptors) ? clampN(s.raptors, 0.05, 1) : 0.8, leadShots: int(s.leadShots, 0, 99) };
 }
