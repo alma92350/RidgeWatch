@@ -641,6 +641,24 @@ for (const [name, ctxOpts] of [
   check(bench.cases['snare-1']?.status === 'closed' && bench.cases['snare-1'].score > 0, `${name}: the case is saved closed (evidence ${bench.cases['snare-1']?.score})`);
   check((await page.locator('[data-case="snare-2"]').count()) === 1, `${name}: closing a case opens the next one`);
 
+  // Arcs 2 and 3 (plan parts 5.8–5.9): with arc 1 and the first Buyer case closed, a night case in Marsh Flats.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('ridgewatch.save'));
+    for (const id of ['snare-1', 'snare-2', 'snare-3', 'snare-4', 'buyer-1']) s.bench.cases[id] = { status: 'closed', score: 70, attempts: 1 };
+    localStorage.setItem('ridgewatch.save', JSON.stringify(s));
+  });
+  await page.goto(`${base}?calm`);
+  await page.click('[data-case="buyer-2"]');
+  check(/The Buyer 2: Lights on the water/.test((await page.locator('#case-title').textContent()) ?? ''), `${name}: arc 2 continues after arc 1 (${await page.locator('#case-title').textContent()})`);
+  await page.click('#case-start');
+  await page.waitForFunction(() => window.__ridgewatchCase != null && window.__ridgewatchHunt != null, null, { timeout: 30000 }).catch(() => {});
+  await page.evaluate(() => window.__ridgewatchDebug.setScope(true, 6));
+  await page.waitForTimeout(400);
+  const arc2 = await page.evaluate(() => ({ hud: document.getElementById('range-rifle').textContent, thermal: window.__ridgewatchStats?.().thermal, people: window.__ridgewatchCase.scene.people.length }));
+  check(/Marsh Flats/.test(arc2.hud) && arc2.thermal === true && arc2.people >= 2, `${name}: the night case plays in Marsh Flats through the thermal optic (${arc2.hud})`);
+  await page.evaluate(() => window.__ridgewatchDebug.setScope(false));
+  await page.click('#back');
+
   // The districts (plan parts 5.1–5.3): a chosen valley is the one you hunt in.
   await page.goto(`${base}?calm`);
   await page.selectOption('#district', 'canyon-rim');

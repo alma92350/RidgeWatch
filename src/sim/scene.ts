@@ -6,7 +6,7 @@
  */
 import type { Watcher } from './watchers';
 
-export type PropKind = 'snare' | 'truck' | 'tent' | 'generator' | 'floodlight' | 'mast' | 'bait' | 'gate' | 'carcass';
+export type PropKind = 'snare' | 'truck' | 'tent' | 'generator' | 'floodlight' | 'mast' | 'bait' | 'gate' | 'carcass' | 'raptor' | 'boat' | 'crate' | 'census-cam' | 'plot';
 
 export interface Prop {
   id: string;
@@ -32,11 +32,11 @@ export interface Prop {
 export interface Person {
   id: string;
   /** What they are, in plain words for the evidence log (never a target). */
-  role: 'poacher' | 'driver' | 'buyer' | 'lookout';
+  role: 'poacher' | 'driver' | 'buyer' | 'lookout' | 'trafficker' | 'census officer';
   x: number;
   z: number;
   /** Timed moves: at `t` seconds, walk to `to` (a prop id or a point) and do `action` there. */
-  plan: Array<{ t: number; to: string | { x: number; z: number }; action?: 'check-snare' | 'set-snare' | 'handover' | 'drive-off' | 'camp' }>;
+  plan: Array<{ t: number; to: string | { x: number; z: number }; action?: Act }>;
   /** Index of the plan step in progress. */
   step: number;
   /** What they are doing now (for photographs). */
@@ -44,6 +44,23 @@ export interface Person {
   watcher?: Watcher;
   gone?: boolean;
 }
+
+/** What people do at the end of a move: their actions are the evidence (arcs 1–3). */
+export type Act = 'check-snare' | 'set-snare' | 'handover' | 'drive-off' | 'camp' | 'lay-bait' | 'load' | 'move-camera' | 'alter-plot' | 'sell-tags';
+
+const DOING: Record<Act | 'arrive', string> = {
+  'check-snare': 'checking a snare',
+  'set-snare': 'setting a snare',
+  handover: 'handing over a sack',
+  camp: 'at the camp',
+  'drive-off': 'gone',
+  'lay-bait': 'laying poisoned bait',
+  load: 'loading crates',
+  'move-camera': 'turning the census camera away from the trail',
+  'alter-plot': 'pulling up a browse-plot marker',
+  'sell-tags': 'selling hunting tags',
+  arrive: 'standing about',
+};
 
 export interface CaseScene {
   t: number;
@@ -69,6 +86,11 @@ export const PROP_SIZE: Record<PropKind, { w: number; h: number; d: number; y: n
   bait: { w: 0.5, h: 0.4, d: 0.5, y: 0.2 },
   gate: { w: 4, h: 1.3, d: 0.2, y: 0.65 },
   carcass: { w: 1.5, h: 0.6, d: 0.6, y: 0.3 },
+  raptor: { w: 1.2, h: 0.3, d: 0.6, y: 0.15 },
+  boat: { w: 4.5, h: 1, d: 1.6, y: 0.5 },
+  crate: { w: 1, h: 0.7, d: 0.7, y: 0.35 },
+  'census-cam': { w: 0.3, h: 1.2, d: 0.3, y: 0.9 },
+  plot: { w: 3, h: 1.2, d: 3, y: 0.6 },
 };
 
 /** People within `r` metres of a point (for "is the truck empty?"). */
@@ -106,7 +128,7 @@ export function stepPeople(s: CaseScene, dt: number): Array<{ person: string; ac
     }
     p.step++;
     const action = st.action ?? 'arrive';
-    p.doing = action === 'check-snare' ? 'checking a snare' : action === 'set-snare' ? 'setting a snare' : action === 'handover' ? 'handing over a sack' : action === 'camp' ? 'at the camp' : action === 'drive-off' ? 'gone' : 'standing about';
+    p.doing = DOING[action];
     if (action === 'drive-off') p.gone = true;
     done.push({ person: p.id, action, prop: typeof st.to === 'string' ? st.to : undefined });
   }

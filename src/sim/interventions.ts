@@ -49,6 +49,12 @@ export function shootProp(s: CaseScene, p: Prop, part: ShotPart, lock: Lock, pur
     p.disturbed = true;
     return { ok: true, text: `The ${p.kind} is out.`, points: 6, noisy: true };
   }
+  if (p.kind === 'boat') {
+    if (p.disabled) return no('The outboard is already out.');
+    p.disabled = true;
+    p.disturbed = true;
+    return { ok: true, text: 'The outboard is out: the empty boat goes nowhere.', points: 6, noisy: true };
+  }
   if (p.kind === 'bait') {
     if (p.disabled) return no('Already shattered.');
     p.disabled = true;
@@ -95,4 +101,5 @@ export function signal(s: CaseScene): Result {
 }
 
 /** The truck can be followed (tagged) or is stopped (disabled, or a closed gate across its track). */
+export const boatStopped = (b: Prop): boolean => !!b.disabled;
 export const truckStopped = (s: CaseScene, truck: Prop): boolean => !!truck.tagged || !!truck.disabled || s.props.some((p) => p.kind === 'gate' && p.closed);

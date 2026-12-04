@@ -325,3 +325,5 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 @keyframes rain-fall { to { background-position: -40px 220px; } }
 @keyframes snow-fall { to { background-position: 30px 90px, 80px 200px; } }
 @media (prefers-reduced-motion: reduce) { #weather-fx.rain, #weather-fx.snow { animation: none; } }
+/* A case shows both the contract bar and the objective box: the box sits below the bar, not under it. */
+@media (min-width: 701px) { #valley:has(#contract-bar:not([hidden])) #lesson { top: calc(max(10px, env(safe-area-inset-top)) + 48px); } }
