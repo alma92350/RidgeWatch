@@ -63,6 +63,11 @@ for (const [name, ctxOpts] of [
   check((await page.title()) === 'Ridgewatch', `${name}: title`);
   check(await page.locator('h1').isVisible(), `${name}: menu shows the title`);
   check(/^v\d+\.\d+\.\d+$/.test((await page.locator('#version').textContent()) ?? ''), `${name}: version shown`);
+  // Open beta (plan part 7.1): a label, feedback links to the issue forms, and a stats file to attach.
+  const fb = await page.evaluate(() => ({ badge: document.querySelector('footer .badge')?.textContent, href: document.getElementById('feedback').href }));
+  check(fb.badge === 'Beta' && /github\.com\/[^/]+\/[^/]+\/issues\/new\?template=playtest\.yml.*version=\d/.test(fb.href ?? ''), `${name}: the menu says Beta and links to the playtest form (${fb.href})`);
+  const [statsDl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }).catch(() => null), page.click('#beta-stats')]);
+  check(!!statsDl && /^ridgewatch-stats-\d+\.\d+\.\d+\.json$/.test(statsDl.suggestedFilename()), `${name}: "Download my stats" gives a stats file`);
   check(((await page.locator('#install-note').textContent()) ?? '').includes('Chrome'), `${name}: install hint for PC`);
   await page.screenshot({ path: `${outDir}/${name}-menu.png` });
 

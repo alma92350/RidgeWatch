@@ -1,0 +1,28 @@
+name: Bug report
+description: Something is broken.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Game version
+      description: Bottom of the menu.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser (installed app or browser tab?)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do, and what happened?
+    validations:
+      required: true
+  - type: dropdown
+    id: blocker
+    attributes:
+      label: Does it stop you playing or lose progress?
+      options: ['No', 'Yes: a blocker']

@@ -1087,6 +1087,20 @@ function download(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Open beta (plan part 7.1): feedback is a GitHub issue the player writes; the stats file is theirs to attach.
+const REPO = 'alma92350/RidgeWatch';
+const platform = (): 'pc' | 'phone' | 'vr' => (/OculusBrowser|Quest/.test(navigator.userAgent) ? 'vr' : matchMedia('(pointer: coarse)').matches ? 'phone' : 'pc');
+async function renderBeta(): Promise<void> {
+  const { feedbackUrl } = await import('./core/betastats');
+  $<HTMLAnchorElement>('feedback').href = feedbackUrl(REPO, APP_VERSION, platform(), save.settings.quality);
+  $<HTMLAnchorElement>('bug-report').href = `https://github.com/${REPO}/issues/new?template=bug.yml&version=${encodeURIComponent(APP_VERSION)}`;
+}
+void renderBeta();
+$('beta-stats').addEventListener('click', async () => {
+  const { betaStats } = await import('./core/betastats');
+  download(`ridgewatch-stats-${APP_VERSION}.json`, JSON.stringify(betaStats(save, APP_VERSION, platform()), null, 2));
+});
+
 $('export').addEventListener('click', () => {
   const now = new Date();
   save.stats.lastExportAt = now.toISOString();

@@ -1,0 +1,58 @@
+name: Playtest feedback
+description: How a session went (beta, plan part 7.1). Attach your stats file if you like; the game never sends anything itself.
+title: "Playtest: "
+labels: [playtest]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Game version
+      description: Bottom of the menu, e.g. 0.41.0.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Played on
+      options: [pc, phone, vr]
+    validations:
+      required: true
+  - type: input
+    id: tier
+    attributes:
+      label: Quality tier
+      description: Settings → Quality (low, high, ultra; quest2 or quest3 in VR).
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: e.g. Windows laptop, Chrome; Pixel 7; Quest 3 browser
+  - type: dropdown
+    id: fun
+    attributes:
+      label: How much fun was it? (1 = not at all, 5 = a lot)
+      options: ['1', '2', '3', '4', '5']
+    validations:
+      required: true
+  - type: dropdown
+    id: again
+    attributes:
+      label: Did you start another contract or outing without being asked?
+      options: ['Yes', 'No']
+  - type: textarea
+    id: misses
+    attributes:
+      label: When you missed, could you tell why?
+  - type: textarea
+    id: confusing
+    attributes:
+      label: What was confusing, too hard or too easy?
+  - type: textarea
+    id: bugs
+    attributes:
+      label: Anything broken? (what you did, what happened)
+  - type: textarea
+    id: stats
+    attributes:
+      label: Stats file (optional)
+      description: Menu → Beta → "Download my stats", then drag the file here. It holds grades and settings, not your name.
