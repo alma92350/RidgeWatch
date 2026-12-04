@@ -103,6 +103,7 @@
         <label class="select">AI spotter (solo) <select id="spotter"><option value="off">Off</option><option value="steady">Steady: nearly always right</option><option value="fair">Fair: sometimes off in the gusts</option><option value="shaky">Shaky: a beginner beside you</option></select></label>
         <div class="row">
           <button id="contract-btn" class="primary">Take a contract</button>
+          <button id="daily-btn">Daily Contract</button>
           <button id="hunt-btn">Practice hunt (no contract)</button>
           <button id="course-btn">Field course (cardboard targets)</button>
           <button id="observe-btn">Observe (camera, no rifle)</button>
@@ -110,6 +111,15 @@
         </div>
         <p class="note" id="vr-note" hidden>In the headset: lift the rifle to your eye to look through the scope. Right trigger fires, right grip holds your breath, right stick zooms and turns. Left stick forward aims a teleport. Kneel or lie down for real: your stance follows you. Rest the fore-end against a trunk to steady it.</p>
         <p class="note" id="journal"></p>
+        <div id="daily-box">
+          <p class="note" id="daily-status"></p>
+          <div class="row" id="daily-mine" hidden><code id="daily-code"></code><button id="daily-copy">Copy</button></div>
+          <details id="daily-friend">
+            <summary>Compare a friend's code</summary>
+            <div class="row"><input id="daily-code-in" placeholder="RWD-…" autocomplete="off" spellcheck="false" aria-label="A friend's Daily Contract code" /><button id="daily-compare">Compare</button></div>
+            <p class="note" id="daily-compare-out" aria-live="polite"></p>
+          </details>
+        </div>
         <div id="briefing" hidden>
           <h3 id="briefing-title"></h3>
           <p id="briefing-text"></p>
@@ -337,6 +347,7 @@
         <p id="report-intro"></p>
         <ul id="report-shots"></ul>
         <p id="report-grade"></p>
+        <div class="row" id="report-daily" hidden><span>Your Daily Contract code:</span> <code id="report-daily-code"></code> <button id="report-daily-copy">Copy</button></div>
         <ul id="report-lines"></ul>
         <div class="row">
           <button id="report-submit" class="primary">Hand in the report</button>

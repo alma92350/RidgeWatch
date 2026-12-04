@@ -2,6 +2,17 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.39.0 — 2026-12-04
+
+Phase 6, part 6.5: **the Daily Contract.**
+
+- **"Daily Contract"** in the Hunt panel: the same valley, herd and order for every player that day. The day is the UTC date, so it changes at midnight UTC. There is no server: the date is the seed.
+- **A code to share:** the report gives a code such as `RWD-20261204-B77-1of1-STD-T1-K7Q2`. It holds the day, the conduct grade and score, the order filled, the assist tier and the number of tries.
+- **Tries:** the game keeps your best try of the day, and the code says how many tries you took.
+- **Compare a friend's code:** paste it in the Hunt panel to see their result next to yours, with a note when you played on different tiers. Case and stray spaces don't matter. A mistyped character is caught.
+- **Honest about it:** the code catches typos but cannot stop an edited result, and the game says so.
+- **Saves:** save version 16 keeps the last 14 days of Daily Contract results. Old saves load with none.
+
 ## 0.38.0 — 2026-12-04
 
 Phase 6, part 6.4: **hunting in VR on a Quest headset.**

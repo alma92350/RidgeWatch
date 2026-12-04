@@ -17,7 +17,7 @@ class MemoryStore implements KeyValueStore {
 describe('saves', () => {
   it('starts at the current version with the standard assist tier', () => {
     const s = newSave();
-    expect(SAVE_VERSION).toBe(15);
+    expect(SAVE_VERSION).toBe(16);
     expect(s.version).toBe(SAVE_VERSION);
     expect(s.settings.assist).toBe('standard');
   });
@@ -227,13 +227,24 @@ describe('saves', () => {
   it('migrates a v14 save to v15: the AI spotter starts off; a chosen one is kept', () => {
     const r = deserialize(JSON.stringify({ version: 14, settings: { ammo: 'lead-free' } }));
     if (!r.ok) throw new Error('should load');
-    expect(r.save.version).toBe(15);
+    expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.settings.spotter).toBe('off');
     expect(r.save.settings.ammo).toBe('lead-free');
     const kept = deserialize(JSON.stringify({ version: 15, settings: { spotter: 'shaky' } }));
     expect(kept.ok && kept.save.settings.spotter).toBe('shaky');
     const bad = deserialize(JSON.stringify({ version: 15, settings: { spotter: 'psychic' } }));
     expect(bad.ok && bad.save.settings.spotter).toBe('off');
+  });
+
+  it('migrates a v15 save to v16: no Daily Contracts yet; bad rows are dropped', () => {
+    const r = deserialize(JSON.stringify({ version: 15, settings: { spotter: 'fair' } }));
+    expect(r.ok && r.save.daily).toEqual([]);
+    expect(r.ok && r.save.settings.spotter).toBe('fair');
+    const kept = deserialize(JSON.stringify({ version: 16, daily: [{ day: '2026-12-04', grade: 'B', score: 77, code: 'RWD-20261204-B77-1of1-STD-ABCD', attempts: 2 }, { day: 'yesterday', code: 'x' }, { day: '2026-12-03', grade: 'Z', score: 400, code: 'c' }] }));
+    expect(kept.ok && kept.save.daily).toEqual([
+      { day: '2026-12-04', grade: 'B', score: 77, code: 'RWD-20261204-B77-1of1-STD-ABCD', attempts: 2 },
+      { day: '2026-12-03', grade: 'E', score: 100, code: 'c', attempts: 1 },
+    ]);
   });
 
   it('keeps a valid data book and drops malformed rows', () => {

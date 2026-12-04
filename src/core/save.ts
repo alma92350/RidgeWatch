@@ -12,7 +12,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -40,7 +40,18 @@ export interface SaveData {
   bench: BenchState;
   /** Observation mode's field journal (v14). */
   journal: Journal;
+  /** Daily Contracts played, newest day first, at most 14: the best result of each day and its code (v16). */
+  daily: DailyRecord[];
 }
+
+export interface DailyRecord {
+  day: string;
+  grade: 'A' | 'B' | 'C' | 'D' | 'E';
+  score: number;
+  code: string;
+  attempts: number;
+}
+export const MAX_DAILY = 14;
 
 export interface ContractRecord {
   id: string;
@@ -69,6 +80,7 @@ export function newSave(now: Date = new Date()): SaveData {
     season: null,
     bench: newBench(),
     journal: newJournal(),
+    daily: [],
   };
 }
 
@@ -177,6 +189,10 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
     if (typeof s.spotter !== 'string') s.spotter = 'off';
     d.settings = s;
   },
+  // v15 -> v16 (0.39.0): the Daily Contract's results.
+  15: (d) => {
+    if (!Array.isArray(d.daily)) d.daily = [];
+  },
 };
 
 export type LoadResult = { ok: true; save: SaveData } | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'not-a-save' };
@@ -207,6 +223,18 @@ const cleanContracts = (v: unknown): ContractRecord[] =>
       filled: Math.floor(pickNum(c.filled, 0, 0, 10)),
       allowed: Math.floor(pickNum(c.allowed, 0, 0, 10)),
       violations: Array.isArray(c.violations) ? c.violations.filter((x): x is string => typeof x === 'string').slice(0, 10).map((x) => x.slice(0, 40)) : [],
+    }));
+const cleanDaily = (v: unknown): DailyRecord[] =>
+  (Array.isArray(v) ? v : [])
+    .map(rec)
+    .filter((r) => typeof r.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.day) && typeof r.code === 'string')
+    .slice(0, MAX_DAILY)
+    .map((r) => ({
+      day: String(r.day),
+      grade: pickOne(r.grade, GRADES, 'E'),
+      score: Math.round(pickNum(r.score, 0, 0, 100)),
+      code: String(r.code).slice(0, 40),
+      attempts: Math.floor(pickNum(r.attempts, 1, 1, 999)),
     }));
 function rec(v: unknown): AnyRecord {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as AnyRecord) : {};
@@ -251,6 +279,7 @@ function normalize(d: AnyRecord): SaveData {
     season: normalizeSeason(d.season),
     bench: normalizeBench(d.bench),
     journal: normalizeJournal(d.journal),
+    daily: cleanDaily(d.daily),
   };
 }
 
