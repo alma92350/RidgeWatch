@@ -8,6 +8,6 @@ export async function loadDistrict(spec: DistrictSpec): Promise<Terrain> {
     const [meta, bin] = await Promise.all([fetch(`./districts/${spec.id}.json`).then((r) => r.json() as Promise<HeightmapMeta>), fetch(`./districts/${spec.id}.bin`).then((r) => r.arrayBuffer())]);
     return heightmapTerrain(meta, new Uint16Array(bin));
   } catch {
-    return makeTerrain(spec.seed, spec.size);
+    return makeTerrain(spec.seed, spec.size, spec.kind);
   }
 }

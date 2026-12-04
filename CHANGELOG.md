@@ -2,6 +2,17 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.30.0 — 2026-12-04
+
+Phase 5, parts 5.1 to 5.3: three new valleys of Alder Reach.
+
+- **Marsh Flats:** low reed beds between shallow pools, few trees, long open views. Boar country.
+- **Canyon Rim:** dry, flat-topped terraces cut by steep, winding canyons. Long shots across the gaps, in red rock and dry grass.
+- **Winter Valley:** high, snowbound hills, dark conifers and a frozen lake. Deer on the move, and no boar.
+- Choose the valley in the Hunt panel for the **practice hunt** and the **field course**. Each valley has its own ground, colours, trees and herd. Contracts, season mode and the Quiet Bench cases stay in Pine Ridge for now.
+- All four valleys are stored for offline play when the game installs (about 0.5 MB each).
+- Saves move to version 11 (your valley choice is remembered).
+
 ## 0.29.0 — 2026-12-03
 
 Shots flying over a target after walking closer (owner report).

@@ -56,8 +56,16 @@ function fbm(x: number, z: number, seed: number, octaves: number): number {
   return sum / norm;
 }
 
-/** Valleys and ridges with mountains rising at the district's edge, heights roughly 20–320 m. */
-export function makeTerrain(seed: number, size = 2048): Terrain {
+export type TerrainKind = 'ridge' | 'marsh' | 'canyon' | 'winter';
+
+/**
+ * The ground of a district (plan parts 2.1, 5.1–5.3). Every kind has mountains rising at the edge.
+ * - ridge (Pine Ridge): valleys and ridges, roughly 20–320 m;
+ * - marsh (Marsh Flats): low and flat, shallow hollows that hold water, 22–60 m;
+ * - canyon (Canyon Rim): flat-topped terraces with steep risers, cut by winding canyons;
+ * - winter (Winter Valley): higher, rounder hills.
+ */
+export function makeTerrain(seed: number, size = 2048, kind: TerrainKind = 'ridge'): Terrain {
   const s = streamSeed(seed, 'terrain') | 0;
   const half = size / 2;
   return {
@@ -71,6 +79,19 @@ export function makeTerrain(seed: number, size = 2048): Terrain {
       const detail = fbm(nx * 9, nz * 9, s + 31, 2);
       const edge = Math.max(Math.abs(x), Math.abs(z)) / half;
       const rim = smooth(Math.min(1, Math.max(0, (edge - 0.72) / 0.5)));
+      if (kind === 'marsh') return 22 + 34 * base + 3 * detail + 120 * rim;
+      if (kind === 'winter') return 30 + 170 * base + 130 * r * r * base + 5 * detail + 150 * rim;
+      if (kind === 'canyon') {
+        // Terraces: 36 m steps with short steep risers.
+        const p = 50 + 190 * base;
+        const step = 36;
+        const f = (p % step) / step;
+        const terrace = Math.floor(p / step) * step + step * Math.pow(f, 5);
+        // Canyons: where a ridged noise is near its crest, cut down steeply.
+        const c = Math.abs(2 * fbm(nx * 1.3 - 4.1, nz * 1.3 + 9.7, s + 53, 4) - 1);
+        const cut = c < 0.1 ? 75 * smooth(1 - c / 0.1) : 0;
+        return terrace - cut + 2 * detail + 140 * rim;
+      }
       return 20 + 150 * base + 90 * r * r * base + 6 * detail + 140 * rim;
     },
   };

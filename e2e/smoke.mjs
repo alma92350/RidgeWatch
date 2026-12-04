@@ -87,12 +87,12 @@ for (const [name, ctxOpts] of [
 
   // Save: counted a session, export gives a tagged file, import replaces after confirmation.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')));
-  check(saved.version === 10 && saved.stats.sessions >= 1, `${name}: save written (v10, sessions counted)`);
+  check(saved.version === 11 && saved.stats.sessions >= 1, `${name}: save written (v11, sessions counted)`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
   const path = `${outDir}/${name}-export.json`;
   await dl.saveAs(path);
   const exported = JSON.parse(readFileSync(path, 'utf8'));
-  check(exported.tag === 'ridgewatch-save' && exported.save.version === 10, `${name}: export is a tagged v10 save`);
+  check(exported.tag === 'ridgewatch-save' && exported.save.version === 11, `${name}: export is a tagged v11 save`);
   exported.save.profile.name = 'Importer';
   writeFileSync(path, JSON.stringify(exported));
   await page.setInputFiles('#import-file', path);
@@ -640,6 +640,16 @@ for (const [name, ctxOpts] of [
   const bench = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save')).bench);
   check(bench.cases['snare-1']?.status === 'closed' && bench.cases['snare-1'].score > 0, `${name}: the case is saved closed (evidence ${bench.cases['snare-1']?.score})`);
   check((await page.locator('[data-case="snare-2"]').count()) === 1, `${name}: closing a case opens the next one`);
+
+  // The districts (plan parts 5.1–5.3): a chosen valley is the one you hunt in.
+  await page.goto(`${base}?calm`);
+  await page.selectOption('#district', 'canyon-rim');
+  await page.click('#hunt-btn');
+  await page.waitForFunction(() => window.__ridgewatchHunt != null && window.__ridgewatchField?.herd, null, { timeout: 30000 }).catch(() => {});
+  const valleyNow = await page.evaluate(() => ({ hud: document.getElementById('range-rifle').textContent, n: window.__ridgewatchField.herd.animals.length }));
+  check(/Canyon Rim/.test(valleyNow.hud) && valleyNow.n > 0, `${name}: the chosen valley (Canyon Rim) loads with its herd (${valleyNow.hud}, ${valleyNow.n} animals)`);
+  await page.click('#back');
+  await page.selectOption('#district', 'pine-ridge');
 
   // Readability test (spike B): one animal answered with the real buttons, the rest by script, then results.
   await page.click('#read-btn');

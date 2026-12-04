@@ -29,8 +29,8 @@ export function makeSky(horizon: THREE.Color, zenith: THREE.Color, sunDir: THREE
   return sky;
 }
 
-export function makeWater(level: number, size: number): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ color: 0x3d5c63, specular: 0x8899aa, shininess: 90, transparent: true, opacity: 0.88 }));
+export function makeWater(level: number, size: number, color = 0x3d5c63, frozen = false): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ color, specular: frozen ? 0xffffff : 0x8899aa, shininess: frozen ? 30 : 90, transparent: !frozen, opacity: frozen ? 1 : 0.88 }));
   m.position.y = level;
   return m;
 }
