@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { animalDetail } from './animals';
 import { lookout, makeTerrain, raycastTerrain, type Terrain, type Vec3 } from '../sim/terrain';
 import { makeWind, windGrid, type WindField } from '../sim/wind';
 import { reticleSvg, unitsPerMrad } from './reticle';
@@ -177,7 +178,7 @@ export class Valley {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.spec.antialias, powerPreference: 'high-performance' });
     this.renderer.info.autoReset = false;
     this.governor = new FrameGovernor({ ...DEFAULT_GOVERNOR, minScale: this.spec.minScale });
-    this.scope = new Scope(this.spec.scopeBackend, this.spec.lensSize);
+    this.scope = new Scope(this.spec.scopeBackend, this.spec.lensSize, this.spec.antialias ? 4 : 0);
 
     const night = opts.lighting === 'night';
     this.night = night;
@@ -303,6 +304,11 @@ export class Valley {
    * rendered once per frame at the Quest tier's size (512² Quest 2, 768² Quest 3; build the valley with that
    * tier). Ending the session leaves the valley.
    */
+  /** The animals' model detail for this tier (render/animals.ts). */
+  get animalDetail(): number {
+    return animalDetail(this.opts.tier);
+  }
+
   async enterVr(session: XRSession): Promise<boolean> {
     const { XrRig } = await import('./xr');
     const q = this.opts.tier === 'quest3' ? 'quest3' : 'quest2';
@@ -433,11 +439,19 @@ export class Valley {
     this.pitch = Math.atan2(y - p.y, Math.hypot(dx, dz)) + offPitch;
   }
 
-  setScope(on: boolean, mag?: number): void {
+  /**
+   * Raises or lowers the scope. `binocular`: the binoculars instead, a wide two-lens view: the whole screen
+   * is magnified (one render, the 'fov' path) and masked to the binoculars' two overlapping circles.
+   */
+  setScope(on: boolean, mag?: number, binocular = false): void {
     if (mag) this.scope.mag = THREE.MathUtils.clamp(mag, MAG_MIN, MAG_MAX);
     if (this.xr) return; // VR: the scope is up when it is at the eye
+    this.binocular = on && binocular;
+    const backend = this.binocular ? 'fov' : this.spec.scopeBackend;
+    if (this.scope.backend !== backend) this.scope.setBackend(backend, this.spec.lensSize);
     this.setScoped(on);
   }
+  private binocular = false;
 
   /** Where the scope points now (unit vector), sway and recoil included. */
   aimDir(): Vec3 {
@@ -537,8 +551,19 @@ export class Valley {
     const d = this.scope.lensPx(w, h);
     const ret = $('reticle');
     ret.style.width = ret.style.height = `${d}px`;
-    const surround = this.scope.backend === 'fov' ? 'rgba(4,6,5,1)' : 'rgba(4,6,5,0.6)';
-    $('scope-mask').style.background = `radial-gradient(circle at center, transparent ${d / 2 - 2}px, rgba(0,0,0,0.85) ${d / 2}px, ${surround} ${d / 2 + 6}px)`;
+    const mask = $('scope-mask');
+    if (this.binocular) {
+      // Two overlapping round fields with soft edges, as through binoculars; dark around them.
+      const r = d * 0.47;
+      const off = d * 0.3;
+      mask.style.background = '';
+      mask.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><defs><filter id="bino-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${Math.max(2, d * 0.012)}"/></filter><mask id="bino-hole"><rect width="${w}" height="${h}" fill="#fff"/><g filter="url(#bino-soft)"><circle cx="${w / 2 - off}" cy="${h / 2}" r="${r}" fill="#000"/><circle cx="${w / 2 + off}" cy="${h / 2}" r="${r}" fill="#000"/></g></mask></defs><rect width="${w}" height="${h}" fill="rgb(4,6,5)" mask="url(#bino-hole)"/></svg>`;
+    } else {
+      // The lens: a soft vignette toward its edge, a dark rim, and the dimmed world around it.
+      const surround = this.scope.backend === 'fov' ? 'rgba(4,6,5,1)' : 'rgba(4,6,5,0.6)';
+      mask.innerHTML = '';
+      mask.style.background = `radial-gradient(circle at center, transparent ${d * 0.36}px, rgba(0,0,0,0.22) ${d / 2 - 3}px, rgba(0,0,0,0.85) ${d / 2}px, ${surround} ${d / 2 + 6}px)`;
+    }
     $('mag').textContent = `${this.scope.mag.toFixed(1)}×`;
     // True mil marks: the lens spans the scope's fov (render-to-texture), or a share of the narrowed view.
     const fovMrad = (this.scope.fov(BASE_FOV) * Math.PI * 1000) / 180;

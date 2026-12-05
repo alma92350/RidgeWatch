@@ -714,7 +714,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
     binos = on;
     valley.arrowsDial = !on; // with the binoculars up the arrow keys walk, as W A S D do
     $('valley').classList.toggle('bino', on);
-    valley.setScope(on, on ? 7 : rifleMag || undefined);
+    valley.setScope(on, on ? 7 : rifleMag || undefined, on);
   }
   /** From the binoculars straight to the rifle scope (the scope key or button while glassing). */
   function toRifleScope(): void {

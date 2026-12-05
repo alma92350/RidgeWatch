@@ -22,7 +22,7 @@ export class HerdView {
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
 
-  constructor(herd: Herd) {
+  constructor(herd: Herd, detail = 1) {
     const counts = new Map<string, { n: number; a: Animal }>();
     for (const a of herd.animals) {
       const k = classKey(a);
@@ -30,7 +30,7 @@ export class HerdView {
       counts.set(k, { n: (c?.n ?? 0) + 1, a: c?.a ?? a });
     }
     for (const [k, { n, a }] of counts) {
-      const src = buildAnimal({ species: a.species, sex: a.age === 'young' ? 'f' : a.sex, age: a.age === 'old' && a.sex === 'f' ? 'adult' : a.age, pose: 'standing', facing: 'broadside' });
+      const src = buildAnimal({ species: a.species, sex: a.age === 'young' ? 'f' : a.sex, age: a.age === 'old' && a.sex === 'f' ? 'adult' : a.age, pose: 'standing', facing: 'broadside' }, detail);
       const mesh = new THREE.InstancedMesh(src.geometry, src.material, n);
       // Culled as a whole by a bounding sphere refreshed each frame: off-screen classes cost no draw call.
       this.meshes.set(k, mesh);

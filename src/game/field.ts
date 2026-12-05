@@ -31,7 +31,7 @@ export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hou
   herd.wariness = o.wariness ?? 1;
   // Grazers live in clearings: each group's home becomes a meadow (trees hidden around it).
   const restoreTrees = herd.groups.map((g) => valley.treeField.clearNear(g.home.x, g.home.z, g.members.length > 1 ? 55 : 30));
-  const view = new HerdView(herd);
+  const view = new HerdView(herd, valley.animalDetail);
   valley.add(view.group);
   valley.lensOnly.push(view.group);
   valley.warm.push(view.group);
