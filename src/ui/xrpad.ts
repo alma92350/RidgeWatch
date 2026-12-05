@@ -8,7 +8,10 @@
  * Left hand (the support hand): thumbstick forward (hold) = aim a teleport, release to go there; trigger =
  *   the context action (inspect, recover, climb a high seat, build a hide); Y / X = dial up / down; grip held
  *   with a thumbstick flick left / right = dial the wind.
- * No continuous walking (PRD: teleport by default, the player is mostly still).
+ *   Clicking the left thumbstick switches between teleporting and walking.
+ * Walking (the comfort setting, off by default: PRD teleport by default): the left thumbstick walks where the
+ *   head faces, slower the lower the player is; a light push creeps without a sound.
+ * Raising the left hand to the eyes lifts the binoculars (binocularsAt).
  */
 
 export interface PadSnapshot {
@@ -35,11 +38,18 @@ export interface XrControls {
   dialRight: boolean;
   dialZero: boolean;
   dog: boolean;
+  /** Walking mode: the left stick (x right, y forward, −1 … 1 after the dead zone). */
+  move: { x: number; y: number };
+  /** The left thumbstick was clicked: switch teleport / walk (once). */
+  moveToggle: boolean;
 }
+
+export type VrMove = 'teleport' | 'smooth';
 
 // xr-standard button indices and axes.
 const TRIGGER = 0;
 const GRIP = 1;
+const STICK_PRESS = 3;
 const A_X = 4;
 const B_Y = 5;
 const STICK_X = 2;
@@ -56,9 +66,9 @@ const stick = (p: PadSnapshot | null): { x: number; y: number } => {
 };
 
 export class XrPadReader {
-  private prev = { trig: false, ctx: false, a: false, b: false, x: false, y: false, flickR: 0, flickL: 0, aiming: false };
+  private prev = { trig: false, ctx: false, a: false, b: false, x: false, y: false, flickR: 0, flickL: 0, aiming: false, click: false };
 
-  read(left: PadSnapshot | null, right: PadSnapshot | null): XrControls {
+  read(left: PadSnapshot | null, right: PadSnapshot | null, mode: VrMove = 'teleport'): XrControls {
     const p = this.prev;
     // The trigger breaks at 0.6 and resets below 0.35, so a slow squeeze does not chatter.
     const tv = val(right, TRIGGER);
@@ -69,7 +79,10 @@ export class XrPadReader {
     const leftGrip = val(left, GRIP) > 0.5;
     const flickL = leftGrip ? (ls.x > 0.7 ? 1 : ls.x < -0.7 ? -1 : 0) : 0;
     // Aiming starts past 0.6 forward and holds until the stick comes back past 0.3: then it teleports.
-    const aiming = !leftGrip && (ls.y < -0.6 || (p.aiming && ls.y <= -0.3));
+    const aiming = mode === 'teleport' && !leftGrip && (ls.y < -0.6 || (p.aiming && ls.y <= -0.3));
+    const walk = mode === 'smooth' && !leftGrip;
+    const dead = (v: number) => (Math.abs(v) < 0.2 ? 0 : (v - Math.sign(v) * 0.2) / 0.8);
+    const click = down(left, STICK_PRESS);
     const ctx = val(left, TRIGGER) > 0.6;
     const a = down(right, A_X);
     const b = down(right, B_Y);
@@ -89,10 +102,32 @@ export class XrPadReader {
       dialRight: flickL === 1 && p.flickL === 0,
       dialZero: b && !p.b,
       dog: a && !p.a,
+      move: walk ? { x: dead(ls.x), y: dead(-ls.y) } : { x: 0, y: 0 },
+      moveToggle: click && !p.click,
     };
-    this.prev = { trig, ctx, a, b, x, y, flickR, flickL, aiming };
+    this.prev = { trig, ctx, a, b, x, y, flickR, flickL, aiming, click };
     return out;
   }
+}
+
+/**
+ * Walking speed (m/s) from how far the stick is pushed (0–1) and how low the head is (m above the ground):
+ * an upright walk at most 1.4 m/s, a crouch 0.6, a crawl 0.3. Below 1 m/s the feet make no sound
+ * (sim/animal WALK_MS), so a light push is a silent creep.
+ */
+export function walkSpeed(push: number, headAbove: number): number {
+  const top = headAbove >= 1.3 ? 1.4 : headAbove >= 0.5 ? 0.6 : 0.3;
+  return Math.max(0, Math.min(1, push)) * top;
+}
+
+/**
+ * The binoculars are up when the left hand is at the eyes: `hand` is the left controller in the head's own
+ * frame (m; x right, y up, −z ahead). It goes up a hand's width in front of the face and comes down once
+ * the hand is clearly away (a looser box, so it does not flicker at the edge).
+ */
+export function binocularsAt(hand: { x: number; y: number; z: number }, wasUp: boolean): boolean {
+  const k = wasUp ? 1.4 : 1;
+  return hand.z < -0.02 && hand.z > -0.2 * k && Math.abs(hand.x) < 0.12 * k && Math.abs(hand.y) < 0.09 * k;
 }
 
 /** The stance the player's own head height (above the ground, m) says they are in. */

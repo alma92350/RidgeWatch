@@ -1,0 +1,312 @@
+{
+ "version": 21,
+ "createdAt": "2026-12-01T09:00:00.000Z",
+ "updatedAt": "2026-12-01T09:00:00.000Z",
+ "profile": {
+  "name": "Fixture v21"
+ },
+ "settings": {
+  "assist": "purist",
+  "quality": "low",
+  "reducedMotion": true,
+  "sound": true,
+  "rifle": "heron",
+  "optic": "lark",
+  "keys": {},
+  "gyro": false,
+  "scopeToggle": true,
+  "district": "pine-ridge",
+  "conditions": "dawn",
+  "ammo": "standard",
+  "spotter": "off",
+  "captions": true,
+  "lang": "en",
+  "volume": 80,
+  "comfort": {
+   "sway": 1,
+   "hold": 3,
+   "vignette": false,
+   "contrast": false,
+   "touch": "right",
+   "vrMove": "teleport"
+  },
+  "instructor": true
+ },
+ "stats": {
+  "sessions": 24,
+  "lastExportAt": null
+ },
+ "dataBook": {
+  "heron": {
+   "zero": 100,
+   "rows": {
+    "300": {
+     "elev": 2.4,
+     "wind": 0.6,
+     "windSpeed": 3,
+     "hits": 1,
+     "at": "2026-12-01T09:00:00.000Z"
+    }
+   },
+   "coldBore": []
+  }
+ },
+ "academy": [
+  "trigger"
+ ],
+ "contracts": [
+  {
+   "id": "c-fixture",
+   "title": "Pine Ridge: thin the deer",
+   "at": "2026-12-01T09:00:00.000Z",
+   "grade": "B",
+   "score": 78,
+   "filled": 1,
+   "allowed": 2,
+   "violations": [
+    "protected class"
+   ]
+  }
+ ],
+ "season": {
+  "seed": 4242,
+  "district": {
+   "seed": 4242,
+   "t": 2,
+   "deer": {
+    "f": [
+     61,
+     17,
+     69,
+     12
+    ],
+    "m": [
+     56,
+     15,
+     52,
+     9
+    ]
+   },
+   "boar": {
+    "f": [
+     16,
+     6,
+     7,
+     1
+    ],
+    "m": [
+     21,
+     2,
+     5,
+     0
+    ]
+   },
+   "wolves": 8,
+   "habitat": 0.7431126326427488,
+   "impact": 1.4040613946437595,
+   "sounderBreak": 0,
+   "violations": 0,
+   "suspended": false,
+   "suspendedUntil": 0,
+   "rng": 1832924200
+  },
+  "plan": {
+   "deer": {
+    "f": [
+     13,
+     4,
+     32,
+     0
+    ],
+    "m": [
+     12,
+     4,
+     0,
+     7
+    ]
+   },
+   "boar": {
+    "f": [
+     16,
+     0,
+     0,
+     0
+    ],
+    "m": [
+     4,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "taken": {
+   "deer": {
+    "f": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "m": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "boar": {
+    "f": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "m": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "leadSowsTaken": 0,
+  "breaks": 0,
+  "outings": 0,
+  "pressure": 0,
+  "history": [
+   {
+    "t": 2,
+    "season": "autumn",
+    "year": 1,
+    "health": 48,
+    "rank": "Strained",
+    "cause": "browse and rooting damage is high",
+    "deer": 291,
+    "boar": 58,
+    "wolves": 8,
+    "impact": 1.4040613946437595,
+    "habitat": 0.7431126326427488,
+    "taken": 0,
+    "yours": 0,
+    "violations": 0,
+    "deerEst": [
+     131,
+     236,
+     426
+    ],
+    "boarEst": [
+     49,
+     120,
+     291
+    ],
+    "impactPlot": 1.33,
+    "funds": 100,
+    "missing": 0
+   }
+  ],
+  "methods": [],
+  "census": {
+   "t": 2,
+   "deer": {
+    "mid": 236,
+    "lo": 131,
+    "hi": 426,
+    "methods": [
+     "transect"
+    ]
+   },
+   "boar": {
+    "mid": 120,
+    "lo": 49,
+    "hi": 291,
+    "methods": [
+     "transect"
+    ]
+   },
+   "impact": 1.33,
+   "impactBand": [
+    1.19,
+    1.5
+   ],
+   "wolves": 8
+  },
+  "funds": 100,
+  "tools": {
+   "collared": {
+    "deer": 0,
+    "boar": 0
+   },
+   "fertility": {
+    "treated": 0,
+    "seasons": 0
+   },
+   "relocated": 0
+  },
+  "moved": {
+   "deer": {
+    "f": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "m": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "boar": {
+    "f": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "m": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "predators": {
+   "tools": {
+    "guard": false,
+    "fence": false,
+    "attractants": false
+   },
+   "attacks": [],
+   "permit": false,
+   "permitUsed": false
+  },
+  "wolvesTaken": 0,
+  "permitWolves": 0,
+  "disease": {
+   "outbreak": false,
+   "spread": 0,
+   "alert": false,
+   "order": "none",
+   "reported": 0,
+   "sampled": 0,
+   "positives": 0,
+   "alertSeasons": 0,
+   "notes": []
+  },
+  "raptors": 0.8,
+  "leadShots": 0
+ },
+ "bench": {
+  "exposure": 0,
+  "cases": {}
+ },
+ "journal": {
+  "photos": 0,
+  "classes": [],
+  "best": 0
+ },
+ "daily": []
+}

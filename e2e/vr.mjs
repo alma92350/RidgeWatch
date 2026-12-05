@@ -52,6 +52,8 @@ check(!!s0, 'the hunt starts inside the VR session');
 const tier = await page.evaluate(() => window.__ridgewatchStats?.()?.tier);
 check(tier === 'quest3', `the Quest 3 tier is chosen from the headset (${tier})`);
 check(s0 && s0.live === 0 && !s0.scoped, 'with the rifle down, the scope is dark');
+check(s0?.card === 'teleport', `a controls card floats ahead at the start (${s0?.card})`);
+await page.screenshot({ path: 'e2e/screenshots/vr-card.png' }).catch(() => {});
 
 // Raise the rifle: the right hand under the eye, the left hand on the fore-end ahead. Then correct until the
 // eye sits 8 cm behind the ocular, on its axis (the grip's offset in the controller model is not ours to know).
@@ -70,6 +72,7 @@ await page.waitForTimeout(400);
 const s1 = await page.evaluate(() => window.__ridgewatchVr.state());
 check(s1.live > 0.9 && s1.scoped, `lifted to the eye, the scope comes live (eye box ${s1.live.toFixed(2)})`);
 await page.screenshot({ path: 'e2e/screenshots/vr-scoped.png' }).catch(() => {});
+check(s1.card === null, 'the controls card goes once the rifle comes to the eye');
 
 // Kneel for real: the head drops to 1.0 m and the hunt's stance follows.
 await pose({ head: [0, 1.0, 0], right: [r[0], r[1] - 0.6, r[2]], left: [l[0], l[1] - 0.6, l[2]] });
@@ -115,6 +118,40 @@ for (let i = 0; i < 5; i++) {
 }
 const moved = await page.evaluate(() => window.__ridgewatchDebug.eye());
 check(Math.hypot(moved.x - yaw1.x, moved.z - yaw1.z) > 1, `aiming a teleport and releasing moves you (${Math.hypot(moved.x - yaw1.x, moved.z - yaw1.z).toFixed(1)} m)`);
+
+// Binoculars: the rifle down, the left hand raised to the eyes.
+await pose({ head: [0, 1.6, 0], right: [0.25, 1.0, -0.2], left: [0, 1.6, -0.1] });
+await page.waitForFunction(() => window.__ridgewatchVr.state()?.binoculars, null, { timeout: 10000 }).catch(() => {});
+const sb = await page.evaluate(() => window.__ridgewatchVr.state());
+check(sb.binoculars && sb.scoped, 'the left hand at the eyes raises the binoculars');
+await page.waitForTimeout(600);
+await page.screenshot({ path: 'e2e/screenshots/vr-binoculars.png' }).catch(() => {});
+const shots2 = await shots();
+await page.evaluate(() => window.__iwer.controllers.right.updateButtonValue('trigger', 1));
+await page.waitForTimeout(1200);
+await page.evaluate(() => window.__iwer.controllers.right.updateButtonValue('trigger', 0));
+await page.waitForTimeout(800);
+check((await shots()) === shots2, 'no shot breaks while the binoculars are up');
+await pose({ left: [-0.25, 1.0, -0.2] });
+await page.waitForFunction(() => !window.__ridgewatchVr.state()?.binoculars, null, { timeout: 10000 }).catch(() => {});
+check(!(await page.evaluate(() => window.__ridgewatchVr.state().binoculars)), 'lowering the hand lowers the binoculars');
+
+// Walking: click the left stick to switch, then push it forward.
+await page.evaluate(() => window.__iwer.controllers.left.updateButtonValue('thumbstick', 1));
+await page.waitForFunction(() => window.__ridgewatchVr.state()?.move === 'smooth', null, { timeout: 10000 }).catch(() => {});
+await page.evaluate(() => window.__iwer.controllers.left.updateButtonValue('thumbstick', 0));
+const sw = await page.evaluate(() => window.__ridgewatchVr.state());
+check(sw.move === 'smooth' && sw.caption, `a left stick click switches to walking, and says so (${sw.move}, caption ${sw.caption})`);
+const w0 = await page.evaluate(() => window.__ridgewatchDebug.eye());
+await page.evaluate(() => window.__iwer.controllers.left.updateAxes('thumbstick', 0, -1));
+await page.waitForTimeout(2500);
+const walking = await page.evaluate(() => window.__ridgewatchVr.state().walking);
+await page.evaluate(() => window.__iwer.controllers.left.updateAxes('thumbstick', 0, 0));
+const w1 = await page.evaluate(() => window.__ridgewatchDebug.eye());
+const walked = Math.hypot(w1.x - w0.x, w1.z - w0.z);
+check(walking > 1 && walked > 0.5 && walked < 6, `the left stick walks at a walking pace (${walking.toFixed(1)} m/s, ${walked.toFixed(1)} m)`);
+const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save') ?? '{}')?.settings?.comfort?.vrMove);
+check(saved === 'smooth', `the choice is kept for next time (${saved})`);
 
 // Ending the session (the headset's menu) leaves the valley for the menu.
 await page.evaluate(() => window.__iwer.xrSystem?.activeSession?.end?.() ?? document.getElementById('back').click());

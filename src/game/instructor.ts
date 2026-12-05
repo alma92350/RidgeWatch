@@ -6,7 +6,7 @@
  */
 import type { FieldApi } from './field';
 import type { Valley } from '../render/valley';
-import { senseRate, SENSES, type Animal } from '../sim/animal';
+import { senseRate, SENSES, WALK_MS, type Animal } from '../sim/animal';
 import { hearRate } from '../sim/detect';
 import { instructorStep, newInstructor, type InstructorCall, type InstructorGroup, type InstructorInput, type Sense } from '../sim/instructor';
 
@@ -37,6 +37,7 @@ export function runInstructor(valley: Valley, field: FieldApi, hunt: InstructorH
   let acc = 0;
   let shot = false;
   let last = valley.eye;
+  let jumps = valley.jumps;
   const say = (c: InstructorCall) => {
     said.unshift(c);
     const li = document.createElement('li');
@@ -50,7 +51,9 @@ export function runInstructor(valley: Valley, field: FieldApi, hunt: InstructorH
   const step = () => {
     const herd = field.herd;
     const eye = valley.eye;
-    const speed = Math.hypot(eye.x - last.x, eye.z - last.z) / acc;
+    const jumped = valley.jumps !== jumps;
+    jumps = valley.jumps;
+    const speed = jumped ? WALK_MS : Math.hypot(eye.x - last.x, eye.z - last.z) / acc;
     last = eye;
     const stim = field.stim();
     const wary = herd.wariness ?? 1;

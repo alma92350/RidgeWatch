@@ -327,7 +327,7 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
     const { runInstructor } = await import('./game/instructor');
     const kb = bindings(save.settings.keys);
     const touch = matchMedia('(pointer: coarse)').matches;
-    tutor = runInstructor(v, field, h, { purist: save.settings.assist === 'purist', keys: touch ? { stance: 'POS', support: 'SUP', act: 'the action button', binos: 'Binos', scent: 'Scent' } : { stance: keyLabel(kb.stance), support: keyLabel(kb.support), act: keyLabel('KeyE'), binos: keyLabel('KeyB'), scent: keyLabel('KeyQ') } });
+    tutor = runInstructor(v, field, h, { purist: save.settings.assist === 'purist', keys: mode?.vr ? { stance: 'crouch for real', support: 'the fore-end on a trunk', act: 'the left trigger', binos: 'Your left hand to your eyes', scent: 'the wind' } : touch ? { stance: 'POS', support: 'SUP', act: 'the action button', binos: 'Binos', scent: 'Scent' } : { stance: keyLabel(kb.stance), support: keyLabel(kb.support), act: keyLabel('KeyE'), binos: keyLabel('KeyB'), scent: keyLabel('KeyQ') } });
     (window as Window & { __ridgewatchInstructor?: unknown }).__ridgewatchInstructor = tutor;
   }
   if (observe) h.say('Observation: a camera instead of the rifle. Fire takes a photograph of what is in the middle of the view. Count, photograph, learn.');
@@ -396,9 +396,16 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
     const hh = h;
     if (await v.enterVr(mode.vr)) {
       const { runVr } = await import('./game/vr');
-      vr = runVr(v, hh);
+      vr = runVr(v, hh, {
+        move: save.settings.comfort.vrMove,
+        onMove: (m) => {
+          save.settings.comfort = { ...save.settings.comfort, vrMove: m };
+          vrMoveIn.value = m;
+          store.write(save);
+        },
+      });
       (window as Window & { __ridgewatchVr?: unknown }).__ridgewatchVr = vr;
-      hh.say('VR: lift the rifle to your eye to look through the scope. Your stance follows your body; rest the fore-end on a trunk to steady it.');
+      hh.say('VR: the controls are on the card ahead. Lift the rifle to your eye to look through the scope, or your left hand to your eyes for the binoculars. Your stance follows your body.');
     } else {
       void mode.vr.end().catch(() => {});
       hh.say('The headset could not start: hunting on the screen instead.');
@@ -926,6 +933,12 @@ const PRESETS = {
   standard: { sway: 1, hold: 3, steady: false, vignette: false },
   comfortable: { sway: 0.5, hold: 6, steady: true, vignette: true },
 } as const;
+const vrMoveIn = $<HTMLSelectElement>('comfort-vrmove');
+vrMoveIn.value = save.settings.comfort.vrMove;
+vrMoveIn.addEventListener('change', () => {
+  save.settings.comfort = { ...save.settings.comfort, vrMove: vrMoveIn.value === 'smooth' ? 'smooth' : 'teleport' };
+  store.write(save);
+});
 const comfortTouch = $<HTMLSelectElement>('comfort-touch');
 comfortTouch.value = save.settings.comfort.touch;
 document.body.dataset.touch = save.settings.comfort.touch;

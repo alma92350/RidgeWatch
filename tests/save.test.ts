@@ -17,7 +17,7 @@ class MemoryStore implements KeyValueStore {
 describe('saves', () => {
   it('starts at the current version with the standard assist tier', () => {
     const s = newSave();
-    expect(SAVE_VERSION).toBe(20);
+    expect(SAVE_VERSION).toBe(21);
     expect(s.version).toBe(SAVE_VERSION);
     expect(s.settings.assist).toBe('standard');
   });
@@ -50,7 +50,7 @@ describe('saves', () => {
     const r = deserialize(JSON.stringify(junk));
     if (!r.ok) throw new Error('should load');
     expect(r.save.profile.name).toBe('Marksman');
-    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 80, comfort: { sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right' }, instructor: true });
+    expect(r.save.settings).toEqual({ assist: 'standard', quality: 'high', reducedMotion: false, sound: true, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 80, comfort: { sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right', vrMove: 'teleport' }, instructor: true });
     expect(r.save.stats).toEqual({ sessions: 0, lastExportAt: null });
   });
 
@@ -78,7 +78,7 @@ describe('saves', () => {
     expect(r.save.version).toBe(SAVE_VERSION);
     expect(r.save.profile.name).toBe('Alder');
     expect(r.save.academy).toEqual([]);
-    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 0, comfort: { sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right' }, instructor: true });
+    expect(r.save.settings).toEqual({ assist: 'purist', quality: 'low', reducedMotion: true, sound: false, rifle: 'heron', optic: 'lark', keys: {}, gyro: false, scopeToggle: true, district: 'pine-ridge', conditions: 'dawn', ammo: 'standard', spotter: 'off', captions: true, lang: 'en', volume: 0, comfort: { sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right', vrMove: 'teleport' }, instructor: true });
     expect(r.save.stats.sessions).toBe(4);
     expect(r.save.dataBook).toEqual({});
   });
@@ -236,6 +236,15 @@ describe('saves', () => {
     expect(bad.ok && bad.save.settings.spotter).toBe('off');
   });
 
+  it('migrates a v20 save to v21: VR players start on teleport; a saved walking choice is kept', () => {
+    const r = deserialize(JSON.stringify({ version: 20, settings: { comfort: { sway: 0.5, hold: 6, vignette: true, contrast: false, touch: 'left' } } }));
+    expect(r.ok && r.save.settings.comfort).toEqual({ sway: 0.5, hold: 6, vignette: true, contrast: false, touch: 'left', vrMove: 'teleport' });
+    const walk = deserialize(JSON.stringify({ version: 21, settings: { comfort: { vrMove: 'smooth' } } }));
+    expect(walk.ok && walk.save.settings.comfort.vrMove).toBe('smooth');
+    const junk = deserialize(JSON.stringify({ version: 21, settings: { comfort: { vrMove: 'fly' } } }));
+    expect(junk.ok && junk.save.settings.comfort.vrMove).toBe('teleport');
+  });
+
   it('migrates a v19 save to v20: the field instructor on; a saved choice is kept, junk becomes on', () => {
     const r = deserialize(JSON.stringify({ version: 19, settings: { volume: 40 } }));
     expect(r.ok && r.save.settings.instructor).toBe(true);
@@ -248,14 +257,14 @@ describe('saves', () => {
 
   it('migrates a v18 save to v19: standard comfort; saved comfort is kept, clamped and rounded', () => {
     const r = deserialize(JSON.stringify({ version: 18, settings: { volume: 40 } }));
-    expect(r.ok && r.save.settings.comfort).toEqual({ sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right' });
+    expect(r.ok && r.save.settings.comfort).toEqual({ sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right', vrMove: 'teleport' });
     expect(r.ok && r.save.settings.volume).toBe(40);
     const kept = deserialize(JSON.stringify({ version: 19, settings: { comfort: { sway: 0.5, hold: 6, vignette: true, contrast: true, touch: 'one-left' } } }));
-    expect(kept.ok && kept.save.settings.comfort).toEqual({ sway: 0.5, hold: 6, vignette: true, contrast: true, touch: 'one-left' });
+    expect(kept.ok && kept.save.settings.comfort).toEqual({ sway: 0.5, hold: 6, vignette: true, contrast: true, touch: 'one-left', vrMove: 'teleport' });
     const odd = deserialize(JSON.stringify({ version: 19, settings: { comfort: { sway: 0.1, hold: 40, vignette: 'yes', contrast: 1, touch: 'feet' } } }));
-    expect(odd.ok && odd.save.settings.comfort).toEqual({ sway: 0.5, hold: 6, vignette: false, contrast: false, touch: 'right' });
+    expect(odd.ok && odd.save.settings.comfort).toEqual({ sway: 0.5, hold: 6, vignette: false, contrast: false, touch: 'right', vrMove: 'teleport' });
     const junk = deserialize(JSON.stringify({ version: 19, settings: { comfort: 'easy' } }));
-    expect(junk.ok && junk.save.settings.comfort).toEqual({ sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right' });
+    expect(junk.ok && junk.save.settings.comfort).toEqual({ sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right', vrMove: 'teleport' });
   });
 
   it('migrates a v17 save to v18: volume 80, or 0 where sound was off; a saved volume is kept and clamped', () => {
