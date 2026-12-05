@@ -2,6 +2,24 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.49.0 — 2026-12-05
+
+**The Quest 2 VR hunt, more complete.**
+
+- **Binoculars in VR.** Raise your left hand to your eyes to glass at 7×. You see two round fields, steadied a little, with black around them. Lower the hand to put them away.
+  - Groups you find through them are spotted, as on the screen.
+  - The trigger does not fire while they are up.
+- **Walk instead of teleporting.** This is a comfort setting ("VR: moving" in Settings), or click the left stick in the headset to switch.
+  - The left stick walks where you look, at up to 1.4 m/s standing, 0.6 crouched and 0.3 lying down.
+  - A light push is a silent creep.
+  - A vignette narrows the view while you move.
+  - Your choice is saved.
+- **Teleports no longer sound like sprinting.** A teleport used to count as a 300 m/s dash, which spooked every animal around and flushed the birds. It now counts as a walk to the spot.
+- **A controls card** floats ahead of you at the start of a VR hunt. It goes once you first lift the rifle to your eye.
+- **Captions in the headset.** New lines from the instructor, the spotter and the hunt show low in your view for a few seconds, even while you aim, when the wrist panel hides.
+- **The instructor gives VR instructions**, such as "your left hand to your eyes", instead of keyboard keys.
+- Save version 21 (the movement setting; old saves load and start on teleport).
+
 ## 0.48.0 — 2026-12-05
 
 **Better-looking animals in the scope and the binoculars.**

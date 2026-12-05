@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { eyeBox, restFor, stanceFromHead, XrPadReader, type PadSnapshot } from '../src/ui/xrpad';
+import { binocularsAt, eyeBox, restFor, stanceFromHead, walkSpeed, XrPadReader, type PadSnapshot } from '../src/ui/xrpad';
 
-const pad = (o: { trigger?: number; grip?: number; a?: boolean; b?: boolean; x?: number; y?: number } = {}): PadSnapshot => ({
+const pad = (o: { trigger?: number; grip?: number; a?: boolean; b?: boolean; x?: number; y?: number; click?: boolean } = {}): PadSnapshot => ({
   axes: [0, 0, o.x ?? 0, o.y ?? 0],
   buttons: [
     { pressed: (o.trigger ?? 0) > 0.5, value: o.trigger ?? 0 },
     { pressed: (o.grip ?? 0) > 0.5, value: o.grip ?? 0 },
     { pressed: false, value: 0 },
-    { pressed: false, value: 0 },
+    { pressed: !!o.click, value: o.click ? 1 : 0 },
     { pressed: !!o.a, value: o.a ? 1 : 0 },
     { pressed: !!o.b, value: o.b ? 1 : 0 },
   ],
@@ -75,5 +75,41 @@ describe('Quest tiers (plan part 6.4)', () => {
     expect(TIERS.quest3.budget).toEqual({ drawCalls: 120, triangles: 500_000 });
     expect([TIERS.quest2.lensSize, TIERS.quest3.lensSize]).toEqual([512, 768]);
     expect(XR_SETTINGS.quest2.foveation).toBeGreaterThan(XR_SETTINGS.quest3.foveation);
+  });
+
+  it('walks with the left stick in walking mode, and never aims a teleport there', () => {
+    const r = new XrPadReader();
+    const c = r.read(pad({ y: -1 }), pad(), 'smooth');
+    expect(c.teleportAim).toBe(false);
+    expect(c.move.y).toBeCloseTo(1);
+    // The dead zone: a resting thumb does not drift.
+    expect(r.read(pad({ x: 0.15, y: -0.1 }), pad(), 'smooth').move).toEqual({ x: 0, y: 0 });
+    // Teleport mode: the stick does not walk.
+    expect(new XrPadReader().read(pad({ y: -1 }), pad()).move).toEqual({ x: 0, y: 0 });
+    // The left grip held: the stick dials the wind instead.
+    expect(r.read(pad({ y: -1, grip: 1 }), pad(), 'smooth').move).toEqual({ x: 0, y: 0 });
+  });
+  it('switches teleport and walking on a left stick click, once per click', () => {
+    const r = new XrPadReader();
+    expect(r.read(pad({ click: true }), pad()).moveToggle).toBe(true);
+    expect(r.read(pad({ click: true }), pad()).moveToggle).toBe(false);
+    r.read(pad(), pad());
+    expect(r.read(pad({ click: true }), pad()).moveToggle).toBe(true);
+  });
+  it('walks slower the lower you are, and a light push is a silent creep', () => {
+    expect(walkSpeed(1, 1.6)).toBeCloseTo(1.4);
+    expect(walkSpeed(1, 1.0)).toBeCloseTo(0.6);
+    expect(walkSpeed(1, 0.3)).toBeCloseTo(0.3);
+    expect(walkSpeed(0.6, 1.6)).toBeLessThan(1); // under the footstep threshold
+    expect(walkSpeed(2, 1.6)).toBeCloseTo(1.4);
+  });
+  it('raises the binoculars with the left hand at the eyes, and lowers them once it is clearly away', () => {
+    expect(binocularsAt({ x: 0, y: 0, z: -0.1 }, false)).toBe(true);
+    expect(binocularsAt({ x: 0, y: -0.3, z: -0.3 }, false)).toBe(false); // hand at the chest
+    expect(binocularsAt({ x: 0, y: 0, z: 0.05 }, false)).toBe(false); // behind the eyes
+    // At the edge: it does not come up, but once up it stays up.
+    expect(binocularsAt({ x: 0.13, y: 0, z: -0.1 }, false)).toBe(false);
+    expect(binocularsAt({ x: 0.13, y: 0, z: -0.1 }, true)).toBe(true);
+    expect(binocularsAt({ x: 0.3, y: 0, z: -0.1 }, true)).toBe(false);
   });
 });

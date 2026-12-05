@@ -127,7 +127,7 @@ export class Valley {
   /** Quest mode (plan part 6.4): the headset rig, while presenting. */
   private xr: XrRig | null = null;
   /** Set by the VR controls each frame: teleport and snap turn go to the rig on the next frame. */
-  xrInput = { teleportAim: false, teleport: false, turn: 0 };
+  xrInput: { teleportAim: boolean; teleport: boolean; turn: number; move?: { x: number; y: number } } = { teleportAim: false, teleport: false, turn: 0 };
   /** Comfort: how much of the simulated sway shakes the scope's view in VR (the head never moves). */
   xrSwayK = 0.5;
   /**
@@ -456,6 +456,7 @@ export class Valley {
   /** Where the scope points now (unit vector), sway and recoil included. */
   aimDir(): Vec3 {
     // VR: the rifle in the player's hands points the shot; the sway shakes it, not the head.
+    if (this.xr?.binocularsUp) return this.xr.binoDir();
     if (this.xr) return this.xr.aimDir({ yaw: this.viewOffset.yaw * this.xrSwayK, pitch: this.viewOffset.pitch * this.xrSwayK });
     // From the look angles, not the camera: the camera only takes them on at the next frame.
     const yaw = this.yaw + this.viewOffset.yaw;
@@ -472,7 +473,7 @@ export class Valley {
 
   get scoped(): boolean {
     // VR: the scope is "up" while the eye is behind it.
-    return this.xr ? this.xr.live > 0.3 : this.scope.active;
+    return this.xr ? this.xr.live > 0.3 || this.xr.binocularsUp : this.scope.active;
   }
 
   get magnification(): number {
@@ -515,8 +516,15 @@ export class Valley {
     return d;
   }
 
+  private moved = 0;
+  /** Counts the player's jumps (teleports, debug moves): a jump is not a sprint for the footstep sound. */
+  get jumps(): number {
+    return this.moved + (this.xr?.jumps ?? 0);
+  }
+
   /** Moves the player to a point on the ground (debug, tests). */
   moveTo(x: number, z: number): void {
+    this.moved++;
     if (this.xr) return this.xr.moveTo(x, z);
     this.camera.position.set(x, this.terrain.heightAt(x, z) + this.eyeHeight, z);
   }
@@ -527,6 +535,7 @@ export class Valley {
 
   /** The scope's field of view at its current magnification (degrees, vertical). */
   get scopeFovDeg(): number {
+    if (this.xr?.binocularsUp) return this.xr.binoFovDeg;
     return this.scope.fov(BASE_FOV);
   }
 
@@ -760,7 +769,7 @@ export class Valley {
     if (this.xr) {
       // VR: the headset places the head; teleports and snap turns move the rig.
       this.xr.update(dt, this.xrInput);
-      this.xrInput = { teleportAim: this.xrInput.teleportAim, teleport: false, turn: 0 };
+      this.xrInput = { teleportAim: this.xrInput.teleportAim, teleport: false, turn: 0, move: this.xrInput.move };
     }
     const p = this.xr ? new THREE.Vector3(this.xr.head.x, this.xr.head.y, this.xr.head.z) : this.camera.position;
     if (!this.xr) {
@@ -807,6 +816,17 @@ export class Valley {
     if (this.xr) {
       // VR: the lens (when it is at the eye) at full detail, then the stereo view.
       this.xr.renderLens(this.scope.fov(BASE_FOV), { yaw: this.viewOffset.yaw * this.xrSwayK, pitch: this.viewOffset.pitch * this.xrSwayK }, (cam) => {
+        this.terrainView.update(cam as THREE.PerspectiveCamera, this.xr?.lensSize ?? 512, this.spec.terrainMaxPx, this.spec.viewDistance);
+        this.trees.update(cam as THREE.PerspectiveCamera, this.spec.viewDistance);
+        if (this.thermalOn) this.drawThermal(cam);
+        else {
+          r.setClearColor(0x000000);
+          r.clear();
+          r.render(this.scene, cam);
+        }
+      });
+      // The binoculars (when they are at the eyes) at full detail too: never both, the rifle is down.
+      this.xr.renderBinoculars(dt, (cam) => {
         this.terrainView.update(cam as THREE.PerspectiveCamera, this.xr?.lensSize ?? 512, this.spec.terrainMaxPx, this.spec.viewDistance);
         this.trees.update(cam as THREE.PerspectiveCamera, this.spec.viewDistance);
         if (this.thermalOn) this.drawThermal(cam);

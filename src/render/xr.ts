@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { raycastTerrain, type Terrain, type Vec3 } from '../sim/terrain';
-import { eyeBox, type PadSnapshot } from '../ui/xrpad';
+import { binocularsAt, eyeBox, walkSpeed, type PadSnapshot, type VrMove } from '../ui/xrpad';
 
 /**
  * Quest mode (plan part 6.4; RW-16) through WebXR in the headset's browser. The player stands in the valley
@@ -14,18 +14,34 @@ import { eyeBox, type PadSnapshot } from '../ui/xrpad';
  * - The scope is lift-to-eye: its lens shows the magnified view, rendered into a texture once per frame
  *   (512² on Quest 2, 768² on Quest 3), only when the eye is behind the ocular. Off the eye box it darkens.
  *   The simulated sway shakes what the lens sees, never the head.
- * - The screen HUD is DOM, which a headset cannot show: a wrist panel on the left hand carries it instead.
+ * - The screen HUD is DOM, which a headset cannot show: a wrist panel on the left hand carries it instead,
+ *   and new spoken lines (the instructor, the spotter) show as a caption low in the view for a few seconds.
+ * - Binoculars: the left hand raised to the eyes. A head-locked view, two round fields, 7× (one flat render
+ *   into a texture at the lens's cost, shown 2 m ahead over 40° of the view; black around it).
+ * - Moving: teleport (default), or walking with the left stick (comfort setting; a vignette while moving).
+ * - A controls card floats ahead at the start, until the rifle first comes to the eye.
  */
 
 const RIFLE_OCULAR = new THREE.Vector3(0, 0.065, 0.07);
 const LENS_R = 0.024;
 const TELEPORT_M = 30;
+/** The binocular picture: 40° tall, 2 m ahead, 1.6 times as wide as tall (two round fields). */
+const BINO_DEG = 40;
+const BINO_D = 2;
+const BINO_ASPECT = 1.6;
+export const BINO_MAG = 7;
 
 export class XrRig {
   readonly rig = new THREE.Group();
   onEnd: () => void = () => {};
   /** 0–1: how much of the sight picture the eye gets (0 when the rifle is not at the eye). */
   live = 0;
+  /** The binoculars are at the eyes (the left hand raised to the face). */
+  binocularsUp = false;
+  /** Teleports made (the valley's jump count: a teleport is not a sprint). */
+  jumps = 0;
+  /** Walking speed now (m/s, walking mode). */
+  walking = 0;
   private session: XRSession | null = null;
   private floor = true;
   private readonly rifle = new THREE.Group();
@@ -37,6 +53,16 @@ export class XrRig {
   private readonly panelTex: THREE.CanvasTexture;
   private panel!: THREE.Mesh;
   private readonly marker: THREE.Mesh;
+  private readonly binoTarget: THREE.WebGLRenderTarget;
+  private readonly binoCam = new THREE.PerspectiveCamera(BINO_DEG / BINO_MAG, BINO_ASPECT, 0.3, 4000);
+  private readonly binoView = new THREE.Group();
+  private readonly binoAim = new THREE.Quaternion();
+  private readonly card: THREE.Mesh;
+  private cardMode: VrMove | null = null;
+  private readonly caption: THREE.Mesh;
+  private readonly captionCanvas = document.createElement('canvas');
+  private readonly captionTex: THREE.CanvasTexture;
+  private captionT = 0;
   private readonly fade: THREE.Mesh;
   private readonly retMat: THREE.MeshBasicMaterial;
   /** The fixed comfort vignette (plan part 7.4): a soft dark edge on the view, on when the setting is. */
@@ -112,6 +138,39 @@ export class XrRig {
     this.fade = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 8), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false }));
     this.fade.renderOrder = 30;
     camera.add(this.fade);
+    // The binoculars: a black surround, the picture, and the two round fields cut out of a black mask. All
+    // in the transparent pass, after the water and the grass, so nothing of the world shows through.
+    const bw = Math.round(lensSize * 1.5);
+    this.binoTarget = new THREE.WebGLRenderTarget(bw, Math.round(bw / BINO_ASPECT), { samples: 0 });
+    const bh = 2 * BINO_D * Math.tan(THREE.MathUtils.degToRad(BINO_DEG / 2));
+    const flat = (g: THREE.BufferGeometry, m: THREE.Material, z: number, order: number) => {
+      const mesh = new THREE.Mesh(g, m);
+      mesh.position.z = z;
+      mesh.renderOrder = order;
+      mesh.frustumCulled = false;
+      this.binoView.add(mesh);
+      return mesh;
+    };
+    flat(new THREE.PlaneGeometry(BINO_D * 6, BINO_D * 6), new THREE.MeshBasicMaterial({ color: 0x030403, transparent: true, depthTest: false, depthWrite: false }), -BINO_D - 0.02, 20);
+    flat(new THREE.PlaneGeometry(bh * BINO_ASPECT, bh), new THREE.MeshBasicMaterial({ map: this.binoTarget.texture, transparent: true, depthTest: false, depthWrite: false }), -BINO_D, 21);
+    flat(new THREE.PlaneGeometry(bh * BINO_ASPECT, bh), new THREE.MeshBasicMaterial({ color: 0x030403, alphaMap: binoMaskTexture(), transparent: true, depthTest: false, depthWrite: false }), -BINO_D + 0.01, 22);
+    this.binoView.visible = false;
+    camera.add(this.binoView);
+    // The controls card, ahead of the player at the start (placed in start()).
+    this.card = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.5), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+    this.card.renderOrder = 11;
+    this.card.visible = false;
+    this.rig.add(this.card);
+    // The caption: new spoken lines, low in the view.
+    this.captionCanvas.width = 1024;
+    this.captionCanvas.height = 160;
+    this.captionTex = new THREE.CanvasTexture(this.captionCanvas);
+    this.captionTex.colorSpace = THREE.SRGBColorSpace;
+    this.caption = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.1875), new THREE.MeshBasicMaterial({ map: this.captionTex, transparent: true, depthTest: false, depthWrite: false }));
+    this.caption.position.set(0, -0.42, -1.5);
+    this.caption.renderOrder = 25;
+    this.caption.visible = false;
+    camera.add(this.caption);
     this.vignette = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), new THREE.MeshBasicMaterial({ map: vignetteTexture(), transparent: true, depthTest: false, depthWrite: false }));
     this.vignette.position.z = -0.2;
     this.vignette.renderOrder = 29;
@@ -121,7 +180,49 @@ export class XrRig {
 
   /** Comfort (plan part 7.4): the fixed vignette on or off. */
   setVignette(on: boolean): void {
+    this.vignetteOn = on;
     this.vignette.visible = on;
+  }
+  private vignetteOn = false;
+
+  /** Shows the controls card ahead of the player for this way of moving (null hides it). */
+  showCard(mode: VrMove | null): void {
+    this.cardMode = mode;
+    this.card.visible = mode !== null;
+    if (!mode) return;
+    const mat = this.card.material as THREE.MeshBasicMaterial;
+    mat.map?.dispose();
+    mat.map = cardTexture(mode);
+    mat.needsUpdate = true;
+  }
+
+  /** The controls card is showing (tests). */
+  get cardShown(): VrMove | null {
+    return this.card.visible ? this.cardMode : null;
+  }
+
+  /** A spoken line, low in the view for a few seconds (the instructor, the spotter, the hunt's messages). */
+  setCaption(text: string): void {
+    const c = this.captionCanvas.getContext('2d');
+    if (!c) return;
+    c.clearRect(0, 0, 1024, 160);
+    c.font = '34px system-ui, sans-serif';
+    const lines = wrap(c, text, 980).slice(0, 3);
+    const h = 20 + lines.length * 44;
+    c.fillStyle = 'rgba(0,0,0,0.7)';
+    c.beginPath();
+    c.roundRect(0, 160 - h, 1024, h, 20);
+    c.fill();
+    c.fillStyle = '#ffffff';
+    c.textBaseline = 'top';
+    lines.forEach((l, i) => c.fillText(l, 22, 160 - h + 12 + i * 44));
+    this.captionTex.needsUpdate = true;
+    this.captionT = 4 + text.length * 0.04;
+  }
+
+  /** The caption is showing (tests). */
+  get captionShown(): boolean {
+    return this.caption.visible;
   }
 
   /** A high-contrast reticle on the lens. */
@@ -169,6 +270,8 @@ export class XrRig {
     this.camera.rotation.set(0, 0, 0);
     this.rig.rotation.y = yaw;
     this.rig.position.set(at.x, this.ground(at.x, at.z), at.z);
+    // The controls card: 1.4 m ahead, at eye level, facing the player (above the captions).
+    this.card.position.set(0, this.floor ? 1.6 : 0, -1.4);
     session.addEventListener('end', () => {
       this.session = null;
       r.xr.enabled = false;
@@ -177,6 +280,7 @@ export class XrRig {
       this.rig.remove(this.camera);
       this.scene.remove(this.rig);
       this.marker.visible = false;
+      this.binoView.visible = false;
       this.onEnd();
     });
   }
@@ -259,7 +363,7 @@ export class XrRig {
    * Per frame, before rendering: places the hands and the rifle from the controllers, handles teleport and
    * snap turns, and works out the eye box.
    */
-  update(dt: number, c: { teleportAim: boolean; teleport: boolean; turn: number }): void {
+  update(dt: number, c: { teleportAim: boolean; teleport: boolean; turn: number; move?: { x: number; y: number } }): void {
     const frame = this.renderer.xr.getFrame() as XRFrame | null;
     const space = this.renderer.xr.getReferenceSpace();
     this.camera.getWorldPosition(this.head);
@@ -310,8 +414,22 @@ export class XrRig {
     this.eyeLocal.copy(local);
     this.live = this.rifle.visible ? eyeBox(local.z, Math.hypot(local.x, local.y)) : 0;
     this.lensMat.color.setScalar(this.live);
+    // The binoculars: the left hand at the eyes, the rifle down.
+    if (left && this.live < 0.3) {
+      const hand = this.camera.worldToLocal(this.leftHand.getWorldPosition(new THREE.Vector3()));
+      this.binocularsUp = binocularsAt(hand, this.binocularsUp);
+    } else this.binocularsUp = false;
+    if (this.binocularsUp && !this.binoView.visible) this.camera.getWorldQuaternion(this.binoAim);
+    this.binoView.visible = this.binocularsUp;
     // The wrist panel would sit in front of the face while aiming: it shows only with the rifle down.
-    this.panel.visible = this.live < 0.3;
+    this.panel.visible = this.live < 0.3 && !this.binocularsUp;
+    // The controls card goes once the rifle first comes to the eye.
+    if (this.live > 0.5 && this.card.visible) this.card.visible = false;
+    if (this.captionT > 0) {
+      this.captionT -= dt;
+      this.caption.visible = this.captionT > 0;
+      (this.caption.material as THREE.MeshBasicMaterial).opacity = Math.min(1, this.captionT * 2);
+    }
 
     // Teleport: aim with the left hand's ray at the ground within 30 m, release to go there.
     this.marker.visible = false;
@@ -329,7 +447,20 @@ export class XrRig {
       this.moveTo(this.teleportTo.x, this.teleportTo.z);
       this.teleportTo = null;
       this.fadeT = 0.25;
+      this.jumps++;
     }
+    // Walking: where the head faces, slower the lower the head is; a vignette narrows the view while moving.
+    const mv = c.move ?? { x: 0, y: 0 };
+    const push = Math.min(1, Math.hypot(mv.x, mv.y));
+    this.walking = walkSpeed(push, this.headAboveGround);
+    if (this.walking > 0) {
+      const yaw = this.headYaw;
+      const k = (this.walking * dt) / push;
+      const lim = this.terrain.size / 2 - 30;
+      this.rig.position.x = THREE.MathUtils.clamp(this.rig.position.x + (-Math.sin(yaw) * mv.y + Math.cos(yaw) * mv.x) * k, -lim, lim);
+      this.rig.position.z = THREE.MathUtils.clamp(this.rig.position.z + (-Math.cos(yaw) * mv.y - Math.sin(yaw) * mv.x) * k, -lim, lim);
+    }
+    this.vignette.visible = this.vignetteOn || this.walking > 0;
     if (c.turn) {
       // A snap turn of 30°, around the head (not the rig's origin), through a brief fade.
       const before = this.head.clone();
@@ -380,6 +511,44 @@ export class XrRig {
     return true;
   }
 
+  /** Renders the binoculars' view (only while they are up): one flat render where the head looks, steadied a little. */
+  renderBinoculars(dt: number, draw: (cam: THREE.Camera) => void): boolean {
+    if (!this.binocularsUp) return false;
+    const r = this.renderer;
+    const q = this.camera.getWorldQuaternion(new THREE.Quaternion());
+    // Light steadying: the picture follows the head, without the jitter of a hand-held 7×.
+    this.binoAim.slerp(q, Math.min(1, dt * 18));
+    this.camera.getWorldPosition(this.binoCam.position);
+    this.binoCam.quaternion.copy(this.binoAim);
+    this.binoCam.far = this.camera.far;
+    this.binoCam.updateProjectionMatrix();
+    this.binoCam.updateMatrixWorld();
+    const xr = r.xr.enabled;
+    r.xr.enabled = false;
+    const prev = r.getRenderTarget();
+    r.setRenderTarget(this.binoTarget);
+    const shown = [this.rifle.visible, this.leftHand.visible, this.card.visible];
+    this.rifle.visible = this.leftHand.visible = this.binoView.visible = this.caption.visible = this.card.visible = false;
+    draw(this.binoCam);
+    [this.rifle.visible, this.leftHand.visible, this.card.visible] = shown as [boolean, boolean, boolean];
+    this.binoView.visible = true;
+    this.caption.visible = this.captionT > 0;
+    r.setRenderTarget(prev);
+    r.xr.enabled = xr;
+    return true;
+  }
+
+  /** Where the binoculars look (world unit vector). */
+  binoDir(): Vec3 {
+    const d = new THREE.Vector3(0, 0, -1).applyQuaternion(this.binoAim);
+    return { x: d.x, y: d.y, z: d.z };
+  }
+
+  /** The binoculars' vertical field of view (degrees). */
+  get binoFovDeg(): number {
+    return this.binoCam.fov;
+  }
+
   private drawPanel(): void {
     const c = this.panelCanvas.getContext('2d');
     if (!c) return;
@@ -401,11 +570,106 @@ export class XrRig {
   dispose(): void {
     this.end();
     this.target.dispose();
+    this.binoTarget.dispose();
+    this.captionTex.dispose();
+    this.camera.remove(this.binoView);
+    this.camera.remove(this.caption);
     this.scene.remove(this.marker);
     this.camera.remove(this.fade);
     this.camera.remove(this.vignette);
     this.panelTex.dispose();
   }
+}
+
+/** Splits text into lines that fit `w` pixels. */
+function wrap(c: CanvasRenderingContext2D, text: string, w: number): string[] {
+  const out: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/)) {
+    const t = line ? `${line} ${word}` : word;
+    if (c.measureText(t).width > w && line) {
+      out.push(line);
+      line = word;
+    } else line = t;
+  }
+  if (line) out.push(line);
+  return out;
+}
+
+/** The binoculars' mask: opaque outside two overlapping soft round fields (alpha in the green channel). */
+function binoMaskTexture(): THREE.CanvasTexture {
+  const w = 512;
+  const h = Math.round(w / BINO_ASPECT);
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const c = cv.getContext('2d');
+  if (c) {
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'destination-out';
+    c.filter = 'blur(6px)';
+    c.fillStyle = '#000';
+    const r = h * 0.48;
+    for (const x of [w / 2 - r * 0.62, w / 2 + r * 0.62]) {
+      c.beginPath();
+      c.arc(x, h / 2, r, 0, Math.PI * 2);
+      c.fill();
+    }
+    // Back to opaque black where cut: alphaMap reads green, so draw the result over black.
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    const o = out.getContext('2d');
+    if (o) {
+      o.fillStyle = '#000';
+      o.fillRect(0, 0, w, h);
+      o.drawImage(cv, 0, 0);
+    }
+    return new THREE.CanvasTexture(out);
+  }
+  return new THREE.CanvasTexture(cv);
+}
+
+/** The controls card shown at the start of a VR hunt. */
+function cardTexture(mode: VrMove): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 900;
+  cv.height = 600;
+  const c = cv.getContext('2d');
+  if (c) {
+    c.fillStyle = 'rgba(12,16,12,0.88)';
+    c.beginPath();
+    c.roundRect(0, 0, 900, 600, 30);
+    c.fill();
+    c.fillStyle = '#e8d9a0';
+    c.font = 'bold 44px system-ui, sans-serif';
+    c.textBaseline = 'top';
+    c.fillText('Controls', 36, 28);
+    const rows: [string, string][] = [
+      ['Rifle to the eye', 'look through the scope'],
+      ['Left hand to the eyes', 'binoculars (7×)'],
+      ['Right trigger', 'squeeze to fire'],
+      ['Right grip', 'hold your breath'],
+      ['Right stick ↑ ↓ / ← →', 'zoom / turn'],
+      [mode === 'smooth' ? 'Left stick' : 'Left stick forward', mode === 'smooth' ? 'walk (push lightly to creep)' : 'aim a teleport, release'],
+      ['Left stick click', mode === 'smooth' ? 'switch to teleport' : 'switch to walking'],
+      ['Left trigger · A', 'inspect / act · call the dog'],
+      ['Y / X · B', 'dial up / down · zero'],
+      ['Kneel, sit, lie down', 'for real: the stance follows you'],
+    ];
+    rows.forEach(([k, v], i) => {
+      c.font = 'bold 28px system-ui, sans-serif';
+      c.fillStyle = '#ffffff';
+      c.fillText(k, 36, 100 + i * 48);
+      c.font = '28px system-ui, sans-serif';
+      c.fillStyle = '#c8d4c0';
+      c.fillText(v, 430, 100 + i * 48);
+    });
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 /** A soft dark edge around a clear middle: the fixed comfort vignette. */

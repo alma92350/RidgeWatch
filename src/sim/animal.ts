@@ -75,6 +75,9 @@ export interface Stimulus {
   scentMul?: number;
 }
 
+/** An ordinary walking pace (m/s): above 1 m/s the footsteps carry. A teleport counts as a walk there. */
+export const WALK_MS = 1.2;
+
 export const SENSES: Record<Species, { sight: number; sightRange: number; hearing: number; smell: number; smellRange: number }> = {
   deer: { sight: 1, sightRange: 330, hearing: 1, smell: 1.2, smellRange: 280 },
   boar: { sight: 0.35, sightRange: 140, hearing: 0.9, smell: 1.7, smellRange: 380 },

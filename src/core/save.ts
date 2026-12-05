@@ -12,7 +12,7 @@ import { defaultStore, readKey, writeKey, type KeyValueStore } from './storage';
  * Bump SAVE_VERSION whenever the shape changes, and add a migration below:
  * an old save must always load in a new build (tested in tests/save.test.ts).
  */
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 21;
 export const SAVE_KEY = 'ridgewatch.save';
 export const BACKUP_KEY = 'ridgewatch.save.backup';
 const EXPORT_TAG = 'ridgewatch-save';
@@ -89,7 +89,8 @@ type AnyRecord = Record<string, unknown>;
 /**
  * Comfort and accessibility (plan part 7.4; PRD accessibility and VR comfort). `sway` and `hold` change the
  * aim (0.5–1 and 3–6 s); `vignette` darkens the edge of a headset's view; `contrast` outlines the reticle;
- * `touch` is the phone layout (RW-15): right- or left-handed, both thumbs or one.
+ * `touch` is the phone layout (RW-15): right- or left-handed, both thumbs or one. `vrMove` is how a headset
+ * player moves: teleport (the default) or walking with the left stick.
  * The steady view (sway moves the reticle, not the world) is the older `reducedMotion` setting.
  */
 export interface ComfortSettings {
@@ -98,10 +99,11 @@ export interface ComfortSettings {
   vignette: boolean;
   contrast: boolean;
   touch: TouchLayout;
+  vrMove: 'teleport' | 'smooth';
 }
 
 export type TouchLayout = 'right' | 'left' | 'one-right' | 'one-left';
-export const STANDARD_COMFORT: ComfortSettings = { sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right' };
+export const STANDARD_COMFORT: ComfortSettings = { sway: 1, hold: 3, vignette: false, contrast: false, touch: 'right', vrMove: 'teleport' };
 
 function normalizeComfort(v: unknown): ComfortSettings {
   const c = (v && typeof v === 'object' ? v : {}) as AnyRecord;
@@ -112,6 +114,7 @@ function normalizeComfort(v: unknown): ComfortSettings {
     vignette: typeof c.vignette === 'boolean' ? c.vignette : false,
     contrast: typeof c.contrast === 'boolean' ? c.contrast : false,
     touch: (['right', 'left', 'one-right', 'one-left'] as const).find((t) => t === c.touch) ?? 'right',
+    vrMove: c.vrMove === 'smooth' ? 'smooth' : 'teleport',
   };
 }
 
@@ -245,6 +248,12 @@ const migrations: Record<number, (d: AnyRecord) => void> = {
   19: (d) => {
     const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
     if (typeof s.instructor !== 'boolean') s.instructor = true;
+    d.settings = s;
+  },
+  // v20 -> v21 (0.49.0): how a headset player moves; everyone starts on teleport.
+  20: (d) => {
+    const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as AnyRecord;
+    if (s.comfort && typeof s.comfort === 'object' && (s.comfort as AnyRecord).vrMove === undefined) (s.comfort as AnyRecord).vrMove = 'teleport';
     d.settings = s;
   },
 };

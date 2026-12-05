@@ -1,6 +1,6 @@
 import { HerdView } from '../render/herd';
 import type { Valley } from '../render/valley';
-import { spawnHerd, stepHerd, type Herd, type SpawnPlan, type Stimulus } from '../sim/animal';
+import { spawnHerd, stepHerd, WALK_MS, type Herd, type SpawnPlan, type Stimulus } from '../sim/animal';
 import { spawnWild, stepWild, wolvesAt, type WildPlan, type Wildlife } from '../sim/wildlife';
 import { WildView } from '../render/wildlife';
 import type { Weather } from '../sim/weather';
@@ -42,6 +42,7 @@ export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hou
   valley.warm.push(wildView.group);
   let acc = 0;
   let last = valley.eye;
+  let jumps = valley.jumps;
   const noises: Stimulus['noises'] = [];
   let lastStim: Stimulus | null = null;
   const api: FieldApi = {
@@ -57,7 +58,10 @@ export function runField(valley: Valley, o: { seed: number; plan: SpawnPlan; hou
       if (o.puppet) acc = 0;
       if (acc >= 0.1) {
         const eye = valley.eye;
-        const speed = Math.hypot(eye.x - last.x, eye.z - last.z) / acc;
+        // A teleport (VR) or a debug move is a walk there, not a 300 m/s sprint that every animal hears.
+        const jumped = valley.jumps !== jumps;
+        jumps = valley.jumps;
+        const speed = jumped ? WALK_MS : Math.hypot(eye.x - last.x, eye.z - last.z) / acc;
         if (speed > 1) noises.push({ x: eye.x, z: eye.z, loudness: speed > 5 ? 0.08 : 0.025 });
         // A hide breaks up the outline and a high seat lifts the scent (RW-31), on top of the weather.
         const c = o.cover?.(eye, speed) ?? { sight: 0, scent: 0 };

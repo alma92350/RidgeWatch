@@ -924,6 +924,7 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
   act('dialZero');
 
   let lastEye = valley.eye;
+  let lastJumps = valley.jumps;
   const api = {
     /** The animal under the scope's centre (AI spotter, plan part 6.3). */
     aimed(): Animal | null {
@@ -938,6 +939,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
       if (a === 'context') inspect();
       else if (a === 'dog') callDog();
       else act(a);
+    },
+    /** VR: the left hand raised to the eyes holds the binoculars. */
+    binoculars(on: boolean): void {
+      if (on !== binos) binoculars(on);
     },
     /** VR: the player's own body sets the stance (head height) and the rest (the fore-end on a trunk or the ground). */
     setPosition(stance: Stance, support: Support): void {
@@ -991,8 +996,10 @@ export function runHunt(valley: Valley, field: FieldApi, o: HuntOptions) {
         cone.rotation.y = -Math.atan2(w.z, w.x);
       }
       // Birds flush when you hurry past: an alarm the animals hear.
-      const speed = Math.hypot(eye.x - lastEye.x, eye.z - lastEye.z) / Math.max(dt, 1e-3);
+      // A teleport is not a sprint: it does not flush the birds.
+      const speed = valley.jumps !== lastJumps ? 0 : Math.hypot(eye.x - lastEye.x, eye.z - lastEye.z) / Math.max(dt, 1e-3);
       lastEye = eye;
+      lastJumps = valley.jumps;
       if (speed > 4 && clock - birdsAt > 25 && rng.next() < dt * 0.4) {
         birdsAt = clock;
         birds.position.set(eye.x + 30, terrain.heightAt(eye.x + 30, eye.z) + 2, eye.z + 10);
