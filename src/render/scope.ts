@@ -21,7 +21,7 @@ export class Scope {
   private readonly overlayCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly lens: THREE.Mesh;
 
-  constructor(public backend: ScopeBackend, private lensSize: number) {
+  constructor(public backend: ScopeBackend, private lensSize: number, private samples = 0) {
     this.lens = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     this.overlayScene.add(this.lens);
   }
@@ -75,7 +75,8 @@ export class Scope {
   renderLens(renderer: THREE.WebGLRenderer, scene: THREE.Scene, draw?: (cam: THREE.Camera) => void): void {
     if (!this.active || this.backend !== 'rtt') return;
     if (!this.target) {
-      this.target = new THREE.WebGLRenderTarget(this.lensSize, this.lensSize, { samples: 0 });
+      // Multisampled on tiers that antialias: animals' edges stay clean at high magnification.
+      this.target = new THREE.WebGLRenderTarget(this.lensSize, this.lensSize, { samples: this.samples });
       (this.lens.material as THREE.MeshBasicMaterial).map = this.target.texture;
       (this.lens.material as THREE.MeshBasicMaterial).needsUpdate = true;
     }

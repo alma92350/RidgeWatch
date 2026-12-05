@@ -2,6 +2,25 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.48.0 — 2026-12-05
+
+**Better-looking animals in the scope and the binoculars.**
+
+- **New deer and boar models.** They are smooth-shaded, where the old ones were faceted. The new shapes have:
+  - a deep chest and rounded haunches;
+  - jointed legs with knees, hocks and dark hooves;
+  - a head with a muzzle, nose, eyes and cupped ears.
+- **The coat is shaded:** dark along the back and pale under the belly, with faint mottling. A backlit animal is now a dark shape, no longer black.
+- **Identification cues are clearer:**
+  - the deer's pale rump and throat;
+  - spots on fawns;
+  - antlers that curve and tip forward with a grazing head;
+  - the boar's wedge head, snout disc, bristle colouring and pale shoulder crest on males;
+  - striped piglets.
+- **The binoculars show two overlapping round fields**, as through real binoculars, across the whole screen.
+- **The rifle scope's lens** has a soft vignette toward its edge, and is antialiased on PC. Animal edges stay clean at 20×.
+- The models keep the hit body's proportions, so the bullet still meets what you see. The low phone tier and Quest 2 get a lighter version of the same shapes, which keeps every tier inside its triangle budget.
+
 ## 0.47.0 — 2026-12-04
 
 **Fix: the finishing shot on a wounded animal.** A wounded animal found lying up is drawn low in the grass, but the bullet was still checked against its standing body, about half a metre higher. A careful shot at the chest you could see passed under it, even from a few metres. The game then treated the miss as a new shot, and the animal "ran off with the group".
