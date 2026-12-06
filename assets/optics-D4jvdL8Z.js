@@ -1,0 +1,1 @@
+function u(a,r,n){return 200/r*e(a,n)}function e(a,r){return a.plane==="ffp"?1:a.refMag/Math.max(.1,r)}function i(a,r,n){const t=60*(1/Math.max(1,r)-1/Math.max(1,a));return{x:n.x*t,y:n.y*t}}const m=(a,r)=>Math.abs(r/Math.max(1,a)-1)<.15;function x(a){return{lean:Math.max(-45,Math.min(45,a*7)),speed:a,boil:Math.abs(a)<.6}}export{m as a,x as b,u as m,i as p};

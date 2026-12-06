@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#101a14" />
+    <meta name="description" content="Ridgewatch: first-person wildlife marksman game in your browser. Free, installable, works offline." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Ridgewatch" />
+    <title>Ridgewatch</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <script type="module" crossorigin src="./assets/index-C-JXhmq5.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DOsiQ0hq.css">
+  </head>
+  <body>
+    <main id="menu">
+      <h1>Ridgewatch</h1>
+      <p class="tagline">Keep the valley in balance. Bring the poachers to justice. The best shot is often the one you don't take.</p>
+
+      <section class="panel" id="range-panel">
+        <h2>The range</h2>
+        <p>Zero your rifle on paper at 100 m, then ring steel out to 600 m. Read the range card, dial or hold, and see where every shot went.</p>
+        <div class="row">
+          <button id="range-btn" class="primary">Go to the range</button>
+          <label class="select">Rifle
+            <select id="rifle">
+              <option value="heron">Heron (light)</option>
+              <option value="cairn">Cairn (heavy)</option>
+            </select>
+          </label>
+          <label class="select">Ammunition
+            <select id="ammo">
+              <option value="standard">Standard (lead core)</option>
+              <option value="lead-free">Lead-free (copper)</option>
+            </select>
+          </label>
+          <label class="select">Scope
+            <select id="optic">
+              <option value="lark">Lark (first focal plane)</option>
+              <option value="thrush">Thrush (second focal plane)</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="panel" id="spike">
+        <h2>Test: Pine Ridge</h2>
+        <p>Pine Ridge, the first 2 × 2 km valley, with placeholder trees and grass and a scope, to measure frame rate and render cost on your device. No animals or rifle yet. The numbers in the corner are what we need from real phones and PCs.</p>
+        <div class="row">
+          <button id="valley-btn" class="primary">Enter the valley</button>
+          <label class="select">Quality
+            <select id="quality">
+              <option value="low">Low (phones)</option>
+              <option value="high">High (phones)</option>
+              <option value="ultra">Ultra (PC)</option>
+            </select>
+          </label>
+        </div>
+        <p id="valley-loading" class="note" hidden>Building the valley…</p>
+      </section>
+
+      <section class="panel" id="read-spike">
+        <h2>Test: can you tell them apart?</h2>
+        <p>Twelve placeholder deer and boar, one at a time, 400 m away through a 12× scope at dawn (please do the 12× test first; 20× is a second test). For each, say deer or boar, female or male, and how old. About three minutes. At the end, download your results and send the file to the developer. Nothing is sent anywhere by the game.</p>
+        <div class="row">
+          <button id="read-btn" class="primary">Start the test</button>
+          <label class="select">Scope <select id="read-mag"><option value="12">12× (the standard test)</option><option value="20">20×</option></select></label>
+          <label class="select">Your name (optional) <input id="tester" maxlength="30" autocomplete="off" /></label>
+        </div>
+      </section>
+
+      <section class="panel" id="season-panel">
+        <h2>Season mode: Pine Ridge</h2>
+        <p id="season-summary">Manage the valley season by season: set the cull plan by sex and age class, go out up to three times, then end the season and see what changed, and why.</p>
+        <div class="row">
+          <button id="season-open" class="primary">Open the season board</button>
+          <button id="season-new" hidden>Start a new valley</button>
+          <button id="season-move">Move a valley</button>
+        </div>
+      </section>
+
+      <section class="panel" id="bench-panel">
+        <h2>The Quiet Bench</h2>
+        <p id="bench-standing"></p>
+        <div class="meter"><span>Exposure</span><i><b id="bench-exposure-bar"></b></i><span id="bench-exposure"></span></div>
+        <ul id="bench-cases"></ul>
+        <div id="case-brief" hidden>
+          <h3 id="case-title"></h3>
+          <p id="case-text"></p>
+          <p class="note" id="case-teaches"></p>
+          <p class="note">Keys: P photograph (scope or binoculars) · E act at a snare or gate · U tag round · K signal the rangers · T watch (time ×6). On a phone: Photo and Signal at the bottom, the rest in ⋯.</p>
+          <div class="row"><button id="case-start" class="primary">Start the case</button><button id="case-cancel">Close</button></div>
+        </div>
+        <p class="note">An off-book cell that works only through evidence and handoffs. No person is ever a target: the scope's safety lock refuses any shot near people, and says why.</p>
+      </section>
+
+      <section class="panel" id="hunt-panel">
+        <h2>Hunt Pine Ridge</h2>
+        <p>Walk the valley at dawn, glass with binoculars, read the sign and the wind, and take a clean shot, or none. After a hit, mark, wait, check the strike site and follow up.</p>
+        <label class="select">Valley for the practice hunt and the field course <select id="district"></select></label>
+        <p class="note" id="district-blurb"></p>
+        <label class="select">Weather and light <select id="conditions"></select></label>
+        <label class="select">AI spotter (solo) <select id="spotter"><option value="off">Off</option><option value="steady">Steady: nearly always right</option><option value="fair">Fair: sometimes off in the gusts</option><option value="shaky">Shaky: a beginner beside you</option></select></label>
+        <label class="select"><input type="checkbox" id="instructor-box" /> Field instructor: how to approach unseen, unsmelled and unheard, and how to read sign</label>
+        <div class="row">
+          <button id="contract-btn" class="primary">Take a contract</button>
+          <button id="daily-btn">Daily Contract</button>
+          <button id="hunt-btn">Practice hunt (no contract)</button>
+          <button id="course-btn">Field course (cardboard targets)</button>
+          <button id="observe-btn">Observe (camera, no rifle)</button>
+          <button id="vr-btn" hidden>Hunt in VR (headset)</button>
+        </div>
+        <p class="note" id="vr-note" hidden>In the headset: lift the rifle to your eye to look through the scope. Right trigger fires, right grip holds your breath, right stick zooms and turns. Left stick forward aims a teleport. Kneel or lie down for real: your stance follows you. Rest the fore-end against a trunk to steady it.</p>
+        <p class="note" id="journal"></p>
+        <div id="daily-box">
+          <p class="note" id="daily-status"></p>
+          <div class="row" id="daily-mine" hidden><code id="daily-code"></code><button id="daily-copy">Copy</button></div>
+          <details id="daily-friend">
+            <summary>Compare a friend's code</summary>
+            <div class="row"><input id="daily-code-in" placeholder="RWD-…" autocomplete="off" spellcheck="false" aria-label="A friend's Daily Contract code" /><button id="daily-compare">Compare</button></div>
+            <p class="note" id="daily-compare-out" aria-live="polite"></p>
+          </details>
+        </div>
+        <div id="briefing" hidden>
+          <h3 id="briefing-title"></h3>
+          <p id="briefing-text"></p>
+          <p class="note">On the order (one animal in total unless it says otherwise):</p>
+          <ul id="briefing-orders"></ul>
+          <ul id="briefing-rules" class="rules"></ul>
+          <p class="note" id="briefing-time"></p>
+          <div class="row">
+            <button id="briefing-start" class="primary">Start the day</button>
+            <button id="briefing-next">Another contract</button>
+          </div>
+        </div>
+        <ol id="contract-list" class="contract-list"></ol>
+      </section>
+
+      <section class="panel" id="coop-panel">
+        <h2>Co-op: spotter and shooter</h2>
+        <p>Two players, two devices. The host shoots; the friend spots with a stronger scope, a rangefinder and the wind, and calls the shot. You pair by swapping two codes (or QR codes): nothing passes through a server. The host's valley, weather and rifle from the Hunt panel are used.</p>
+        <div class="row">
+          <button id="coop-host">Host (you shoot)</button>
+          <button id="coop-join">Join (you spot)</button>
+        </div>
+        <div id="coop-host-box" hidden>
+          <p class="note">1. Send this invite code to your friend (copy it, or let them scan the QR code).</p>
+          <textarea id="coop-host-code" readonly rows="3"></textarea>
+          <img id="coop-host-qr" alt="QR code of the invite" width="220" height="220" />
+          <p class="note">2. Paste the reply code your friend sends back.</p>
+          <div class="row"><input id="coop-host-reply" placeholder="Reply code" autocomplete="off" /><button id="coop-connect" class="primary">Connect</button></div>
+        </div>
+        <div id="coop-join-box" hidden>
+          <p class="note">1. Paste your friend's invite code.</p>
+          <div class="row"><input id="coop-join-code" placeholder="Invite code" autocomplete="off" /><button id="coop-make-reply" class="primary">Make my reply</button></div>
+          <p class="note">2. Send this reply code back to the host. The outing starts when they connect.</p>
+          <textarea id="coop-join-reply" readonly rows="3"></textarea>
+          <img id="coop-join-qr" alt="QR code of the reply" width="220" height="220" hidden />
+        </div>
+        <p class="note" id="coop-status"></p>
+      </section>
+
+      <section class="panel" id="academy-panel">
+        <h2>Academy</h2>
+        <p>Short lessons. On the range, each one sets up the wind and your position and moves on when you have done it; on the board, read a few cards and answer one question.</p>
+        <div id="academy-list" class="lesson-list"></div>
+      </section>
+
+      <section class="panel" id="move-panel" hidden>
+        <h2>Move this valley</h2>
+        <p>Scan the code with the other device (or copy the link): your valley, its season and history go with it. Nothing passes through a server.</p>
+        <img id="move-qr" alt="QR code for moving this valley" width="260" height="260" />
+        <div class="row"><button id="move-copy">Copy the link</button><button id="move-close">Close</button></div>
+        <p class="note" id="move-status"></p>
+        <h3>Bring a valley here</h3>
+        <div class="row"><input id="move-input" placeholder="Paste a valley link or code" autocomplete="off" /><button id="move-import">Bring it here</button></div>
+      </section>
+
+      <section class="panel" id="settings-panel">
+        <h2>Settings</h2>
+        <div class="row">
+          <label class="select">Assist
+            <select id="assist">
+              <option value="guided">Guided (aim point, wind in three zones)</option>
+              <option value="standard">Standard (range card, wind meter)</option>
+              <option value="purist">Purist (no numbers, cold bore)</option>
+            </select>
+          </label>
+          <label class="select" id="gyro-row"><input type="checkbox" id="gyro" /> Gyro aim while scoped (phones)</label>
+          <label class="select">Language <select id="lang"><option value="en">English</option><option value="fr">Français</option></select></label>
+          <p class="note" id="lang-note" hidden>Long texts (lessons, cases, the field log) are still in English: they will be translated for the public beta.</p>
+          <label class="select">Volume <input type="range" id="volume" min="0" max="100" step="5" aria-describedby="volume-val" /> <span id="volume-val">80%</span></label>
+          <label class="select"><input type="checkbox" id="captions-box" /> Captions for sounds (alarm calls, where a round strikes)</label>
+          <label class="select"><input type="checkbox" id="scope-toggle" /> Scope key toggles (press once to raise the scope, again to lower it). Off: hold the key.</label>
+        </div>
+        <p class="note">Assists change what you are shown, never where the bullet goes.</p>
+        <details id="comfort">
+          <summary>Comfort and accessibility</summary>
+          <div class="row">
+            <label class="select">Preset
+              <select id="comfort-preset">
+                <option value="standard">Standard</option>
+                <option value="comfortable">Comfortable (less sway, longer hold, steady view, VR vignette)</option>
+                <option value="custom" disabled>Custom</option>
+              </select>
+            </label>
+            <label class="select">Aim sway <input type="range" id="comfort-sway" min="50" max="100" step="5" aria-describedby="comfort-sway-val" /> <span id="comfort-sway-val">100%</span></label>
+            <label class="select">Steady breath hold <input type="range" id="comfort-hold" min="3" max="6" step="0.5" aria-describedby="comfort-hold-val" /> <span id="comfort-hold-val">3 s</span></label>
+            <label class="select"><input type="checkbox" id="comfort-steady" /> Steady view: the reticle sways, the picture stays still</label>
+            <label class="select"><input type="checkbox" id="comfort-contrast" /> High-contrast reticle</label>
+            <label class="select"><input type="checkbox" id="comfort-vignette" /> VR: a fixed dark edge on the view</label>
+            <label class="select">VR: moving
+              <select id="comfort-vrmove">
+                <option value="teleport">Teleport (aim with the left stick)</option>
+                <option value="smooth">Walk with the left stick</option>
+              </select>
+            </label>
+            <label class="select">Touch layout
+              <select id="comfort-touch">
+                <option value="right">Right hand (fire on the right)</option>
+                <option value="left">Left hand (fire on the left)</option>
+                <option value="one-right">One thumb, right</option>
+                <option value="one-left">One thumb, left</option>
+              </select>
+            </label>
+          </div>
+          <p class="note">Less sway or a longer hold makes the shot easier: a Daily Contract code shows it with a C after the tier.</p>
+        </details>
+        <details id="controls">
+          <summary>Controls (PC keys)</summary>
+          <table id="controls-table"></table>
+          <p class="note">Click a key, then press the new one. Gamepad: right stick looks, left trigger scopes, right trigger fires (squeeze), LB holds breath, RB shifts your body, A stance, B support, X card, Y book, d-pad dials, stick clicks zoom.</p>
+          <button id="keys-reset">Reset keys</button>
+        </details>
+      </section>
+
+      <section class="panel" id="app">
+        <h2>Install and save</h2>
+        <button id="install" class="primary" hidden>Install app</button>
+        <p id="install-note" class="note" hidden></p>
+        <div class="row">
+          <button id="export">Export save</button>
+          <button id="import">Import save</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden />
+        </div>
+        <p id="reminder" class="note warn" hidden>It has been a while since you exported your save. Browsers can clear site data, so export a copy now and then.</p>
+        <p id="problem" class="note warn" hidden></p>
+        <p id="storage-note" class="note" hidden></p>
+      </section>
+
+      <section class="panel" id="beta-panel">
+        <h2>Open beta</h2>
+        <p>Ridgewatch is in open beta: everything works, and balance and polish are still moving. Tell us how it went. The game itself never sends anything: feedback is a GitHub issue you write, and the stats file is one you choose to attach.</p>
+        <div class="row">
+          <a class="button" id="feedback" target="_blank" rel="noopener">Give feedback</a>
+          <a class="button" id="bug-report" target="_blank" rel="noopener">Report a bug</a>
+          <button id="beta-stats">Download my stats</button>
+        </div>
+      </section>
+
+      <footer><span id="version"></span> <span class="badge">Beta</span> · <span id="standalone"></span></footer>
+    </main>
+
+    <div id="card" hidden>
+      <div class="card-box">
+        <h2 id="card-title"></h2>
+        <p id="card-step"></p>
+        <div id="card-quiz" hidden></div>
+        <p id="card-progress" class="note"></p>
+        <div class="row"><button id="card-next" class="primary">Next</button><button id="card-close">Menu</button></div>
+      </div>
+    </div>
+    <div id="board" hidden>
+      <div class="board-head"><h2 id="board-title"></h2><button id="board-close">Menu</button></div>
+      <p id="board-health"></p>
+      <p id="board-status" class="note"></p>
+      <div id="board-report" hidden></div>
+      <h3>Census</h3>
+      <div class="census-wrap">
+        <div><table id="board-census"></table><p id="board-census-note" class="note"></p></div>
+        <div id="board-methods"></div>
+        <div id="board-predators"></div>
+      </div>
+      <div id="board-trend" class="charts"></div>
+      <h3>Cull plan</h3>
+      <table id="board-plan"></table>
+      <p id="board-note" class="note"></p>
+      <div id="board-forecast"></div>
+      <div class="row board-actions">
+        <label class="select">Take <select id="board-tool">
+          <option value="rifle">the rifle (cull from the plan)</option>
+          <option value="relocate">the Wren: relocate deer (25 each)</option>
+          <option value="fertility">the Wren: fertility control (8 each)</option>
+          <option value="collar">the Wren: tag and collar (12 each)</option>
+        </select></label>
+        <button id="board-go" class="primary">Go out</button>
+        <button id="board-reset">Use the proposed plan</button>
+        <button id="board-end">End the season</button>
+      </div>
+    </div>
+    <div id="valley" hidden>
+      <canvas id="view" aria-label="View over the valley"></canvas>
+      <div id="scope-mask" hidden></div>
+      <svg id="reticle" hidden viewBox="-100 -100 200 200" aria-hidden="true">
+        <circle r="99" fill="none" stroke="#000" stroke-width="1.5" />
+        <path d="M-100 0 H-22 M22 0 H100 M0 -100 V-22 M0 22 V100" stroke="#000" stroke-width="2.4" />
+        <path d="M-22 0 H-2 M2 0 H22 M0 -22 V-2 M0 2 V22" stroke="#000" stroke-width="0.6" />
+        <g fill="#000"><circle cx="-16" r="0.9" /><circle cx="-8" r="0.9" /><circle cx="8" r="0.9" /><circle cx="16" r="0.9" /><circle cy="8" r="0.9" /><circle cy="16" r="0.9" /><circle cy="-8" r="0.9" /><circle cy="-16" r="0.9" /></g>
+      </svg>
+      <div id="aimdot" hidden></div>
+      <div id="pin-caret" hidden aria-hidden="true"></div>
+      <div id="captions" aria-live="polite" hidden></div>
+      <div id="coop-ui" hidden>
+        <div id="coop-read" aria-live="polite"></div>
+        <div id="coop-wheel" role="group" aria-label="Calls"></div>
+        <ol id="coop-log" aria-live="polite"></ol>
+      </div>
+      <div id="weather-fx" aria-hidden="true"></div>
+      <div id="valley-top">
+        <button id="back" class="ghost">Menu</button>
+        <span id="mag" hidden></span>
+        <div id="compass" role="img" aria-label="Compass">
+          <svg viewBox="-24 -24 48 48" aria-hidden="true">
+            <circle r="22" class="ring" />
+            <g id="compass-card">
+              <path d="M0 -21.5 L3.5 -16.5 L-3.5 -16.5 Z" class="north" />
+              <text y="-9.5" class="n">N</text><text x="13">E</text><text y="13">S</text><text x="-13">W</text>
+            </g>
+            <path d="M0 -24 V-19" class="lubber" />
+          </svg>
+          <span id="compass-read">N 0°</span>
+        </div>
+      </div>
+      <pre id="stats"></pre>
+      <div id="touch-ui">
+        <button id="t-walk">Walk</button>
+        <button id="t-more" aria-label="More actions" aria-expanded="false">⋯</button>
+        <div id="t-tray" hidden>
+          <button id="t-pos" class="range-only">POS</button>
+          <button id="t-sup" class="range-only">SUP</button>
+          <button id="t-foc-in" class="target-only">FOC−</button>
+          <button id="t-foc-out" class="target-only">FOC+</button>
+          <button id="t-book" class="target-only">BOOK</button>
+          <button id="t-scent" class="hunt-only">Scent</button>
+          <button id="t-dose" class="dart-only">Dose M</button>
+          <button id="t-tag" class="case-only">Tag round</button>
+          <button id="t-wait" class="case-only">Watch ×6</button>
+        </div>
+        <div id="t-context">
+          <button id="t-act" hidden></button>
+          <button id="t-dog" hidden>Dog</button>
+          <button id="t-replay" hidden>Replay</button>
+          <button id="t-photo" class="case-only">Photo</button>
+          <button id="t-signal" class="case-only">Signal</button>
+        </div>
+        <button id="t-zout" class="scoped-only" aria-label="Zoom out">−</button>
+        <button id="t-zin" class="scoped-only" aria-label="Zoom in">+</button>
+        <button id="t-bino" class="hunt-only">Binos</button>
+        <button id="t-scope">Scope</button>
+        <button id="t-breath" class="range-only scoped-only">Breath</button>
+        <button id="t-fire" class="fire" hidden>FIRE</button>
+      </div>
+      <div id="quiz" hidden>
+        <div id="quiz-head"></div>
+        <div class="quiz-row" data-q="species"><span>Species</span><button data-v="deer">Deer</button><button data-v="boar">Boar</button></div>
+        <div class="quiz-row" data-q="sex"><span>Sex</span><button data-v="f">Female</button><button data-v="m">Male</button><button data-v="unknown">Can't tell</button></div>
+        <div class="quiz-row" data-q="age"><span>Age</span><button data-v="young">Young</button><button data-v="yearling">Yearling</button><button data-v="adult">Adult</button><button data-v="old">Old</button></div>
+        <button id="quiz-next" class="primary" disabled>Next</button>
+        <p class="quiz-tip">Drag (or move the mouse after a click) to look around. Young of the year: choose "Can't tell" for sex.</p>
+      </div>
+      <div id="quiz-results" hidden>
+        <h2>Your results</h2>
+        <p id="quiz-score"></p>
+        <div class="row">
+          <button id="quiz-download" class="primary">Download results</button>
+          <button id="quiz-copy">Copy summary</button>
+          <button id="quiz-menu">Menu</button>
+        </div>
+        <p class="note">Please send the downloaded file to the developer. It holds your answers, the screen size and the quality setting, and the name you typed, nothing else.</p>
+        <table id="quiz-table"></table>
+      </div>
+      <div id="mirage"></div>
+      <div id="tunnel"></div>
+      <div id="range-flash"></div>
+      <div id="lesson" hidden><div id="lesson-title"></div><div id="lesson-step"></div><div id="lesson-how"></div></div>
+      <div id="contract-bar" hidden>
+        <div id="contract-title"></div>
+        <div id="contract-order"></div>
+        <div id="contract-time"></div>
+        <button id="contract-end">End the day</button>
+      </div>
+      <div id="replay" hidden></div>
+      <div id="contract-result" hidden>
+        <h2 id="report-title"></h2>
+        <p id="report-intro"></p>
+        <ul id="report-shots"></ul>
+        <p id="report-grade"></p>
+        <div class="row" id="report-daily" hidden><span>Your Daily Contract code:</span> <code id="report-daily-code"></code> <button id="report-daily-copy">Copy</button></div>
+        <ul id="report-lines"></ul>
+        <div class="row">
+          <button id="report-submit" class="primary">Hand in the report</button>
+          <button id="report-menu">Menu</button>
+        </div>
+      </div>
+      <div id="range-hud" hidden>
+        <div id="range-rifle"></div>
+        <div id="range-dial"></div>
+        <div id="range-wind"></div>
+        <div id="range-zones"></div>
+        <div id="range-body"></div>
+        <div id="range-focus"></div>
+        <div id="range-breath" title="Breathing: break the shot in the bright natural pause at the end of the exhale"><i></i></div>
+        <div class="dial-pad"><button id="d-left" aria-label="Dial left">◀</button><button id="d-up" aria-label="Dial up">▲</button><button id="d-down" aria-label="Dial down">▼</button><button id="d-right" aria-label="Dial right">▶</button></div>
+        <div id="hunt-check"></div>
+        <div id="hunt-follow"></div>
+        <button id="replay-open" hidden>Shot replay (R)</button>
+        <ol id="range-log"></ol>
+        <div id="range-card-wrap" hidden><table id="range-card"></table></div>
+        <div id="range-book-wrap" hidden><table id="range-book"></table></div>
+      </div>
+      <p id="hint">Click to look · W A S D walk · hold right mouse or Z: scope · wheel: zoom · F3: stats · Esc: free the mouse</p>
+    </div>
+  </body>
+</html>
