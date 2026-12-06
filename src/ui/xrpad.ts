@@ -9,6 +9,8 @@
  *   the context action (inspect, recover, climb a high seat, build a hide); Y / X = dial up / down; grip held
  *   with a thumbstick flick left / right = dial the wind.
  *   Clicking the left thumbstick switches between teleporting and walking.
+ * Both hands: B and Y held together for 1.5 s leave VR for the menu (the Quest button only pauses: it opens the
+ *   headset's own menu over the game).
  * Walking (the comfort setting, off by default: PRD teleport by default): the left thumbstick walks where the
  *   head faces, slower the lower the player is; a light push creeps without a sound.
  * Raising the left hand to the eyes lifts the binoculars (binocularsAt).
@@ -42,6 +44,8 @@ export interface XrControls {
   move: { x: number; y: number };
   /** The left thumbstick was clicked: switch teleport / walk (once). */
   moveToggle: boolean;
+  /** B and Y held together (one on each hand): held long enough, it leaves VR. */
+  exitHold: boolean;
 }
 
 export type VrMove = 'teleport' | 'smooth';
@@ -104,6 +108,7 @@ export class XrPadReader {
       dog: a && !p.a,
       move: walk ? { x: dead(ls.x), y: dead(-ls.y) } : { x: 0, y: 0 },
       moveToggle: click && !p.click,
+      exitHold: b && y,
     };
     this.prev = { trig, ctx, a, b, x, y, flickR, flickL, aiming, click };
     return out;
@@ -158,4 +163,49 @@ export function eyeBox(back: number, side: number): number {
   const relief = back < 0.04 ? (back + 0.02) / 0.06 : back > 0.14 ? 1 - (back - 0.14) / 0.08 : 1;
   const axis = 1 - Math.max(0, side - 0.012) / 0.035;
   return Math.max(0, Math.min(1, Math.min(relief, axis)));
+}
+
+/**
+ * The teleport arc (owner report, Quest 2: "I cannot move"): a thrown curve from the left hand, so a hand
+ * held level lands about 8 m ahead and a raised hand reaches the 30 m limit. A straight ray, as before,
+ * missed the ground whenever the hand was level. Returns the curve's points (for drawing) and where it
+ * lands, which is always on the ground within `max` metres, or null if the hand points straight up.
+ */
+export function teleportArc(o: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, heightAt: (x: number, z: number) => number, max = 30): { points: { x: number; y: number; z: number }[]; land: { x: number; y: number; z: number } | null } {
+  const len = Math.hypot(dir.x, dir.y, dir.z) || 1;
+  const v = 17;
+  let vx = (dir.x / len) * v;
+  let vy = (dir.y / len) * v;
+  let vz = (dir.z / len) * v;
+  if (Math.hypot(vx, vz) < 0.5) return { points: [], land: null };
+  const p = { ...o };
+  const points = [{ ...p }];
+  const dt = 0.03;
+  for (let i = 0; i < 200; i++) {
+    const nx = p.x + vx * dt;
+    const ny = p.y + vy * dt;
+    const nz = p.z + vz * dt;
+    vy -= 9.8 * dt;
+    const far = Math.hypot(nx - o.x, nz - o.z) >= max;
+    const g = heightAt(nx, nz);
+    if (ny <= g || far) {
+      // Land where the curve meets the ground, or at the limit, on the ground below it.
+      const k = far ? 1 : (p.y - heightAt(p.x, p.z)) / Math.max(1e-6, p.y - heightAt(p.x, p.z) - (ny - g));
+      let x = p.x + (nx - p.x) * k;
+      let z = p.z + (nz - p.z) * k;
+      const h = Math.hypot(x - o.x, z - o.z);
+      if (h > max) {
+        x = o.x + ((x - o.x) / h) * max;
+        z = o.z + ((z - o.z) / h) * max;
+      }
+      const land = { x, y: heightAt(x, z), z };
+      points.push(far ? { x: nx, y: ny, z: nz } : land);
+      return { points, land };
+    }
+    p.x = nx;
+    p.y = ny;
+    p.z = nz;
+    points.push({ ...p });
+  }
+  return { points, land: null };
 }

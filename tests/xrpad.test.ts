@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { binocularsAt, eyeBox, restFor, stanceFromHead, walkSpeed, XrPadReader, type PadSnapshot } from '../src/ui/xrpad';
+import { binocularsAt, eyeBox, restFor, stanceFromHead, teleportArc, walkSpeed, XrPadReader, type PadSnapshot } from '../src/ui/xrpad';
 
 const pad = (o: { trigger?: number; grip?: number; a?: boolean; b?: boolean; x?: number; y?: number; click?: boolean } = {}): PadSnapshot => ({
   axes: [0, 0, o.x ?? 0, o.y ?? 0],
@@ -111,5 +111,32 @@ describe('Quest tiers (plan part 6.4)', () => {
     expect(binocularsAt({ x: 0.13, y: 0, z: -0.1 }, false)).toBe(false);
     expect(binocularsAt({ x: 0.13, y: 0, z: -0.1 }, true)).toBe(true);
     expect(binocularsAt({ x: 0.3, y: 0, z: -0.1 }, true)).toBe(false);
+  });
+});
+
+describe('teleport arc (owner report: could not move on the Quest 2)', () => {
+  const flat = () => 0;
+  it('a level hand lands a few metres ahead, on the ground', () => {
+    const a = teleportArc({ x: 0, y: 1.2, z: 0 }, { x: 0, y: 0, z: -1 }, flat);
+    expect(a.land).not.toBeNull();
+    expect(-(a.land?.z ?? 0)).toBeGreaterThan(5);
+    expect(-(a.land?.z ?? 0)).toBeLessThan(12);
+    expect(a.land?.y).toBe(0);
+  });
+  it('a raised hand reaches the 30 m limit and no further', () => {
+    const a = teleportArc({ x: 0, y: 1.2, z: 0 }, { x: 0, y: 1, z: -1 }, flat);
+    expect(Math.hypot(a.land?.x ?? 0, a.land?.z ?? 0)).toBeCloseTo(30, 0);
+    expect(Math.hypot(a.land?.x ?? 0, a.land?.z ?? 0)).toBeLessThanOrEqual(30.001);
+  });
+  it('a hand pointing down lands near the feet, and uphill lands on the slope', () => {
+    const d = teleportArc({ x: 0, y: 1.2, z: 0 }, { x: 0, y: -1, z: -0.3 }, flat);
+    expect(-(d.land?.z ?? 0)).toBeLessThan(2);
+    const hill = (_x: number, z: number) => Math.max(0, -z - 3) * 0.5;
+    const u = teleportArc({ x: 0, y: 1.2, z: 0 }, { x: 0, y: 0.2, z: -1 }, hill);
+    expect(u.land).not.toBeNull();
+    expect(u.land?.y).toBeCloseTo(hill(0, u.land?.z ?? 0), 5);
+  });
+  it('straight up goes nowhere', () => {
+    expect(teleportArc({ x: 0, y: 1.2, z: 0 }, { x: 0, y: 1, z: 0 }, flat).land).toBeNull();
   });
 });

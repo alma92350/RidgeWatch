@@ -103,10 +103,8 @@ check(Math.hypot(yaw1.x - yaw0.x, yaw1.z - yaw0.z) < 0.05, 'a snap turn turns ar
 
 // Teleport: left stick forward, then release.
 await pose({ right: [0.25, 1.0, -0.2], left: [-0.2, 1.2, -0.3] });
-await page.evaluate(() => {
-  const q = Math.sin(-Math.PI / 12);
-  window.__iwer.controllers.left.quaternion.set(q, 0, 0, Math.cos(-Math.PI / 12));
-});
+// The left hand held level (owner report, Quest 2: a level hand never found the ground with a straight ray).
+await page.evaluate(() => window.__iwer.controllers.left.quaternion.set(0, 0, 0, 1));
 // A slow machine renders a frame or two a second: hold the stick, release, and try again if no frame saw both.
 for (let i = 0; i < 5; i++) {
   await page.evaluate(() => window.__iwer.controllers.left.updateAxes('thumbstick', 0, -1));
@@ -117,7 +115,7 @@ for (let i = 0; i < 5; i++) {
   if (Math.hypot(e.x - yaw1.x, e.z - yaw1.z) > 1) break;
 }
 const moved = await page.evaluate(() => window.__ridgewatchDebug.eye());
-check(Math.hypot(moved.x - yaw1.x, moved.z - yaw1.z) > 1, `aiming a teleport and releasing moves you (${Math.hypot(moved.x - yaw1.x, moved.z - yaw1.z).toFixed(1)} m)`);
+check(Math.hypot(moved.x - yaw1.x, moved.z - yaw1.z) > 3, `aiming a teleport with a level hand and releasing moves you (${Math.hypot(moved.x - yaw1.x, moved.z - yaw1.z).toFixed(1)} m)`);
 
 // Binoculars: the rifle down, the left hand raised to the eyes.
 await pose({ head: [0, 1.6, 0], right: [0.25, 1.0, -0.2], left: [0, 1.6, -0.1] });
@@ -153,15 +151,26 @@ check(walking > 1 && walked > 0.5 && walked < 6, `the left stick walks at a walk
 const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ridgewatch.save') ?? '{}')?.settings?.comfort?.vrMove);
 check(saved === 'smooth', `the choice is kept for next time (${saved})`);
 
-// Ending the session (the headset's menu) leaves the valley for the menu.
-await page.evaluate(() => window.__iwer.xrSystem?.activeSession?.end?.() ?? document.getElementById('back').click());
-await page.evaluate(async () => {
-  const xr = navigator.xr;
-  // IWER keeps the session on the device: end it through the valley's rig if the device does not expose it.
-  if (window.__ridgewatchVr?.state()) document.getElementById('back').click();
+// A button with nothing to do still answers (owner report: "the buttons seem not to work").
+await page.waitForTimeout(6000); // let the walking caption fade
+await page.evaluate(() => window.__iwer.controllers.right.updateButtonValue('a-button', 1));
+await page.waitForTimeout(800);
+await page.evaluate(() => window.__iwer.controllers.right.updateButtonValue('a-button', 0));
+const sa = await page.evaluate(() => window.__ridgewatchVr.state());
+check(sa.caption, 'pressing A with no animal to follow says what A is for');
+
+// B and Y held together leave VR for the menu (the Quest button only opens the headset's menu).
+await page.evaluate(() => {
+  window.__iwer.controllers.right.updateButtonValue('b-button', 1);
+  window.__iwer.controllers.left.updateButtonValue('y-button', 1);
+});
+await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 15000 }).catch(() => {});
+await page.evaluate(() => {
+  window.__iwer.controllers.right.updateButtonValue('b-button', 0);
+  window.__iwer.controllers.left.updateButtonValue('y-button', 0);
 });
 await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 10000 }).catch(() => {});
-check(!(await page.locator('#menu').isHidden()), 'leaving the session returns to the menu');
+check(!(await page.locator('#menu').isHidden()), 'holding B and Y leaves VR for the menu');
 check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
 
 await browser.close();
