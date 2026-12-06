@@ -245,6 +245,8 @@ async function enterHunt(contract?: Contract, season?: { plan: SpawnPlan; warine
     onPrimary: (down) => h?.trigger(down),
     onFrame: (dt) => {
       if (k?.ended) return; // the report is up: the valley rests behind it
+      // The headset's own menu is up (the Quest button): the hunt waits, as a paused game does (co-op keeps its link).
+      if (v.vr?.blurred && !coop) return;
       field?.frame(dt);
       vr?.frame(dt);
       h?.frame(dt);

@@ -1,6 +1,6 @@
 {
   "name": "ridgewatch",
-  "version": "0.49.0",
+  "version": "0.50.0",
   "private": true,
   "type": "module",
   "description": "Ridgewatch: first-person wildlife marksman game in the browser (PC first, installable through Chrome; phones; later WebXR on Quest).",

@@ -2,6 +2,19 @@
 
 Every update that is deployed bumps the minor version (0.1 → 0.2 → 0.3 …). The running version is shown at the bottom of the menu (`v0.1.0`), and the "Update ready" banner names the new one. Newest first.
 
+## 0.50.0 — 2026-12-06
+
+**Quest 2 fixes (owner report from the headset).**
+
+- **Teleporting works with your hand held level.** The teleport is now a thrown arc from the left hand, drawn with a marker where you land.
+  - A level hand lands several metres ahead; raise it to reach up to 30 m.
+  - The old straight ray missed the ground unless you pointed down, so you could not move.
+- **A way out of VR: hold B and Y together for 1.5 s** to go back to the menu.
+  - The Quest button only opens the headset's own menu over the game.
+  - While that menu is open, the hunt now pauses, and it says so when you come back.
+- **Every button answers.** You feel a tick in the hand and see a caption with what the button did: the dial setting for X, Y and B, or a note when A or the left trigger has nothing to act on (A calls the tracking dog only after a hit).
+- The controls card lists the exit.
+
 ## 0.49.0 — 2026-12-05
 
 **The Quest 2 VR hunt, more complete.**

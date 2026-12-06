@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { raycastTerrain, type Terrain, type Vec3 } from '../sim/terrain';
-import { binocularsAt, eyeBox, walkSpeed, type PadSnapshot, type VrMove } from '../ui/xrpad';
+import type { Terrain, Vec3 } from '../sim/terrain';
+import { binocularsAt, eyeBox, teleportArc, walkSpeed, type PadSnapshot, type VrMove } from '../ui/xrpad';
 
 /**
  * Quest mode (plan part 6.4; RW-16) through WebXR in the headset's browser. The player stands in the valley
@@ -53,6 +53,7 @@ export class XrRig {
   private readonly panelTex: THREE.CanvasTexture;
   private panel!: THREE.Mesh;
   private readonly marker: THREE.Mesh;
+  private readonly arc: THREE.Line;
   private readonly binoTarget: THREE.WebGLRenderTarget;
   private readonly binoCam = new THREE.PerspectiveCamera(BINO_DEG / BINO_MAG, BINO_ASPECT, 0.3, 4000);
   private readonly binoView = new THREE.Group();
@@ -134,6 +135,13 @@ export class XrRig {
     this.marker.rotation.x = -Math.PI / 2;
     this.marker.visible = false;
     scene.add(this.marker);
+    // The teleport arc: a thrown curve from the left hand to the marker.
+    const arcGeo = new THREE.BufferGeometry();
+    arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(202 * 3), 3));
+    this.arc = new THREE.Line(arcGeo, new THREE.LineBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.7 }));
+    this.arc.frustumCulled = false;
+    this.arc.visible = false;
+    scene.add(this.arc);
     // Teleports and snap turns fade briefly through dark (comfort).
     this.fade = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 8), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false }));
     this.fade.renderOrder = 30;
@@ -241,6 +249,11 @@ export class XrRig {
     }
   }
 
+  /** The headset's own menu is over the game (the Quest button): the session is not in front. */
+  get blurred(): boolean {
+    return !!this.session && this.session.visibilityState !== 'visible';
+  }
+
   get presenting(): boolean {
     return this.session !== null;
   }
@@ -280,6 +293,7 @@ export class XrRig {
       this.rig.remove(this.camera);
       this.scene.remove(this.rig);
       this.marker.visible = false;
+      this.arc.visible = false;
       this.binoView.visible = false;
       this.onEnd();
     });
@@ -431,13 +445,23 @@ export class XrRig {
       (this.caption.material as THREE.MeshBasicMaterial).opacity = Math.min(1, this.captionT * 2);
     }
 
-    // Teleport: aim with the left hand's ray at the ground within 30 m, release to go there.
+    // Teleport: a thrown arc from the left hand lands on the ground within 30 m; release to go there.
     this.marker.visible = false;
+    this.arc.visible = false;
     if (c.teleportAim && left) {
       const o = left.rayP.clone().applyMatrix4(this.rig.matrixWorld);
       const d = new THREE.Vector3(0, 0, -1).applyQuaternion(left.ray).transformDirection(this.rig.matrixWorld);
-      const hit = raycastTerrain(this.terrain, o, { x: d.x, y: Math.min(d.y, -0.05), z: d.z }, TELEPORT_M, 0.5);
+      const a = teleportArc(o, d, (x, z) => this.terrain.heightAt(x, z), TELEPORT_M);
+      const hit = a.land;
       this.teleportTo = hit ? new THREE.Vector3(hit.x, hit.y, hit.z) : null;
+      if (a.points.length > 1) {
+        const pos = this.arc.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const n = Math.min(a.points.length, pos.count);
+        for (let i = 0; i < n; i++) pos.setXYZ(i, a.points[i]?.x ?? 0, a.points[i]?.y ?? 0, a.points[i]?.z ?? 0);
+        pos.needsUpdate = true;
+        this.arc.geometry.setDrawRange(0, n);
+        this.arc.visible = true;
+      }
       if (this.teleportTo) {
         this.marker.position.set(this.teleportTo.x, this.teleportTo.y + 0.05, this.teleportTo.z);
         this.marker.visible = true;
@@ -575,6 +599,8 @@ export class XrRig {
     this.camera.remove(this.binoView);
     this.camera.remove(this.caption);
     this.scene.remove(this.marker);
+    this.scene.remove(this.arc);
+    this.arc.geometry.dispose();
     this.camera.remove(this.fade);
     this.camera.remove(this.vignette);
     this.panelTex.dispose();
@@ -652,19 +678,20 @@ function cardTexture(mode: VrMove): THREE.CanvasTexture {
       ['Right trigger', 'squeeze to fire'],
       ['Right grip', 'hold your breath'],
       ['Right stick ↑ ↓ / ← →', 'zoom / turn'],
-      [mode === 'smooth' ? 'Left stick' : 'Left stick forward', mode === 'smooth' ? 'walk (push lightly to creep)' : 'aim a teleport, release'],
+      [mode === 'smooth' ? 'Left stick' : 'Left stick forward', mode === 'smooth' ? 'walk (push lightly to creep)' : 'aim the arc, release to go'],
       ['Left stick click', mode === 'smooth' ? 'switch to teleport' : 'switch to walking'],
       ['Left trigger · A', 'inspect / act · call the dog'],
       ['Y / X · B', 'dial up / down · zero'],
       ['Kneel, sit, lie down', 'for real: the stance follows you'],
+      ['Hold B + Y', 'leave VR (Quest button pauses)'],
     ];
     rows.forEach(([k, v], i) => {
       c.font = 'bold 28px system-ui, sans-serif';
       c.fillStyle = '#ffffff';
-      c.fillText(k, 36, 100 + i * 48);
+      c.fillText(k, 36, 96 + i * 45);
       c.font = '28px system-ui, sans-serif';
       c.fillStyle = '#c8d4c0';
-      c.fillText(v, 430, 100 + i * 48);
+      c.fillText(v, 430, 96 + i * 45);
     });
   }
   const t = new THREE.CanvasTexture(cv);
